@@ -7,7 +7,9 @@
 - [ ] 本地 Postgres 无法启动。宿主机是 proot 容器，`initdb` 卡在共享内存探测。所有需要连接数据库的验收项都标记为“待库”。
 - [x] Go 1.26、Node 22、Git 已安装。
 - [x] `go build ./...`、`go vet ./...`、`go test ./internal/auth` 通过。
-- [ ] 前端 `npm install` 与 `npm run build` 在当前机器上失败/未完成，需要在正常网络环境重跑。
+- [x] 前端 `tsc --noEmit` 通过，0 个类型错误。类型依赖是手动解包安装的，因为 npm 解析大包元数据时会卡住。
+- [ ] Vite 生产构建未在本机完成。registry 对本机限速，`vite` 与 `esbuild` 的 tarball 下载超时。正常网络下需要重跑 `cd web && npm install && npm run build`。
+- [ ] 浏览器渲染验收未做。没有可用的 Chromium，1440 / 1024 / 390 三档需要下一轮补截图。
 
 ## 阶段 0：工程底座
 

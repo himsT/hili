@@ -11,7 +11,8 @@ export default function Login() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const adding = params.get("add") === "1";
-  const next = params.get("next") ?? "/";
+  const rawNext = params.get("next") ?? "/";
+  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
