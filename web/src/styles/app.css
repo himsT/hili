@@ -1696,3 +1696,14 @@
     border-right: 1px solid var(--line);
   }
 }
+
+.profile-row .actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .profile-row .actions {
+    justify-content: flex-start;
+  }
+}

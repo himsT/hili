@@ -93,6 +93,7 @@ export default function Settings() {
   const [blacklistUsers, setBlacklistUsers] = useState("");
   const [blacklistKeywords, setBlacklistKeywords] = useState("");
   const [savingBlacklist, setSavingBlacklist] = useState(false);
+  const opacityTimer = useRef<number | null>(null);
 
   const global = useMemo(
     () => (current?.account.global_settings ?? {}) as Record<string, unknown>,
@@ -103,6 +104,17 @@ export default function Settings() {
   const danmakuOn = global.danmaku_enabled !== false;
   const danmakuOpacity = Number(global.danmaku_opacity ?? 0.85);
   const personalized = global.personalized_feed !== false;
+  const [opacityDraft, setOpacityDraft] = useState(danmakuOpacity);
+
+  useEffect(() => {
+    setOpacityDraft(danmakuOpacity);
+  }, [danmakuOpacity]);
+
+  useEffect(() => {
+    return () => {
+      if (opacityTimer.current) window.clearTimeout(opacityTimer.current);
+    };
+  }, []);
 
   const savedUid = useRef<number | null>(null);
 
@@ -224,6 +236,8 @@ export default function Settings() {
 
   if (!current) return null;
   const account = current.account;
+  const authToken = current.token;
+  const defaultProfileID = current.default_profile_id;
   const profileList = current.profiles;
 
   async function saveUsername(e: FormEvent) {
@@ -233,7 +247,7 @@ export default function Settings() {
     try {
       const data = await request<{ account: Account }>("/api/me/username", {
         method: "PATCH",
-        token: current!.token,
+        token: authToken,
         profileId,
         body: { username: username.trim() },
       });
@@ -257,7 +271,7 @@ export default function Settings() {
     try {
       const data = await request<{ token: string }>("/api/me/password", {
         method: "POST",
-        token: current!.token,
+        token: authToken,
         profileId,
         body: { old_password: oldPassword, new_password: newPassword },
       });
@@ -276,7 +290,7 @@ export default function Settings() {
 
   async function refreshProfiles() {
     const data = await request<{ profiles: Profile[] }>("/api/profiles", {
-      token: current.token,
+      token: authToken,
       profileId,
     });
     setProfiles(data.profiles);
@@ -290,14 +304,14 @@ export default function Settings() {
       if (profileModal.mode === "create") {
         await request("/api/profiles", {
           method: "POST",
-          token: current.token,
+          token: authToken,
           profileId,
           body: { name: profileName.trim() },
         });
       } else {
         await request(`/api/profiles/${profileModal.profile.id}`, {
           method: "PATCH",
-          token: current.token,
+          token: authToken,
           profileId,
           body: { name: profileName.trim() },
         });
@@ -316,11 +330,11 @@ export default function Settings() {
     try {
       await request(`/api/profiles/${p.id}`, {
         method: "DELETE",
-        token: current.token,
+        token: authToken,
         profileId,
       });
       await refreshProfiles();
-      if (profileId === p.id) selectProfile(current.default_profile_id);
+      if (profileId === p.id) selectProfile(defaultProfileID);
       toast.show("画像已删除");
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "删除失败");
@@ -333,7 +347,7 @@ export default function Settings() {
     try {
       const data = await request<{ slot: number; key: string }>(`/api/me/keys/${slot}`, {
         method: "POST",
-        token: current.token,
+        token: authToken,
         profileId,
       });
       setKeyReveal(data);
@@ -351,7 +365,7 @@ export default function Settings() {
     try {
       await request(`/api/me/keys/${slot}`, {
         method: "DELETE",
-        token: current.token,
+        token: authToken,
         profileId,
       });
       await loadKeys();
@@ -367,7 +381,7 @@ export default function Settings() {
     try {
       await request(`/api/me/keys/${slot}`, {
         method: "PATCH",
-        token: current.token,
+        token: authToken,
         profileId,
         body: { note: notes[slot] ?? "" },
       });
@@ -770,7 +784,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">弹幕透明度</div>
-                <p className="desc">当前 {Math.round(danmakuOpacity * 100)}%。调低以后弹幕更淡，画面更清楚。</p>
+                <p className="desc">当前 {Math.round(opacityDraft * 100)}%。调低以后弹幕更淡，画面更清楚。</p>
               </div>
               <div className="control">
                 <input
@@ -779,14 +793,14 @@ export default function Settings() {
                   min={0.15}
                   max={1}
                   step={0.05}
-                  value={danmakuOpacity}
+                  value={opacityDraft}
                   onChange={(e) => {
                     const value = Number(e.target.value);
-                    document.documentElement.style.setProperty(
-                      "--danmaku-opacity",
-                      String(value),
-                    );
-                    patchGlobal({ danmaku_opacity: value });
+                    setOpacityDraft(value);
+                    if (opacityTimer.current) window.clearTimeout(opacityTimer.current);
+                    opacityTimer.current = window.setTimeout(() => {
+                      patchGlobal({ danmaku_opacity: value });
+                    }, 350);
                   }}
                   aria-label="弹幕透明度"
                 />

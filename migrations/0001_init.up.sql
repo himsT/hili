@@ -343,7 +343,7 @@ CREATE TABLE site_settings (
 );
 
 INSERT INTO site_settings (key, value) VALUES
-    ('site_name', '"hili"'::jsonb),
+    ('site_name', '""'::jsonb),
     ('setup_completed', 'false'::jsonb),
     ('registration_open', 'true'::jsonb),
     ('email_verification_enabled', 'false'::jsonb),

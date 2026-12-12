@@ -29,7 +29,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/health", s.health)
 	r.GET("/api/site", s.site)
 	r.GET("/api/setup/status", s.setupStatus)
-	r.POST("/api/setup", s.setupComplete)
+	r.POST("/api/setup", s.rateLimit("setup", 5), s.setupComplete)
 
 	authRoutes := r.Group("/api/auth", s.rateLimit("auth", 10))
 	authRoutes.POST("/register", s.register)

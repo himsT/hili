@@ -82,8 +82,8 @@ func (s *settingsCache) invalidate() {
 
 func (a *App) SiteName(ctx context.Context) string {
 	var name string
-	if err := a.settings.raw(ctx, "site_name", &name); err != nil || name == "" {
-		return "hili"
+	if err := a.settings.raw(ctx, "site_name", &name); err != nil {
+		return ""
 	}
 	return name
 }
