@@ -1,0 +1,371 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"hili/internal/auth"
+	"hili/internal/database"
+)
+
+type Account struct {
+	ID             int64           `json:"-"`
+	UID            int64           `json:"uid"`
+	Username       string          `json:"username"`
+	Email          *string         `json:"email"`
+	IsAdmin        bool            `json:"is_admin"`
+	DisabledAt     *time.Time      `json:"-"`
+	TokenVersion   int             `json:"-"`
+	PasswordHash   string          `json:"-"`
+	APIKeyHash     *string         `json:"-"`
+	APIKey2Hash    *string         `json:"-"`
+	APIKeyNote     *string         `json:"-"`
+	APIKey2Note    *string         `json:"-"`
+	APIKeyCreated  *time.Time      `json:"-"`
+	APIKey2Created *time.Time      `json:"-"`
+	GlobalSettings json.RawMessage `json:"global_settings"`
+	LocationCity   *string         `json:"location_city"`
+	CreatedAt      time.Time       `json:"created_at"`
+}
+
+type Profile struct {
+	ID        uuid.UUID       `json:"id"`
+	Name      string          `json:"name"`
+	IsDefault bool            `json:"is_default"`
+	Settings  json.RawMessage `json:"settings"`
+	CreatedAt time.Time       `json:"created_at"`
+}
+
+type Session struct {
+	Token            string    `json:"token"`
+	Account          *Account  `json:"account"`
+	Profiles         []Profile `json:"profiles"`
+	DefaultProfileID uuid.UUID `json:"default_profile_id"`
+}
+
+type RegisterInput struct {
+	Username string
+	Password string
+	Email    string
+}
+
+const accountColumns = `id, uid, username, email, is_admin, disabled_at, token_version,
+	coalesce(password_hash, ''), apikey_hash, apikey2_hash, apikey_note, apikey2_note,
+	apikey_created_at, apikey2_created_at, global_settings, location_city, created_at`
+
+func scanAccount(row pgx.Row) (*Account, error) {
+	var a Account
+	err := row.Scan(&a.ID, &a.UID, &a.Username, &a.Email, &a.IsAdmin, &a.DisabledAt,
+		&a.TokenVersion, &a.PasswordHash, &a.APIKeyHash, &a.APIKey2Hash,
+		&a.APIKeyNote, &a.APIKey2Note, &a.APIKeyCreated, &a.APIKey2Created,
+		&a.GlobalSettings, &a.LocationCity, &a.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+func (a *App) AccountByID(ctx context.Context, id int64) (*Account, error) {
+	acc, err := scanAccount(a.DB.App.QueryRow(ctx,
+		`SELECT `+accountColumns+` FROM accounts WHERE id = $1`, id))
+	if isNoRows(err) {
+		return nil, ErrNotFound
+	}
+	return acc, err
+}
+
+func (a *App) AccountByUID(ctx context.Context, uid int64) (*Account, error) {
+	acc, err := scanAccount(a.DB.App.QueryRow(ctx,
+		`SELECT `+accountColumns+` FROM accounts WHERE uid = $1`, uid))
+	if isNoRows(err) {
+		return nil, ErrNotFound
+	}
+	return acc, err
+}
+
+func (a *App) Register(ctx context.Context, in RegisterInput, ip string) (*Session, error) {
+	if err := auth.ValidUsername(in.Username); err != nil {
+		return nil, Invalid(err.Error())
+	}
+	if err := auth.ValidPassword(in.Password); err != nil {
+		return nil, Invalid(err.Error())
+	}
+	in.Username = strings.TrimSpace(in.Username)
+	in.Email = strings.TrimSpace(in.Email)
+	if in.Email != "" && !strings.Contains(in.Email, "@") {
+		return nil, Invalid("email is not valid")
+	}
+
+	var setupDone bool
+	if err := a.SiteSetting(ctx, "setup_completed", &setupDone); err != nil || !setupDone {
+		return nil, ErrForbidden
+	}
+	var registrationOpen bool
+	if err := a.SiteSetting(ctx, "registration_open", &registrationOpen); err == nil && !registrationOpen {
+		return nil, Invalid("registration is closed")
+	}
+
+	hash, err := auth.HashPassword(in.Password)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := a.DB.App.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var accountID, uid int64
+	var email *string
+	if in.Email != "" {
+		email = &in.Email
+	}
+	err = tx.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash, email)
+		 VALUES ($1, $2, $3) RETURNING id, uid`,
+		in.Username, hash, email).Scan(&accountID, &uid)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			if pgErr.ConstraintName == "accounts_email_lower_key" {
+				return nil, Invalid("that email is already registered")
+			}
+			return nil, Invalid("that username is taken")
+		}
+		return nil, err
+	}
+
+	if _, err := tx.Exec(ctx,
+		`SELECT set_config('app.current_account_id', $1, true)`,
+		strconv.FormatInt(accountID, 10)); err != nil {
+		return nil, err
+	}
+
+	var profileID uuid.UUID
+	if err := tx.QueryRow(ctx,
+		`INSERT INTO profiles (account_id, name, is_default) VALUES ($1, $2, true) RETURNING id`,
+		accountID, "默认").Scan(&profileID); err != nil {
+		return nil, err
+	}
+	if err := database.SetScope(ctx, tx, accountID, profileID); err != nil {
+		return nil, err
+	}
+
+	if err := a.LogTx(ctx, tx, accountID, profileID, "account.register", "account", accountID,
+		map[string]any{"username": in.Username}, ip); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	acc, err := a.AccountByID(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	return a.sessionFor(ctx, acc, profileID)
+}
+
+func (a *App) Login(ctx context.Context, username, password, ip string) (*Session, error) {
+	username = strings.TrimSpace(username)
+	acc, err := scanAccount(a.DB.App.QueryRow(ctx,
+		`SELECT `+accountColumns+` FROM accounts WHERE lower(username) = lower($1)`, username))
+	if isNoRows(err) {
+		auth.DummyVerify(password)
+		return nil, ErrUnauthorized
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	ok, err := auth.VerifyPassword(password, acc.PasswordHash)
+	if err != nil || !ok {
+		return nil, ErrUnauthorized
+	}
+	if acc.DisabledAt != nil {
+		return nil, ErrForbidden
+	}
+
+	profileID, err := a.defaultProfileID(ctx, acc.ID)
+	if err != nil {
+		return nil, err
+	}
+	_ = a.logScoped(ctx, acc.ID, profileID, "account.login", "account", acc.ID,
+		map[string]any{}, ip)
+	return a.sessionFor(ctx, acc, profileID)
+}
+
+func (a *App) sessionFor(ctx context.Context, acc *Account, profileID uuid.UUID) (*Session, error) {
+	profiles, err := a.ListProfiles(ctx, acc.ID)
+	if err != nil {
+		return nil, err
+	}
+	token, err := auth.IssueToken(a.Cfg.Auth.JWTSecret, a.Cfg.Auth.TokenTTL(),
+		acc.ID, acc.UID, acc.TokenVersion)
+	if err != nil {
+		return nil, err
+	}
+	acc.PasswordHash = ""
+	return &Session{Token: token, Account: acc, Profiles: profiles, DefaultProfileID: profileID}, nil
+}
+
+func (a *App) defaultProfileID(ctx context.Context, accountID int64) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := a.DB.App.QueryRow(ctx,
+		`SELECT id FROM profiles WHERE account_id = $1 AND is_default AND deleted_at IS NULL`,
+		accountID).Scan(&id)
+	if isNoRows(err) {
+		return uuid.Nil, ErrNotFound
+	}
+	return id, err
+}
+
+func (a *App) ChangeUsername(ctx context.Context, accountID int64, profileID uuid.UUID, newName, ip string) (*Account, error) {
+	newName = strings.TrimSpace(newName)
+	if err := auth.ValidUsername(newName); err != nil {
+		return nil, Invalid(err.Error())
+	}
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var changedAt *time.Time
+	if err := tx.QueryRow(ctx,
+		`SELECT username_changed_at FROM accounts WHERE id = $1`, accountID).Scan(&changedAt); err != nil {
+		return nil, err
+	}
+	if changedAt != nil && time.Since(*changedAt) < 7*24*time.Hour {
+		return nil, Invalid("username can be changed once every 7 days")
+	}
+
+	tag, err := tx.Exec(ctx,
+		`UPDATE accounts SET username = $2, username_changed_at = now(), updated_at = now()
+		 WHERE id = $1`, accountID, newName)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, Invalid("that username is taken")
+		}
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrNotFound
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "account.username_change", "account", accountID,
+		map[string]any{"new_username": newName}, ip); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return a.AccountByID(ctx, accountID)
+}
+
+func (a *App) ChangePassword(ctx context.Context, accountID int64, profileID uuid.UUID, oldPassword, newPassword, ip string) (string, error) {
+	if err := auth.ValidPassword(newPassword); err != nil {
+		return "", Invalid(err.Error())
+	}
+	acc, err := a.AccountByID(ctx, accountID)
+	if err != nil {
+		return "", err
+	}
+	ok, err := auth.VerifyPassword(oldPassword, acc.PasswordHash)
+	if err != nil || !ok {
+		return "", Invalid("current password is wrong")
+	}
+	hash, err := auth.HashPassword(newPassword)
+	if err != nil {
+		return "", err
+	}
+
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+
+	var tokenVersion int
+	if err := tx.QueryRow(ctx,
+		`UPDATE accounts SET password_hash = $2, token_version = token_version + 1, updated_at = now()
+		 WHERE id = $1 RETURNING token_version`, accountID, hash).Scan(&tokenVersion); err != nil {
+		return "", err
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "account.password_change", "account", accountID,
+		nil, ip); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return auth.IssueToken(a.Cfg.Auth.JWTSecret, a.Cfg.Auth.TokenTTL(), accountID, acc.UID, tokenVersion)
+}
+
+// MergeGlobalSettings applies a shallow merge patch. A null value removes the
+// key, which lets the client clear a setting without sending the whole object.
+func (a *App) MergeGlobalSettings(ctx context.Context, accountID int64, profileID uuid.UUID, patch map[string]any, ip string) (*Account, error) {
+	if len(patch) > 64 {
+		return nil, Invalid("too many setting keys in one request")
+	}
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var current []byte
+	if err := tx.QueryRow(ctx,
+		`SELECT global_settings FROM accounts WHERE id = $1 FOR UPDATE`, accountID).Scan(&current); err != nil {
+		return nil, err
+	}
+	merged := map[string]any{}
+	if len(current) > 0 {
+		_ = json.Unmarshal(current, &merged)
+	}
+	for k, v := range patch {
+		if v == nil {
+			delete(merged, k)
+			continue
+		}
+		merged[k] = v
+	}
+	encoded, err := json.Marshal(merged)
+	if err != nil {
+		return nil, err
+	}
+	if len(encoded) > 32*1024 {
+		return nil, Invalid("settings object is too large")
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE accounts SET global_settings = $2, updated_at = now() WHERE id = $1`,
+		accountID, encoded); err != nil {
+		return nil, err
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "account.settings_change", "account", accountID,
+		map[string]any{"keys": keysOf(patch)}, ip); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return a.AccountByID(ctx, accountID)
+}
+
+func keysOf(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

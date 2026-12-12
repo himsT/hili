@@ -1,0 +1,1062 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  Lock,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import {
+  ApiError,
+  request,
+  type Account,
+  type APIKeyInfo,
+  type LogEntry,
+  type Profile,
+} from "../lib/api";
+import { useSession } from "../lib/session";
+import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
+
+const sections = [
+  ["account", "账号"],
+  ["profiles", "画像"],
+  ["api", "API"],
+  ["playback", "播放"],
+  ["privacy", "隐私"],
+  ["logs", "日志"],
+] as const;
+
+type SectionId = (typeof sections)[number][0];
+
+const actionLabels: Record<string, string> = {
+  "account.register": "注册",
+  "account.login": "登录",
+  "account.username_change": "修改账号名",
+  "account.password_change": "修改密码",
+  "account.settings_change": "修改设置",
+  "apikey.issue": "生成密钥",
+  "apikey.delete": "删除密钥",
+  "apikey.note": "备注密钥",
+  "profile.create": "新建画像",
+  "profile.rename": "重命名画像",
+  "profile.delete": "删除画像",
+  "admin.settings_change": "全站设置",
+  "setup.complete": "建立站点",
+};
+
+export default function Settings() {
+  const {
+    current,
+    profileId,
+    sessions,
+    switchAccount,
+    selectProfile,
+    setAccount,
+    setProfiles,
+    setToken,
+  } = useSession();
+  const toast = useToast();
+  const location = useLocation();
+
+  const [active, setActive] = useState<SectionId>("account");
+  const [username, setUsername] = useState(current?.account.username ?? "");
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState("");
+
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [oldPassword, setOldPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const [profileModal, setProfileModal] = useState<
+    { mode: "create" } | { mode: "rename"; profile: Profile } | null
+  >(null);
+  const [profileName, setProfileName] = useState("");
+  const [profileError, setProfileError] = useState("");
+
+  const [keys, setKeys] = useState<APIKeyInfo[]>([]);
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [keyReveal, setKeyReveal] = useState<{ slot: number; key: string } | null>(null);
+  const [busySlot, setBusySlot] = useState(0);
+
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [logTotal, setLogTotal] = useState(0);
+  const [logPage, setLogPage] = useState(1);
+  const [logAction, setLogAction] = useState("");
+  const [logsBusy, setLogsBusy] = useState(false);
+
+  const [blacklistUsers, setBlacklistUsers] = useState("");
+  const [blacklistKeywords, setBlacklistKeywords] = useState("");
+  const [savingBlacklist, setSavingBlacklist] = useState(false);
+
+  const global = useMemo(
+    () => (current?.account.global_settings ?? {}) as Record<string, unknown>,
+    [current],
+  );
+  const playbackQuality = String(global.player_quality ?? "auto");
+  const autoplay = global.player_autoplay !== false;
+  const danmakuOn = global.danmaku_enabled !== false;
+  const danmakuOpacity = Number(global.danmaku_opacity ?? 0.85);
+  const personalized = global.personalized_feed !== false;
+
+  const savedUid = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!current) return;
+    setUsername(current.account.username);
+  }, [current]);
+
+  useEffect(() => {
+    if (!current || savedUid.current === current.account.uid) return;
+    savedUid.current = current.account.uid;
+    const g = current.account.global_settings ?? {};
+    setBlacklistUsers(
+      Array.isArray(g.blacklist_users) ? (g.blacklist_users as string[]).join("\n") : "",
+    );
+    setBlacklistKeywords(
+      Array.isArray(g.blacklist_keywords) ? (g.blacklist_keywords as string[]).join("\n") : "",
+    );
+  }, [current]);
+
+  useEffect(() => {
+    const ids = sections.map(([id]) => id);
+    const els = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActive(visible[0].target.id as SectionId);
+      },
+      { rootMargin: "-12% 0px -68% 0px", threshold: 0 },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = location.hash.slice(1);
+    const t = window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [location.hash]);
+
+  const patchGlobal = useCallback(
+    async (patch: Record<string, unknown>) => {
+      if (!current) return false;
+      try {
+        const data = await request<{ account: Account }>("/api/me/settings", {
+          method: "PATCH",
+          token: current.token,
+          profileId,
+          body: patch,
+        });
+        setAccount(data.account);
+        return true;
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : "保存失败");
+        return false;
+      }
+    },
+    [current, profileId, setAccount, toast],
+  );
+
+  const loadKeys = useCallback(async () => {
+    if (!current) return;
+    try {
+      const data = await request<{ keys: APIKeyInfo[] }>("/api/me/keys", {
+        token: current.token,
+        profileId,
+      });
+      setKeys(data.keys);
+      const next: Record<number, string> = {};
+      data.keys.forEach((k) => {
+        next[k.slot] = k.note ?? "";
+      });
+      setNotes(next);
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "读取密钥失败");
+    }
+  }, [current, profileId, toast]);
+
+  useEffect(() => {
+    loadKeys();
+  }, [loadKeys]);
+
+  const loadLogs = useCallback(
+    async (page = 1, action = "") => {
+      if (!current) return;
+      setLogsBusy(true);
+      try {
+        const query = new URLSearchParams({
+          page: String(page),
+          page_size: "20",
+          action,
+        });
+        const data = await request<{ logs: LogEntry[]; total: number }>(
+          `/api/logs?${query}`,
+          { token: current.token, profileId },
+        );
+        setLogs(data.logs);
+        setLogTotal(data.total);
+        setLogPage(page);
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : "读取日志失败");
+      } finally {
+        setLogsBusy(false);
+      }
+    },
+    [current, profileId, toast],
+  );
+
+  useEffect(() => {
+    loadLogs(1, "");
+  }, [loadLogs]);
+
+  if (!current) return null;
+  const account = current.account;
+  const profileList = current.profiles;
+
+  async function saveUsername(e: FormEvent) {
+    e.preventDefault();
+    setNameError("");
+    setSavingName(true);
+    try {
+      const data = await request<{ account: Account }>("/api/me/username", {
+        method: "PATCH",
+        token: current!.token,
+        profileId,
+        body: { username: username.trim() },
+      });
+      setAccount(data.account);
+      toast.show("账号名已更新");
+    } catch (err) {
+      setNameError(err instanceof ApiError ? err.message : "改名失败");
+    } finally {
+      setSavingName(false);
+    }
+  }
+
+  async function savePassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordError("");
+    if (newPassword !== confirmPassword) {
+      setPasswordError("两次输入的新密码不一样");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const data = await request<{ token: string }>("/api/me/password", {
+        method: "POST",
+        token: current!.token,
+        profileId,
+        body: { old_password: oldPassword, new_password: newPassword },
+      });
+      setToken(data.token);
+      setPasswordOpen(false);
+      setOldPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.show("密码已更新，其他设备上的登录已失效");
+    } catch (err) {
+      setPasswordError(err instanceof ApiError ? err.message : "密码修改失败");
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
+  async function refreshProfiles() {
+    const data = await request<{ profiles: Profile[] }>("/api/profiles", {
+      token: current.token,
+      profileId,
+    });
+    setProfiles(data.profiles);
+  }
+
+  async function submitProfile(e: FormEvent) {
+    e.preventDefault();
+    setProfileError("");
+    if (!profileModal) return;
+    try {
+      if (profileModal.mode === "create") {
+        await request("/api/profiles", {
+          method: "POST",
+          token: current.token,
+          profileId,
+          body: { name: profileName.trim() },
+        });
+      } else {
+        await request(`/api/profiles/${profileModal.profile.id}`, {
+          method: "PATCH",
+          token: current.token,
+          profileId,
+          body: { name: profileName.trim() },
+        });
+      }
+      await refreshProfiles();
+      setProfileModal(null);
+      setProfileName("");
+      toast.show(profileModal.mode === "create" ? "画像已建立" : "画像已重命名");
+    } catch (err) {
+      setProfileError(err instanceof ApiError ? err.message : "操作失败");
+    }
+  }
+
+  async function removeProfile(p: Profile) {
+    if (!window.confirm(`删除画像“${p.name}”？该画像下的互动不会回到默认画像。`)) return;
+    try {
+      await request(`/api/profiles/${p.id}`, {
+        method: "DELETE",
+        token: current.token,
+        profileId,
+      });
+      await refreshProfiles();
+      if (profileId === p.id) selectProfile(current.default_profile_id);
+      toast.show("画像已删除");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+    }
+  }
+
+  async function issueKey(slot: number) {
+    if (!window.confirm(`生成第 ${slot} 把密钥？旧的会立即失效，新密钥只显示一次。`)) return;
+    setBusySlot(slot);
+    try {
+      const data = await request<{ slot: number; key: string }>(`/api/me/keys/${slot}`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+      });
+      setKeyReveal(data);
+      await loadKeys();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "生成失败");
+    } finally {
+      setBusySlot(0);
+    }
+  }
+
+  async function deleteKey(slot: number) {
+    if (!window.confirm(`删除第 ${slot} 把密钥？删除后立刻失效。`)) return;
+    setBusySlot(slot);
+    try {
+      await request(`/api/me/keys/${slot}`, {
+        method: "DELETE",
+        token: current.token,
+        profileId,
+      });
+      await loadKeys();
+      toast.show("密钥已删除");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+    } finally {
+      setBusySlot(0);
+    }
+  }
+
+  async function saveNote(slot: number) {
+    try {
+      await request(`/api/me/keys/${slot}`, {
+        method: "PATCH",
+        token: current.token,
+        profileId,
+        body: { note: notes[slot] ?? "" },
+      });
+      await loadKeys();
+      toast.show("备注已保存");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "备注保存失败");
+    }
+  }
+
+  async function saveBlacklist() {
+    setSavingBlacklist(true);
+    const ok = await patchGlobal({
+      blacklist_users: blacklistUsers
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      blacklist_keywords: blacklistKeywords
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    });
+    setSavingBlacklist(false);
+    if (ok) toast.show("黑名单已保存");
+  }
+
+  function jump(id: SectionId) {
+    setActive(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  const logPages = Math.max(1, Math.ceil(logTotal / 20));
+
+  return (
+    <div>
+      {toast.node}
+      <div className="page-head">
+        <div>
+          <span className="kicker">设置</span>
+          <h1>管好这一摊</h1>
+          <p className="sub">
+            账号、画像、密钥、播放偏好、隐私和日志，全部在这一页。没有折叠菜单，也没有第三层。
+          </p>
+        </div>
+        <div className="head-meta">
+          <span className="tag tag-local">UID {account.uid}</span>
+          <span className="tag">{account.is_admin ? "管理员" : "用户"}</span>
+        </div>
+      </div>
+
+      <div className="settings-layout">
+        <nav className="settings-index" aria-label="设置分组">
+          {sections.map(([id, label], i) => (
+            <button key={id} data-active={active === id} onClick={() => jump(id)}>
+              <span className="num" style={{ marginRight: 8, fontSize: 10, opacity: 0.55 }}>
+                0{i + 1}
+              </span>
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <div>
+          {/* ---------------------------------------------------------- */}
+          <section className="setting-section" id="account">
+            <header>
+              <h2>账号</h2>
+              <p>账号名、密码和身份信息。UID 由注册顺序生成，任何人都不能改。</p>
+            </header>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">UID</div>
+                <p className="desc">第一个注册的人是 1，第二个是 2。它出现在 API 调用里。</p>
+              </div>
+              <div className="readonly-value num">{account.uid}</div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">账号名</div>
+                <p className="desc">每 7 天可以改一次。旧名字立刻释放，不保留历史。</p>
+              </div>
+              <form className="control" onSubmit={saveUsername}>
+                <input
+                  className="input"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  maxLength={24}
+                  aria-label="账号名"
+                />
+                <ErrorLine>{nameError}</ErrorLine>
+                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                  <button
+                    className="btn btn-quiet"
+                    type="button"
+                    onClick={() => setUsername(account.username)}
+                  >
+                    还原
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={savingName || username.trim() === account.username}
+                  >
+                    {savingName ? "保存中" : "保存"}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">密码</div>
+                <p className="desc">
+                  修改后其他设备上的登录会失效。当前设备会拿到一张新令牌，不用重新登录。
+                </p>
+              </div>
+              <div className="control inline">
+                <button className="btn" onClick={() => setPasswordOpen(true)}>
+                  <Lock size={14} strokeWidth={1.6} />
+                  修改密码
+                </button>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">邮箱</div>
+                <p className="desc">只在找回密码时使用。站内不发营销邮件。</p>
+              </div>
+              <div className="readonly-value">{account.email ?? "未绑定"}</div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">位置</div>
+                <p className="desc">记录到城市一级，展示在主页和评论区。具体城市数据源在后续阶段接入。</p>
+              </div>
+              <div className="readonly-value">{account.location_city ?? "未记录"}</div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">本机账号</div>
+                <p className="desc">这个浏览器里存了 {sessions.length} 个账号，切换时只是换一张令牌。</p>
+              </div>
+              <div className="control">
+                <div className="profile-list">
+                  {sessions.map((s) => (
+                    <div className="profile-row" key={s.account.uid}>
+                      <div>
+                        <div className="name-line">
+                          <strong>{s.account.username}</strong>
+                          {s.account.uid === account.uid && <span className="tag tag-local">当前</span>}
+                        </div>
+                        <div className="meta">UID {s.account.uid}</div>
+                      </div>
+                      <div className="actions">
+                        <button
+                          className="btn btn-quiet"
+                          disabled={s.account.uid === account.uid}
+                          onClick={() => switchAccount(s.account.uid)}
+                        >
+                          切换
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <Link to="/login?add=1" className="btn btn-quiet">
+                  <Plus size={14} strokeWidth={1.7} />
+                  登录另一个账号
+                </Link>
+              </div>
+            </div>
+          </section>
+
+          {/* ---------------------------------------------------------- */}
+          <section className="setting-section" id="profiles">
+            <header>
+              <h2>画像</h2>
+              <p>画像同时是推荐线和数据隔离单位。一个账号最多 20 个，默认画像不能删。</p>
+            </header>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">画像列表</div>
+                <p className="desc">
+                  点击“切换到”只影响当前浏览器。数据仍按画像分开记录，互不混用。
+                </p>
+              </div>
+              <div className="control">
+                <div className="profile-list">
+                  {profileList.map((p) => (
+                    <div className="profile-row" key={p.id}>
+                      <div>
+                        <div className="name-line">
+                          <strong>{p.name}</strong>
+                          {p.is_default && <span className="tag">默认</span>}
+                          {p.id === profileId && <span className="tag tag-local">使用中</span>}
+                        </div>
+                        <div className="meta">{p.id.slice(0, 8)}</div>
+                      </div>
+                      <div className="actions">
+                        <button
+                          className="btn btn-quiet"
+                          disabled={p.id === profileId}
+                          onClick={() => selectProfile(p.id)}
+                        >
+                          切换到
+                        </button>
+                        <button
+                          className="btn btn-quiet"
+                          onClick={() => {
+                            setProfileModal({ mode: "rename", profile: p });
+                            setProfileName(p.name);
+                          }}
+                        >
+                          改名
+                        </button>
+                        {!p.is_default && (
+                          <button
+                            className="btn btn-quiet"
+                            onClick={() => removeProfile(p)}
+                            aria-label={`删除画像 ${p.name}`}
+                          >
+                            <Trash2 size={14} strokeWidth={1.6} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    setProfileModal({ mode: "create" });
+                    setProfileName("");
+                  }}
+                >
+                  <Plus size={14} strokeWidth={1.7} />
+                  新建画像
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* ---------------------------------------------------------- */}
+          <section className="setting-section" id="api">
+            <header>
+              <h2>API</h2>
+              <p>两把密钥同时校验。生成后只显示一次，数据库里只留哈希，不能编辑，只能删除或备注。</p>
+            </header>
+
+            {keys.map((k) => (
+              <div className="setting-row" key={k.slot}>
+                <div>
+                  <div className="label">
+                    第 {k.slot} 把密钥
+                    <span style={{ marginLeft: 8 }}>
+                      <span className={`dot ${k.present ? "on" : ""}`} style={{ display: "inline-block" }} />
+                    </span>
+                  </div>
+                  <p className="desc">
+                    {k.present
+                      ? `已生成${k.created_at ? ` · ${new Date(k.created_at).toLocaleDateString("zh-CN")}` : ""}。删除会立刻断开所有用这把密钥的调用。`
+                      : "尚未生成。两把都存在时，账号级 API 才可以调用。"}
+                  </p>
+                </div>
+                <div className="control">
+                  <div className="key-slot">
+                    <div className="key-head">
+                      <span className="key-status">
+                        <span className={`dot ${k.present ? "on" : ""}`} />
+                        {k.present ? "已启用" : "未设置"}
+                      </span>
+                      <div className="key-actions">
+                        <button
+                          className="btn btn-quiet"
+                          disabled={busySlot === k.slot}
+                          onClick={() => issueKey(k.slot)}
+                        >
+                          {k.present ? "重生成" : "生成"}
+                        </button>
+                        {k.present && (
+                          <button
+                            className="btn btn-quiet"
+                            disabled={busySlot === k.slot}
+                            onClick={() => deleteKey(k.slot)}
+                          >
+                            删除
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {k.present && (
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <input
+                          className="input"
+                          style={{ minHeight: 32, fontSize: 12 }}
+                          placeholder="备注，例如：手机脚本"
+                          value={notes[k.slot] ?? ""}
+                          maxLength={120}
+                          onChange={(e) =>
+                            setNotes((prev) => ({ ...prev, [k.slot]: e.target.value }))
+                          }
+                        />
+                        <button className="btn btn-quiet" onClick={() => saveNote(k.slot)}>
+                          存
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            <div className="setting-row">
+              <div>
+                <div className="label">调用方式</div>
+                <p className="desc">
+                  账号级接口需要 UID 和两把密钥。公开接口不需要账号，按 IP 限流。
+                </p>
+              </div>
+              <div className="control">
+                <pre className="api-snippet">{`curl ${window.location.origin}/api/v1/me \\
+  -H "X-Uid: ${account.uid}" \\
+  -H "X-Api-Key: <第一把>" \\
+  -H "X-Api-Key2: <第二把>"`}</pre>
+                {account.is_admin && (
+                  <Link to="/admin/settings" className="btn btn-quiet" style={{ justifySelf: "start" }}>
+                    查看全站配置
+                    <ArrowUpRight size={14} strokeWidth={1.6} />
+                  </Link>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* ---------------------------------------------------------- */}
+          <section className="setting-section" id="playback">
+            <header>
+              <h2>播放</h2>
+              <p>这些偏好存在账号里，播放器接上后直接读取。清晰度只影响观看端，不下发给发布者。</p>
+            </header>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">默认清晰度</div>
+                <p className="desc">自动会跟随网络状况。锁定某一档后，播放器不会再自己切。</p>
+              </div>
+              <div className="control">
+                <select
+                  className="select"
+                  value={playbackQuality}
+                  onChange={(e) => patchGlobal({ player_quality: e.target.value })}
+                >
+                  <option value="auto">自动</option>
+                  <option value="1080p">1080p</option>
+                  <option value="720p">720p</option>
+                  <option value="480p">480p</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">自动播放</div>
+                <p className="desc">打开播放页后直接开始。浏览器可能仍要求先有一次点击。</p>
+              </div>
+              <div className="control inline">
+                <button
+                  className="switch"
+                  data-on={autoplay}
+                  role="switch"
+                  aria-checked={autoplay}
+                  aria-label="自动播放"
+                  onClick={() => patchGlobal({ player_autoplay: !autoplay })}
+                />
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">显示弹幕</div>
+                <p className="desc">关闭只是不画在画面上，弹幕仍然会收到，重新打开不会丢。</p>
+              </div>
+              <div className="control inline">
+                <button
+                  className="switch"
+                  data-on={danmakuOn}
+                  role="switch"
+                  aria-checked={danmakuOn}
+                  aria-label="显示弹幕"
+                  onClick={() => patchGlobal({ danmaku_enabled: !danmakuOn })}
+                />
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">弹幕透明度</div>
+                <p className="desc">当前 {Math.round(danmakuOpacity * 100)}%。调低以后弹幕更淡，画面更清楚。</p>
+              </div>
+              <div className="control">
+                <input
+                  className="range"
+                  type="range"
+                  min={0.15}
+                  max={1}
+                  step={0.05}
+                  value={danmakuOpacity}
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    document.documentElement.style.setProperty(
+                      "--danmaku-opacity",
+                      String(value),
+                    );
+                    patchGlobal({ danmaku_opacity: value });
+                  }}
+                  aria-label="弹幕透明度"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* ---------------------------------------------------------- */}
+          <section className="setting-section" id="privacy">
+            <header>
+              <h2>隐私</h2>
+              <p>关掉个性化只影响推荐流，不影响点赞、评论和收藏的归属。</p>
+            </header>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">个性化推荐</div>
+                <p className="desc">
+                  关闭后退回全站热门。“不感兴趣”仍然会记录，但不再改变排序。
+                </p>
+              </div>
+              <div className="control inline">
+                <button
+                  className="switch"
+                  data-on={personalized}
+                  role="switch"
+                  aria-checked={personalized}
+                  aria-label="个性化推荐"
+                  onClick={() => patchGlobal({ personalized_feed: !personalized })}
+                />
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">屏蔽用户</div>
+                <p className="desc">一行一个账号名。推荐、搜索、评论区都会过滤掉他们的内容。</p>
+              </div>
+              <div className="control">
+                <textarea
+                  className="textarea"
+                  value={blacklistUsers}
+                  onChange={(e) => setBlacklistUsers(e.target.value)}
+                  placeholder={"spam-account\n另一个账号名"}
+                  rows={4}
+                />
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">关键词过滤</div>
+                <p className="desc">只过滤评论区和稿件标题、描述。一行一个词。</p>
+              </div>
+              <div className="control">
+                <textarea
+                  className="textarea"
+                  value={blacklistKeywords}
+                  onChange={(e) => setBlacklistKeywords(e.target.value)}
+                  placeholder={"剧透\n广告"}
+                  rows={4}
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button className="btn" onClick={saveBlacklist} disabled={savingBlacklist}>
+                    {savingBlacklist ? "保存中" : "保存黑名单"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* ---------------------------------------------------------- */}
+          <section className="setting-section" id="logs">
+            <header>
+              <h2>日志</h2>
+              <p>记录这个画像下发生过的动作。默认永久保存，保留天数由管理员配置。</p>
+            </header>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">筛选</div>
+                <p className="desc">按动作类型看，或者拉全部。日志只显示当前画像，不跨画像。</p>
+              </div>
+              <div className="control">
+                <select
+                  className="select"
+                  value={logAction}
+                  onChange={(e) => {
+                    setLogAction(e.target.value);
+                    loadLogs(1, e.target.value);
+                  }}
+                >
+                  <option value="">全部动作</option>
+                  {Object.entries(actionLabels).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+                <button
+                  className="btn btn-quiet"
+                  onClick={() => loadLogs(logPage, logAction)}
+                  disabled={logsBusy}
+                >
+                  <RefreshCw size={13} strokeWidth={1.6} className={logsBusy ? "spin" : ""} />
+                  刷新
+                </button>
+              </div>
+              <table className="log-table">
+                <thead>
+                  <tr>
+                    <th>时间</th>
+                    <th>动作</th>
+                    <th>对象</th>
+                    <th>IP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.length === 0 && (
+                    <tr>
+                      <td colSpan={4} style={{ color: "var(--ink-3)" }}>
+                        {logsBusy ? "正在读" : "还没有记录"}
+                      </td>
+                    </tr>
+                  )}
+                  {logs.map((log) => (
+                    <tr key={log.id}>
+                      <td>{new Date(log.created_at).toLocaleString("zh-CN")}</td>
+                      <td className="action">{actionLabels[log.action] ?? log.action}</td>
+                      <td>
+                        {log.target_type ?? "-"}
+                        {log.target_id ? ` / ${log.target_id}` : ""}
+                      </td>
+                      <td className="num">{log.ip_address ?? "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="pagination">
+                <span>
+                  共 {logTotal} 条 · 第 {logPage} / {logPages} 页
+                </span>
+                <span style={{ display: "flex", gap: 6 }}>
+                  <button
+                    className="btn btn-quiet"
+                    disabled={logPage <= 1 || logsBusy}
+                    onClick={() => loadLogs(logPage - 1, logAction)}
+                  >
+                    上一页
+                  </button>
+                  <button
+                    className="btn btn-quiet"
+                    disabled={logPage >= logPages || logsBusy}
+                    onClick={() => loadLogs(logPage + 1, logAction)}
+                  >
+                    下一页
+                  </button>
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {passwordOpen && (
+        <Modal title="修改密码" onClose={() => setPasswordOpen(false)}>
+          <form onSubmit={savePassword} className="form-stack" style={{ marginTop: 20 }}>
+            <div className="field">
+              <label htmlFor="old-pass">当前密码</label>
+              <input
+                id="old-pass"
+                className="input"
+                type="password"
+                value={oldPassword}
+                onChange={(e) => setOldPassword(e.target.value)}
+                autoComplete="current-password"
+                autoFocus
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="new-pass">新密码</label>
+              <input
+                id="new-pass"
+                className="input"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="confirm-pass">再输一次新密码</label>
+              <input
+                id="confirm-pass"
+                className="input"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+              />
+            </div>
+            <ErrorLine>{passwordError}</ErrorLine>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-quiet" onClick={() => setPasswordOpen(false)}>
+                取消
+              </button>
+              <button className="btn btn-primary" disabled={savingPassword}>
+                {savingPassword ? "保存中" : "更新密码"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {profileModal && (
+        <Modal
+          title={profileModal.mode === "create" ? "新建画像" : "重命名画像"}
+          onClose={() => setProfileModal(null)}
+        >
+          <form onSubmit={submitProfile} className="form-stack" style={{ marginTop: 20 }}>
+            <div className="field">
+              <label htmlFor="profile-name">画像名称</label>
+              <input
+                id="profile-name"
+                className="input"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                maxLength={24}
+                autoFocus
+              />
+              <span className="hint">
+                新画像从零开始积累，不会继承默认画像的历史。最多 20 个。
+              </span>
+            </div>
+            <ErrorLine>{profileError}</ErrorLine>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-quiet" onClick={() => setProfileModal(null)}>
+                取消
+              </button>
+              <button className="btn btn-primary">
+                {profileModal.mode === "create" ? "建立" : "保存"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {keyReveal && (
+        <Modal title="密钥只显示这一次" onClose={() => setKeyReveal(null)}>
+          <div className="key-reveal" style={{ marginTop: 18 }}>
+            <div className="warn" style={{ display: "flex", alignItems: "center", gap: 7 }}>
+              <AlertTriangle size={14} strokeWidth={1.7} />
+              关掉这个窗口后，平台无法再显示它。丢了只能重新生成。
+            </div>
+            <code className="key-value">{keyReveal.key}</code>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+              <CopyButton value={keyReveal.key} label="复制密钥" />
+              <button className="btn" onClick={() => setKeyReveal(null)}>
+                <Check size={14} strokeWidth={1.8} />
+                我已保存
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

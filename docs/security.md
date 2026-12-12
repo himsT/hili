@@ -1,0 +1,136 @@
+# 安全
+
+这份文档写清楚什么东西在保护什么，以及哪些地方还是空的。没写完的部分不会用漂亮话盖过去。
+
+## 隔离的核心：RLS
+
+画像级表全部：
+
+```sql
+ALTER TABLE profile_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE profile_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY ... TO hili_app
+  USING (profile_id = NULLIF(current_setting('app.current_profile_id', true), '')::uuid)
+  WITH CHECK (profile_id = NULLIF(current_setting('app.current_profile_id', true), '')::uuid);
+```
+
+三个条件同时成立才算数：
+
+1. **`set_config` 第三参数是 `true`。**
+   普通 `SET` 会把值留在服务器连接上。连接池把这个连接交给下一个请求时，RLS 会拿上一个用户的画像 ID 过滤新请求。`true` 表示事务级，事务结束自动失效。
+
+2. **`FORCE ROW LEVEL SECURITY` 已开。**
+   表 owner 默认绕过策略。迁移由 `hili_admin` 执行，它也是表 owner。不开 FORCE，应用账号只要恰好是 owner 就等于没开 RLS。
+
+3. **策略表达式用 `NULLIF(current_setting(..., true), '')::uuid`。**
+   从未设置时返回 `NULL`，设置过又被 `RESET` 后返回空字符串。直接 `::uuid` 会在第二种情况报错，`NULLIF` 让两种状态都变成“不匹配任何行”。失败时收紧，不放开。
+
+`hili_app` 没有 `BYPASSRLS`，也不拥有任何表。`hili_admin` 有 `BYPASSRLS`，只被三处使用：迁移、`/setup`、`/admin`。常规请求拿不到这个池。
+
+### 例外
+
+`profile_comments` 和 `danmaku` 的 `SELECT` 策略是 `true`：评论和弹幕是公开内容，未登录用户也要能看。写入、更新、删除仍按画像隔离。
+
+公开统计（点赞数、评论数）后续通过 `SECURITY DEFINER` 聚合函数暴露，不给 `profile_events` 开全表可读。现在还没有公开统计接口。
+
+## 认证
+
+### 密码
+
+- argon2id，m=64MiB，t=3，p=2，16 字节盐，32 字节输出。
+- PHC 格式入库，参数随哈希保存，后续调参不需要迁移旧密码。
+- 校验用 `subtle.ConstantTimeCompare`。
+- 用户名不存在时也跑一次同等参数的哈希，避免响应时间泄漏账号是否存在。
+- 密码长度 8 到 128 字节。
+
+### JWT
+
+- HS256，`iss=hili`，必须有过期时间。
+- 载荷只有账号 ID、UID、`token_version`、签发/过期时间。不放用户名、邮箱、权限。
+- 每个请求回表加载账号，检查 `disabled_at` 与 `token_version`。改密会递增版本，旧令牌立即失效。
+- 令牌存 localStorage。代价是 XSS 能读走；对策是 CSP、Markdown 过滤、用户 CSS 沙盒，登录态不放 Cookie 所以也没有 CSRF。
+
+### API 密钥
+
+- 32 字节随机数，前缀 `hk1_`，base64url。
+- 两把独立哈希，两把都必须通过。
+- 失败返回同一个 `Unauthorized`，不说明哪一把错、UID 是否存在、账号是否被禁用。
+- 明文只在生成响应里出现一次，数据库没有明文字段，也没有读取接口。
+- 删除立即生效，没有宽限期。
+- 每次调用两次 argon2id，约 100ms。这是用 CPU 换“库泄露后密钥不可用”。如果后续压测不过，改成 HMAC-SHA256 并同步改文档与威胁模型。
+
+### 限流
+
+- 登录/注册：10 次/分钟/IP。
+- 公开 API：3 次/分钟/IP。
+- 账号 API：不限 IP，靠密钥。
+- 单进程内存滑动窗口。多实例需要 Redis，接口形状已经按 key 计数写好。
+- 失败请求同样计数，避免用失败重试绕过。
+
+## 建站引导
+
+- `accounts` 为空且 `setup_completed=false` 才允许写入。
+- 事务级 advisory lock 加二次检查，避免并发建站。
+- 成功后写 `site_name`、`setup_completed=true`、管理员账号、默认画像、审计，全部在一个事务里。
+- 之后 `/api/setup` 返回 `409`。
+
+## 输出与前端
+
+### 现在
+
+- 没有 `dangerouslySetInnerHTML`。
+- 所有用户文本按 React 文本节点渲染，默认转义。
+- 安全响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`。
+- 令牌不写进 URL，不放日志。
+- 错误响应不回传 SQL、堆栈或内部路径。
+
+### 后续必须做
+
+- Markdown：服务端渲染，`rehype-sanitize` 过滤，原始 HTML 默认丢弃，前端才用 `dangerouslySetInnerHTML`。禁止 `unsafe` 模式。
+- 用户主页 CSS：放进 iframe，`sandbox` 不加 `allow-same-origin`，父页面 CSP 不渗透。只允许样式，不执行脚本。
+- 表情包 URL 与封面 URL：只允许 `https`，拒绝 `javascript:`、`data:`、内网地址。
+- 图片代理如果要做，必须防 SSRF：解析目标 IP，拒绝回环、链路本地、私有网段，限制重定向次数与响应大小。
+
+## 解析层
+
+计划中的硬约束：
+
+- 参数以 `--` 结束，URL 作为位置参数。防止 URL 被当成命令行选项。
+- 不启用任何向外部进程传参的选项。`DownloaderArgs` 这类能把任意参数传给 ffmpeg 的开关，官方文档明确说不可信输入下不要用。
+- 并发信号量 5，解析总超时 20 秒，socket 超时 15 秒。
+- 解析失败不重试，避免放大请求。
+- 代理只允许 `video_streams` 里登记过的目标，不接收任意 URL。
+- 注入的请求头只来自 `video_streams.headers`，不让用户直接控制。
+- 直链刷新有节流：5 分钟内至少 2 次受阻，且距上次刷新超过 20 分钟。
+
+这些还没写代码，验收时要逐条对照。
+
+## 审计
+
+- `audit_logs` 与业务写入同事务。动作回滚，日志也回滚，不会出现“日志说改了，数据没改”。
+- 记录账号 ID、画像 ID、动作、对象、IP、时间、细节。
+- 用户只能看当前画像的日志，RLS 过滤。
+- 默认永久保存；保留天数可在后台改，清理任务待做。
+- 不记录密码、密钥明文、令牌。
+
+## 已知缺口
+
+- 邮箱验证只有开关，没有发信与验证流程。开启后未验证用户仍能写，直到补完流程。
+- 没有管理员封禁接口。`disabled_at` 字段和鉴权检查已经在了。
+- 没有登录设备管理，只有“改密踢掉所有旧令牌”。
+- 没有 CSRF 令牌，因为不用 Cookie。以后如果改 Cookie 会话，必须补。
+- 没有 CSP。静态前端接入后应加 `default-src 'self'`，图片和媒体按源站白名单放行。
+- 限流是单进程的。
+- 没有依赖漏洞扫描。上线前跑 `govulncheck` 与 `npm audit`。
+- 没有 WAF、没有反爬。部署者按自己的暴露面处理。
+
+## 自检清单
+
+每次改到这些地方，重新过一遍：
+
+- 新增画像级表：`ENABLE` + `FORCE` + 策略 + `GRANT`，四样齐全。
+- 新增写接口：是否经过 `profileScope`，是否用 `requestTx`，是否写审计。
+- 新增错误分支：是否泄漏账号是否存在、密钥哪一把错、SQL 细节。
+- 新增外部 URL：是否限制协议、是否防 SSRF、是否经过代理白名单。
+- 新增富文本：是否过滤、是否允许原始 HTML。
+- 新增密钥或令牌：是否只显示一次、是否可撤销、是否进日志。

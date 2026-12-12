@@ -1,0 +1,87 @@
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useSession } from "./lib/session";
+import { Shell } from "./components/Shell";
+import Setup from "./pages/Setup";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Home from "./pages/Home";
+import Settings from "./pages/Settings";
+import AdminSettings from "./pages/AdminSettings";
+import Discover from "./pages/Discover";
+
+function Boot() {
+  return (
+    <div className="boot">
+      <span className="boot-mark">···</span>
+    </div>
+  );
+}
+
+export default function App() {
+  const { ready, site, current } = useSession();
+  const location = useLocation();
+
+  if (!ready) return <Boot />;
+
+  if (site?.setup_required) {
+    return (
+      <Routes>
+        <Route path="/setup" element={<Setup />} />
+        <Route path="*" element={<Navigate to="/setup" replace />} />
+      </Routes>
+    );
+  }
+
+  const publicPaths = ["/login", "/register"];
+  const isPublic = publicPaths.includes(location.pathname);
+  const addingAccount = new URLSearchParams(location.search).get("add") === "1";
+
+  if (!current && !isPublic) {
+    return <Navigate to={`/login${location.pathname === "/" ? "" : `?next=${encodeURIComponent(location.pathname)}`}`} replace />;
+  }
+
+  if (current && isPublic && !addingAccount) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <Routes>
+      <Route path="/setup" element={<Setup />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route
+        path="/"
+        element={
+          <Shell>
+            <Home />
+          </Shell>
+        }
+      />
+      <Route
+        path="/discover"
+        element={
+          <Shell>
+            <Discover />
+          </Shell>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <Shell>
+            <Settings />
+          </Shell>
+        }
+      />
+      <Route
+        path="/admin/settings"
+        element={
+          <Shell>
+            <AdminSettings />
+          </Shell>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

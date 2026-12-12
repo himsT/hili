@@ -1,0 +1,49 @@
+:root {
+  color-scheme: dark;
+
+  --bg: #0b0a09;
+  --bg-raised: #12100e;
+  --bg-soft: #171411;
+  --bg-inset: #0e0c0b;
+
+  --ink: #f3efe4;
+  --ink-2: #b6afa3;
+  --ink-3: #7c7569;
+  --ink-4: #514b43;
+
+  --line: #26221d;
+  --line-strong: #3a332c;
+
+  --signal: #ff4d24;
+  --signal-ink: #1b0702;
+  --signal-soft: rgba(255, 77, 36, 0.12);
+
+  --local: #86e0b4;
+  --source: #e8b45f;
+  --danger: #ff7a6a;
+  --ok: #86e0b4;
+
+  --serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC",
+    "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC",
+    "Source Han Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", ui-monospace,
+    "Cascadia Mono", monospace;
+
+  --rail: 92px;
+  --topbar: 68px;
+  --measure: 1180px;
+
+  --pad-1: 4px;
+  --pad-2: 8px;
+  --pad-3: 12px;
+  --pad-4: 16px;
+  --pad-5: 24px;
+  --pad-6: 32px;
+  --pad-7: 48px;
+  --pad-8: 72px;
+
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --fast: 140ms var(--ease);
+  --slow: 320ms var(--ease);
+}

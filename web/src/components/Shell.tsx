@@ -1,0 +1,167 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate, Link } from "react-router-dom";
+import {
+  ChevronDown,
+  Compass,
+  Home,
+  LogOut,
+  Plus,
+  Search,
+  Settings as SettingsIcon,
+  UserRound,
+} from "lucide-react";
+import { useSession } from "../lib/session";
+import { Avatar } from "./ui";
+
+export function BrandMark({ name }: { name: string }) {
+  return <span className="brand-mark">{[...name][0] ?? "H"}</span>;
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const { site, current, sessions, switchAccount, logout } = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const name = site?.site_name ?? "";
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const nav = [
+    { to: "/", label: "首页", icon: Home },
+    { to: "/discover", label: "发现", icon: Compass },
+    { to: "/settings", label: "设置", icon: SettingsIcon },
+  ];
+
+  return (
+    <div className="app">
+      <aside className="rail">
+        <Link to="/" aria-label={name}>
+          <BrandMark name={name} />
+        </Link>
+        <nav className="rail-nav" aria-label="主导航">
+          {nav.map(({ to, label, icon: Icon }) => {
+            const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
+            return (
+              <Link key={to} to={to} className="rail-link" data-active={active}>
+                <Icon size={19} strokeWidth={1.5} />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="rail-spacer" />
+        <Link to="/settings" className="rail-avatar" aria-label="账号设置">
+          {current ? <Avatar name={current.account.username} size={32} /> : <UserRound size={16} />}
+        </Link>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <Link to="/" className="topbar-brand">
+            {name}
+          </Link>
+          <form
+            className="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              navigate("/settings?hint=search");
+            }}
+            role="search"
+          >
+            <Search size={15} strokeWidth={1.6} />
+            <input placeholder="搜索稿件、作者" aria-label="搜索" />
+            <kbd>⌘K</kbd>
+          </form>
+          <div className="topbar-actions">
+            <div style={{ position: "relative" }} ref={menuRef}>
+              <button
+                className="account-btn"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+              >
+                {current && <Avatar name={current.account.username} size={26} />}
+                <span>{current?.account.username ?? "未登录"}</span>
+                <ChevronDown size={14} strokeWidth={1.6} />
+              </button>
+              {menuOpen && current && (
+                <div className="account-menu" role="menu">
+                  <div className="account-menu-head">
+                    <span className="kicker">当前账号</span>
+                    <strong>{current.account.username}</strong>
+                    <span className="num">UID {current.account.uid}</span>
+                  </div>
+                  {sessions.length > 1 && (
+                    <div className="account-menu-group">
+                      <span className="kicker">切换账号</span>
+                      {sessions.map((s) => (
+                        <button
+                          key={s.account.uid}
+                          className="account-menu-item"
+                          data-current={s.account.uid === current.account.uid}
+                          onClick={() => {
+                            switchAccount(s.account.uid);
+                            setMenuOpen(false);
+                          }}
+                        >
+                          <Avatar name={s.account.username} size={22} />
+                          <span>{s.account.username}</span>
+                          <span className="num uid">{s.account.uid}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="account-menu-group">
+                    <Link
+                      to="/login?add=1"
+                      className="account-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <Plus size={15} strokeWidth={1.7} />
+                      <span>登录另一个账号</span>
+                    </Link>
+                    <Link
+                      to="/settings"
+                      className="account-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <SettingsIcon size={15} strokeWidth={1.7} />
+                      <span>账号设置</span>
+                    </Link>
+                    <button
+                      className="account-menu-item danger"
+                      onClick={() => {
+                        logout();
+                        setMenuOpen(false);
+                        navigate("/login");
+                      }}
+                    >
+                      <LogOut size={15} strokeWidth={1.7} />
+                      <span>退出当前账号</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+        <main className="content">{children}</main>
+      </div>
+    </div>
+  );
+}

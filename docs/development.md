@@ -1,0 +1,166 @@
+# 开发与部署
+
+## 本机依赖
+
+- Go 1.26+
+- Node 22+
+- PostgreSQL 16+（开发和迁移在 18 上验证）
+- Git
+
+## 数据库角色
+
+两个角色必须分开，不能偷懒用一个超级用户跑全部。
+
+```sql
+CREATE ROLE hili_app LOGIN PASSWORD '...';
+CREATE ROLE hili_admin LOGIN BYPASSRLS PASSWORD '...';
+CREATE DATABASE hili OWNER hili_admin;
+```
+
+- 迁移用 `hili_admin`。它是表 owner，所以迁移里给每张画像表都开了 `FORCE ROW LEVEL SECURITY`。
+- 应用运行时用 `hili_app`。它没有 `BYPASSRLS`，也没有表所有权。
+- `/setup` 与 `/admin` 写入走 `hili_admin` 池，常规请求拿不到。
+
+本地脚本：
+
+```bash
+HILI_APP_PASSWORD=dev-app HILI_ADMIN_PASSWORD=dev-admin ./scripts/dev-db.sh
+```
+
+脚本可重复执行，角色和库存在就跳过创建，只重设密码。
+
+## 配置
+
+```bash
+cp config.example.toml config.toml
+```
+
+关键项：
+
+| 键 | 说明 |
+| --- | --- |
+| `database.url` | 运行时 DSN，必须用 `hili_app` |
+| `database.admin_url` | 迁移与后台 DSN，必须用 `hili_admin` |
+| `auth.jwt_secret` | 至少 32 字符，不要提交 |
+| `server.port` | 进程端口；后台里的 `server_port` 只是待生效值 |
+| `server.static_dir` | 前端构建产物目录，默认 `./web/dist` |
+| `http.cors_origins` | 开发时填 Vite 地址 |
+
+环境变量覆盖：`HILI_DATABASE_URL`、`HILI_DATABASE_ADMIN_URL`、`HILI_JWT_SECRET`、`HILI_PORT`、`HILI_BASE_URL`、`HILI_MODE`、`HILI_STATIC_DIR`、`HILI_CORS_ORIGINS`。
+
+## 迁移
+
+```bash
+go run ./cmd/hili migrate
+```
+
+迁移文件在 `migrations/`，通过 `embed` 打进二进制。新增迁移：
+
+```bash
+migrate create -ext sql -dir migrations -seq add_something
+```
+
+只做 DDL。RLS 策略与建表放在同一个迁移里，不要留到应用启动时再补。
+
+回滚：
+
+```bash
+migrate -path migrations -database "$HILI_DATABASE_ADMIN_URL" down 1
+```
+
+`cmd/hili migrate` 只向上，不提供 down，避免生产误操作。
+
+## 启动
+
+```bash
+go run ./cmd/hili
+```
+
+首次访问 `/setup`。建站完成后接口拒绝再次写入。
+
+前端：
+
+```bash
+cd web
+npm install
+npm run dev      # http://localhost:5173，代理 /api 到 8080
+npm run build    # 产物到 web/dist，由 Go 直接服务
+```
+
+## 代码风格
+
+- Go：`gofmt`、`go vet`。提交前跑。
+- 注释解释“为什么”，不复述“做了什么”。
+- 导出的类型和函数写一句完整的话，不以小写开头。
+- 前端：TypeScript strict，组件一个文件一个主导出，样式类名用短横线。
+- 不使用 emoji 作为图标或文案。
+- 用户可见文案写“发生了什么”，不写“请进行相关操作”。
+
+## 测试
+
+```bash
+go test ./...
+```
+
+不需要数据库的部分：argon2id、JWT、用户名与密码校验。
+
+需要数据库：
+
+```bash
+HILI_TEST_DATABASE_URL='postgres://hili_app:...@127.0.0.1:5432/hili?sslmode=disable' \
+HILI_TEST_ADMIN_URL='postgres://hili_admin:...@127.0.0.1:5432/hili?sslmode=disable' \
+go test ./internal/database -run TestProfileIsolation -v
+```
+
+它会验证 RLS 的四个关键行为，失败时不要绕过，先修策略或事务作用域。
+
+## Docker
+
+只起数据库：
+
+```bash
+docker compose up -d db
+```
+
+构建完整镜像：
+
+```bash
+docker build -t hili .
+docker run --rm -p 8080:8080 \
+  -e HILI_DATABASE_URL='postgres://hili_app:...@host:5432/hili?sslmode=disable' \
+  -e HILI_DATABASE_ADMIN_URL='postgres://hili_admin:...@host:5432/hili?sslmode=disable' \
+  -e HILI_JWT_SECRET='...' \
+  hili
+```
+
+镜像里没有 `config.toml`，全靠环境变量。迁移在容器外先跑，或者把 entrypoint 改成 `sh -c './hili migrate && ./hili'`，二选一，别让多个副本同时迁移。
+
+## 性能预算
+
+| 指标 | 目标 |
+| --- | --- |
+| 首屏 JS（gzip） | ≤ 200KB |
+| LCP | ≤ 2.5s |
+| API P95 读 | ≤ 400ms |
+| API P95 写 | ≤ 800ms |
+
+当前前端只有 React、Router、Lucide，构建后应远低于预算。每次加依赖前先看 gzip 体积。
+
+双密钥校验每次两次 argon2id，约 100ms。如果账号 API 的 P95 超了，先量再决定是否换 HMAC。
+
+## 常见问题
+
+**`/setup` 一直跳回来。**
+检查 `site_settings.setup_completed` 与 `accounts` 是否为空。迁移没跑完时也会这样。
+
+**登录返回 401。**
+先确认数据库里 `accounts.password_hash` 是 `$argon2id$...`。用别的工具生成的 bcrypt 哈希不会被接受。
+
+**画像接口返回 403。**
+`X-Profile-Id` 不属于当前账号，或画像已软删除。省略这个头会用默认画像。
+
+**RLS 测试看到 0 行。**
+正常。未设置作用域的事务本来就应该看不到任何画像行。检查测试是否在事务里调用了 `set_config(..., true)`。
+
+**Postgres 在 proot/Termux 里 `initdb` 卡住。**
+这是环境限制，不是项目问题。换一台普通 Linux 或容器跑数据库。

@@ -1,0 +1,151 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+type Config struct {
+	Server   Server   `toml:"server"`
+	Database Database `toml:"database"`
+	Auth     Auth     `toml:"auth"`
+	Parsing  Parsing  `toml:"parsing"`
+	HTTP     HTTP     `toml:"http"`
+}
+
+type Server struct {
+	Host      string `toml:"host"`
+	Port      int    `toml:"port"`
+	BaseURL   string `toml:"base_url"`
+	Mode      string `toml:"mode"`
+	StaticDir string `toml:"static_dir"`
+}
+
+type Database struct {
+	URL      string `toml:"url"`
+	AdminURL string `toml:"admin_url"`
+	MaxConns int32  `toml:"max_conns"`
+}
+
+type Auth struct {
+	JWTSecret     string `toml:"jwt_secret"`
+	TokenTTLHours int    `toml:"token_ttl_hours"`
+}
+
+type Parsing struct {
+	YtdlpConcurrency     int    `toml:"ytdlp_concurrency"`
+	ParseTimeoutSeconds  int    `toml:"parse_timeout_seconds"`
+	SocketTimeoutSeconds int    `toml:"socket_timeout_seconds"`
+	BinDir               string `toml:"bin_dir"`
+}
+
+type HTTP struct {
+	CORSOrigins           []string `toml:"cors_origins"`
+	PublicRateLimitPerMin int      `toml:"public_rate_limit_per_minute"`
+}
+
+func Default() Config {
+	return Config{
+		Server:   Server{Host: "0.0.0.0", Port: 8080, BaseURL: "http://localhost:8080", Mode: "release", StaticDir: "./web/dist"},
+		Database: Database{MaxConns: 20},
+		Auth:     Auth{TokenTTLHours: 168},
+		Parsing:  Parsing{YtdlpConcurrency: 5, ParseTimeoutSeconds: 20, SocketTimeoutSeconds: 15, BinDir: "./data/bin"},
+		HTTP:     HTTP{PublicRateLimitPerMin: 3},
+	}
+}
+
+func (a Auth) TokenTTL() time.Duration {
+	hours := a.TokenTTLHours
+	if hours <= 0 {
+		hours = 168
+	}
+	return time.Duration(hours) * time.Hour
+}
+
+// Load reads path when it exists, then applies environment overrides.
+// A missing file is fine when every required value comes from the environment.
+func Load(path string) (Config, error) {
+	cfg := Default()
+
+	if path != "" {
+		if _, err := os.Stat(path); err == nil {
+			if _, err := toml.DecodeFile(path, &cfg); err != nil {
+				return cfg, fmt.Errorf("read %s: %w", path, err)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return cfg, fmt.Errorf("stat %s: %w", path, err)
+		}
+	}
+
+	applyEnv(&cfg)
+
+	if err := cfg.Validate(); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+func applyEnv(cfg *Config) {
+	if v := os.Getenv("HILI_DATABASE_URL"); v != "" {
+		cfg.Database.URL = v
+	}
+	if v := os.Getenv("HILI_DATABASE_ADMIN_URL"); v != "" {
+		cfg.Database.AdminURL = v
+	}
+	if v := os.Getenv("HILI_JWT_SECRET"); v != "" {
+		cfg.Auth.JWTSecret = v
+	}
+	if v := os.Getenv("HILI_PORT"); v != "" {
+		if port, err := strconv.Atoi(v); err == nil {
+			cfg.Server.Port = port
+		}
+	}
+	if v := os.Getenv("HILI_BASE_URL"); v != "" {
+		cfg.Server.BaseURL = v
+	}
+	if v := os.Getenv("HILI_MODE"); v != "" {
+		cfg.Server.Mode = v
+	}
+	if v := os.Getenv("HILI_STATIC_DIR"); v != "" {
+		cfg.Server.StaticDir = v
+	}
+	if v := os.Getenv("HILI_CORS_ORIGINS"); v != "" {
+		cfg.HTTP.CORSOrigins = splitList(v)
+	}
+}
+
+func splitList(v string) []string {
+	parts := strings.Split(v, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (c Config) Validate() error {
+	if c.Database.URL == "" {
+		return errors.New("database.url is required")
+	}
+	if c.Database.AdminURL == "" {
+		return errors.New("database.admin_url is required")
+	}
+	if len(c.Auth.JWTSecret) < 32 {
+		return errors.New("auth.jwt_secret must be at least 32 characters")
+	}
+	if c.Server.Port < 1 || c.Server.Port > 65535 {
+		return errors.New("server.port out of range")
+	}
+	if c.Server.Mode != "debug" && c.Server.Mode != "release" {
+		return errors.New(`server.mode must be "debug" or "release"`)
+	}
+	return nil
+}

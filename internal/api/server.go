@@ -1,0 +1,137 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"hili/internal/app"
+	"hili/internal/config"
+)
+
+type Server struct {
+	App *app.App
+	Cfg config.Config
+}
+
+func New(a *app.App, cfg config.Config) *gin.Engine {
+	gin.SetMode(cfg.Server.Mode)
+	s := &Server{App: a, Cfg: cfg}
+
+	r := gin.New()
+	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors())
+	r.MaxMultipartMemory = 8 << 20
+
+	r.GET("/api/health", s.health)
+	r.GET("/api/site", s.site)
+	r.GET("/api/setup/status", s.setupStatus)
+	r.POST("/api/setup", s.setupComplete)
+
+	authRoutes := r.Group("/api/auth", s.rateLimit("auth", 10))
+	authRoutes.POST("/register", s.register)
+	authRoutes.POST("/login", s.login)
+
+	me := r.Group("/api", s.requireAuth(), s.profileScope())
+	me.GET("/me", s.me)
+	me.PATCH("/me/username", s.changeUsername)
+	me.POST("/me/password", s.changePassword)
+	me.PATCH("/me/settings", s.changeGlobalSettings)
+	me.GET("/me/keys", s.listKeys)
+	me.POST("/me/keys/:slot", s.issueKey)
+	me.PATCH("/me/keys/:slot", s.noteKey)
+	me.DELETE("/me/keys/:slot", s.deleteKey)
+	me.GET("/logs", s.logs)
+
+	profiles := r.Group("/api/profiles", s.requireAuth(), s.profileScope())
+	profiles.GET("", s.listProfiles)
+	profiles.POST("", s.createProfile)
+	profiles.PATCH("/:id", s.renameProfile)
+	profiles.DELETE("/:id", s.deleteProfile)
+
+	admin := r.Group("/api/admin", s.requireAuth(), s.requireAdmin(), s.profileScope())
+	admin.GET("/stats", s.adminStats)
+	admin.GET("/settings", s.adminSettings)
+	admin.PATCH("/settings", s.adminUpdateSettings)
+
+	// Account API. Both keys are checked; these requests skip the IP limiter.
+	v1 := r.Group("/api/v1", s.apiKeyScope(), s.profileScope())
+	v1.GET("/me", s.me)
+	v1.PATCH("/settings", s.changeGlobalSettings)
+
+	// No-account API. Three calls per IP per minute.
+	public := r.Group("/api/v1/public", s.rateLimit("public", cfg.HTTP.PublicRateLimitPerMin))
+	public.GET("/site", s.site)
+
+	// Built frontend. Hashed asset names make long caching safe.
+	if cfg.Server.StaticDir != "" {
+		r.Static("/assets", cfg.Server.StaticDir+"/assets")
+		r.StaticFile("/favicon.svg", cfg.Server.StaticDir+"/favicon.svg")
+		r.NoRoute(func(c *gin.Context) {
+			if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+				fail(c, http.StatusNotFound, "not_found", "Not found")
+				return
+			}
+			c.Header("Cache-Control", "no-cache")
+			c.File(cfg.Server.StaticDir + "/index.html")
+		})
+	}
+
+	return r
+}
+
+func requestID() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.GetHeader("X-Request-Id")
+		if id == "" || len(id) > 64 {
+			id = uuid.NewString()
+		}
+		c.Header("X-Request-Id", id)
+		c.Next()
+	}
+}
+
+func securityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
+		c.Header("X-Frame-Options", "DENY")
+		c.Next()
+	}
+}
+
+func (s *Server) cors() gin.HandlerFunc {
+	allowed := make(map[string]bool, len(s.Cfg.HTTP.CORSOrigins))
+	for _, o := range s.Cfg.HTTP.CORSOrigins {
+		allowed[o] = true
+	}
+	return func(c *gin.Context) {
+		origin := c.GetHeader("Origin")
+		if origin != "" && allowed[origin] {
+			c.Header("Access-Control-Allow-Origin", origin)
+			c.Header("Vary", "Origin")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+			c.Header("Access-Control-Allow-Headers",
+				"Authorization, Content-Type, X-Profile-Id, X-Uid, X-Api-Key, X-Api-Key2, X-Request-Id")
+			c.Header("Access-Control-Max-Age", "600")
+		}
+		if c.Request.Method == http.MethodOptions {
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+		c.Next()
+	}
+}
+
+func (s *Server) health(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.App.DB.App.Ping(ctx); err != nil {
+		fail(c, http.StatusServiceUnavailable, "database", "Database unavailable")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "time": time.Now().UTC()})
+}

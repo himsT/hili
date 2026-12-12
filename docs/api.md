@@ -1,0 +1,337 @@
+# 接口
+
+所有接口返回 JSON。错误统一：
+
+```json
+{ "error": { "code": "invalid", "message": "账号名已被占用" } }
+```
+
+`message` 是给人看的，`code` 是给程序判断的。不要依赖 `message` 的措辞。
+
+## 认证方式
+
+### 浏览器
+
+```http
+Authorization: Bearer <JWT>
+X-Profile-Id: <画像 UUID，可省略>
+```
+
+省略 `X-Profile-Id` 时使用默认画像。这个头只决定 RLS 作用域和推荐身份，不改变账号身份。
+
+### 程序调用
+
+```http
+X-Uid: 1
+X-Api-Key: hk1_...
+X-Api-Key2: hk1_...
+```
+
+两把密钥必须同时正确。所有失败都返回：
+
+```json
+{ "error": { "code": "unauthorized", "message": "Unauthorized" } }
+```
+
+不区分是 UID 不存在、账号被禁用、密钥未生成、第一把错还是第二把错。账号级 API 不受 IP 限流限制。
+
+## 限流
+
+| 范围 | 限制 |
+| --- | --- |
+| `/api/auth/*` | 10 次/分钟/IP |
+| `/api/v1/public/*` | 3 次/分钟/IP，可在后台调整 |
+| 带账号的接口 | 不走 IP 限流 |
+
+超限返回 `429`，带 `Retry-After: 60`。
+
+## 站点与建站
+
+### `GET /api/site`
+
+不需要登录。
+
+```json
+{
+  "site_name": "站点名",
+  "registration_open": true,
+  "personalized_feed_enabled": true,
+  "setup_required": false
+}
+```
+
+### `GET /api/setup/status`
+
+```json
+{ "required": false, "site_name": "站点名" }
+```
+
+`required` 为 true 时，除 `/setup` 外的页面都会跳到建站引导。
+
+### `POST /api/setup`
+
+只在没有账号且 `setup_completed=false` 时可用。
+
+```json
+{
+  "site_name": "站点名",
+  "admin_username": "admin",
+  "admin_password": "至少八个字符",
+  "admin_email": ""
+}
+```
+
+成功返回 `201`，body 与登录响应相同。建站完成后再调用返回 `409 conflict`。
+
+约束：站名 1 到 40 字；账号名 2 到 24 字符；密码至少 8 字符。
+
+## 注册与登录
+
+### `POST /api/auth/register`
+
+```json
+{ "username": "user", "password": "至少八个字符", "email": "" }
+```
+
+成功返回 `201`：
+
+```json
+{
+  "token": "<JWT>",
+  "account": {
+    "uid": 2,
+    "username": "user",
+    "email": null,
+    "is_admin": false,
+    "global_settings": {},
+    "location_city": null,
+    "created_at": "2026-12-12T01:00:00Z"
+  },
+  "profiles": [
+    { "id": "uuid", "name": "默认", "is_default": true, "settings": {}, "created_at": "..." }
+  ],
+  "default_profile_id": "uuid"
+}
+```
+
+注册关闭时返回 `400 invalid`。用户名重复或邮箱重复也返回 `400`，`message` 分别说明。
+
+### `POST /api/auth/login`
+
+```json
+{ "username": "user", "password": "..." }
+```
+
+成功返回与注册相同的结构。失败一律 `401 unauthorized`。
+
+## 当前账号
+
+以下接口需要 Bearer 令牌，且经过画像事务。
+
+### `GET /api/me`
+
+```json
+{
+  "account": { "...": "同上" },
+  "profiles": [ "..." ],
+  "default_profile_id": "uuid"
+}
+```
+
+### `PATCH /api/me/username`
+
+```json
+{ "username": "新名字" }
+```
+
+每个账号 7 天内只能改一次。成功返回 `{ "account": {...} }`。旧名字立即释放。
+
+### `POST /api/me/password`
+
+```json
+{ "old_password": "...", "new_password": "..." }
+```
+
+成功返回 `{ "token": "<新 JWT>" }`。旧令牌因 `token_version` 递增而失效。客户端必须替换保存的令牌。
+
+### `PATCH /api/me/settings`
+
+浅合并，值为 `null` 时删除该键。
+
+```json
+{
+  "player_quality": "720p",
+  "danmaku_opacity": 0.6,
+  "blacklist_keywords": ["剧透"]
+}
+```
+
+成功返回 `{ "account": {...} }`。整个对象上限 32KB，单次最多 64 个键。
+
+## 画像
+
+### `GET /api/profiles`
+
+```json
+{ "profiles": [ { "id": "uuid", "name": "默认", "is_default": true, "settings": {}, "created_at": "..." } ] }
+```
+
+### `POST /api/profiles`
+
+```json
+{ "name": "学习" }
+```
+
+成功 `201`，返回 `{ "profile": {...} }`。上限 20 个；同名（大小写不敏感）返回 `400`。
+
+### `PATCH /api/profiles/:id`
+
+```json
+{ "name": "新名字" }
+```
+
+默认画像也可以改名，但不能删除。
+
+### `DELETE /api/profiles/:id`
+
+成功 `204`。软删除。删除默认画像返回 `400`。删除后该画像的互动不再属于任何活动画像。
+
+## API 密钥
+
+密钥槽位只有 1 和 2。
+
+### `GET /api/me/keys`
+
+```json
+{
+  "keys": [
+    { "slot": 1, "present": true, "note": "手机脚本", "created_at": "..." },
+    { "slot": 2, "present": false, "note": null, "created_at": null }
+  ]
+}
+```
+
+不会返回哈希，也没有任何接口能再次返回明文。
+
+### `POST /api/me/keys/:slot`
+
+生成或替换。成功 `201`：
+
+```json
+{ "slot": 1, "key": "hk1_..." }
+```
+
+这是明文唯一一次出现。旧密钥立即失效。
+
+### `PATCH /api/me/keys/:slot`
+
+```json
+{ "note": "备注，最多 120 字" }
+```
+
+空字符串清空备注。成功 `204`。
+
+### `DELETE /api/me/keys/:slot`
+
+成功 `204`，立即失效。槽位原本为空返回 `404`。
+
+## 日志
+
+### `GET /api/logs?page=1&page_size=30&action=account.login`
+
+按当前画像过滤。需要 Bearer 令牌。
+
+```json
+{
+  "logs": [
+    {
+      "id": 12,
+      "action": "account.login",
+      "target_type": "account",
+      "target_id": 1,
+      "detail": {},
+      "ip_address": "127.0.0.1",
+      "created_at": "2026-12-12 01:02:03+00"
+    }
+  ],
+  "total": 1,
+  "page": 1
+}
+```
+
+`page_size` 最大 100。`action` 为空表示全部。
+
+## 后台
+
+需要 `is_admin=true`。
+
+### `GET /api/admin/stats`
+
+```json
+{
+  "accounts": 2,
+  "profiles": 3,
+  "videos": 0,
+  "comments": 0,
+  "blocked_streams": 0,
+  "blocked_events": 0
+}
+```
+
+### `GET /api/admin/settings`
+
+```json
+{
+  "settings": [
+    { "key": "site_name", "value": "站点名", "updated_at": "..." }
+  ],
+  "effective_port": 8080
+}
+```
+
+`effective_port` 是进程当前监听的端口，`settings.server_port` 是数据库里的待生效值。
+
+### `PATCH /api/admin/settings`
+
+```json
+{
+  "registration_open": false,
+  "heat_half_life_days": 10
+}
+```
+
+只接受白名单键：`site_name`、`registration_open`、`email_verification_enabled`、`audit_log_retention_days`、`personalized_feed_enabled`、`ytdlp_concurrency`、`ip_rate_limit`、`heat_weights`、`heat_half_life_days`、`default_profile_template`、`server_port`。
+
+类型不对返回 `400`。成功 `204`。写入会立刻让设置缓存失效。
+
+## 账号级 API
+
+### `GET /api/v1/me`
+
+与 `GET /api/me` 相同的结构，用 UID + 双密钥认证。需要 `X-Profile-Id` 时照常传。
+
+### `PATCH /api/v1/settings`
+
+与 `PATCH /api/me/settings` 相同。
+
+## 公开 API
+
+### `GET /api/v1/public/site`
+
+与 `GET /api/site` 相同，受 3 次/分钟/IP 限制。后续会在这里加稿件统计、排行等公开读取接口，写入永远不在这一组。
+
+## 计划中
+
+以下接口尚未实现，路径先占位：
+
+- `POST /api/videos/parse`：提交源链接，返回解析预览。
+- `POST /api/videos`：发布视频/文字/图文稿。
+- `GET /api/videos/:id`：详情，源统计与本平台统计分开。
+- `GET /api/videos/:id/comments`、`POST`：评论与排序。
+- `POST /api/videos/:id/reactions`：like/favorite/coin/share。
+- `GET /api/feed`：按画像推荐。
+- `GET /api/rank`：local_heat 与 total_heat 双榜。
+- `GET /api/search`：稿件搜索。
+- `POST /api/danmaku`：发送弹幕。
+- `GET /api/manifest/:id.mpd`：生成的 MPD。
+- `GET /api/stream/:video/:quality`：受控代理。

@@ -1,0 +1,109 @@
+export type Account = {
+  uid: number;
+  username: string;
+  email: string | null;
+  is_admin: boolean;
+  global_settings: Record<string, unknown>;
+  location_city: string | null;
+  created_at: string;
+};
+
+export type Profile = {
+  id: string;
+  name: string;
+  is_default: boolean;
+  settings: Record<string, unknown>;
+  created_at: string;
+};
+
+export type Session = {
+  token: string;
+  account: Account;
+  profiles: Profile[];
+  default_profile_id: string;
+};
+
+export type Site = {
+  site_name: string;
+  registration_open: boolean;
+  personalized_feed_enabled: boolean;
+  setup_required: boolean;
+};
+
+export type APIKeyInfo = {
+  slot: number;
+  present: boolean;
+  note: string | null;
+  created_at: string | null;
+};
+
+export type LogEntry = {
+  id: number;
+  action: string;
+  target_type: string | null;
+  target_id: number | null;
+  detail: Record<string, unknown>;
+  ip_address: string | null;
+  created_at: string;
+};
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  body?: unknown;
+  token?: string;
+  profileId?: string;
+  signal?: AbortSignal;
+};
+
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  if (opts.profileId) headers["X-Profile-Id"] = opts.profileId;
+
+  const res = await fetch(path, {
+    method: opts.method ?? "GET",
+    headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    signal: opts.signal,
+  });
+
+  if (res.status === 204) return undefined as T;
+
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new ApiError(res.status, "bad_response", "服务器返回了无法解析的内容");
+    }
+  }
+
+  if (!res.ok) {
+    const payload = data as { error?: { code?: string; message?: string } } | null;
+    throw new ApiError(
+      res.status,
+      payload?.error?.code ?? "error",
+      payload?.error?.message ?? "请求失败",
+    );
+  }
+  return data as T;
+}
+
+export const storage = {
+  sessions: "hili.sessions.v1",
+  currentUid: "hili.current_uid.v1",
+  profiles: "hili.profiles.v1",
+};

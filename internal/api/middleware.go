@@ -1,0 +1,232 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"hili/internal/app"
+	"hili/internal/auth"
+	"hili/internal/database"
+)
+
+type ctxKey string
+
+const (
+	ctxAccount ctxKey = "account"
+	ctxProfile ctxKey = "profile"
+)
+
+func currentAccount(c *gin.Context) *app.Account {
+	v, _ := c.Request.Context().Value(ctxAccount).(*app.Account)
+	return v
+}
+
+func currentProfile(c *gin.Context) uuid.UUID {
+	v, _ := c.Request.Context().Value(ctxProfile).(uuid.UUID)
+	return v
+}
+
+func requestTx(c *gin.Context) pgx.Tx {
+	tx, _ := database.Tx(c.Request.Context())
+	return tx
+}
+
+func (s *Server) requireAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		raw := bearer(c.GetHeader("Authorization"))
+		if raw == "" {
+			unauthorized(c)
+			return
+		}
+		claims, err := auth.ParseToken(s.Cfg.Auth.JWTSecret, raw)
+		if err != nil {
+			unauthorized(c)
+			return
+		}
+		accountID, err := auth.AccountID(claims)
+		if err != nil {
+			unauthorized(c)
+			return
+		}
+		acc, err := s.App.AccountByID(c.Request.Context(), accountID)
+		if err != nil || acc.DisabledAt != nil || acc.TokenVersion != claims.TokenVersion {
+			unauthorized(c)
+			return
+		}
+		ctx := contextWithAccountValue(c.Request.Context(), acc)
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	}
+}
+
+func contextWithAccountValue(ctx context.Context, acc *app.Account) context.Context {
+	return context.WithValue(ctx, ctxAccount, acc)
+}
+
+func contextWithProfile(ctx context.Context, id uuid.UUID) context.Context {
+	return context.WithValue(ctx, ctxProfile, id)
+}
+
+func bearer(header string) string {
+	const prefix = "bearer "
+	if len(header) <= len(prefix) || !strings.EqualFold(header[:len(prefix)], prefix) {
+		return ""
+	}
+	return strings.TrimSpace(header[len(prefix):])
+}
+
+func (s *Server) requireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		acc := currentAccount(c)
+		if acc == nil || !acc.IsAdmin {
+			forbidden(c)
+			return
+		}
+		c.Next()
+	}
+}
+
+// profileScope opens one transaction and pins the RLS identity for the whole
+// request. Handlers must use requestTx. A handler that returns an error status
+// rolls the transaction back, so a partial write never survives a failed call.
+func (s *Server) profileScope() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		acc := currentAccount(c)
+		if acc == nil {
+			unauthorized(c)
+			return
+		}
+		ctx := c.Request.Context()
+		profileID, err := s.App.ResolveProfile(ctx, acc.ID, c.GetHeader("X-Profile-Id"))
+		if err != nil {
+			if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
+				fail(c, http.StatusForbidden, "profile_not_found", "Profile not found")
+				return
+			}
+			internal(c, err)
+			return
+		}
+		tx, err := s.App.DB.BeginScoped(ctx, acc.ID, profileID)
+		if err != nil {
+			internal(c, err)
+			return
+		}
+
+		c.Request = c.Request.WithContext(database.WithTx(
+			contextWithProfile(ctx, profileID), tx))
+
+		committed := false
+		defer func() {
+			if !committed {
+				_ = tx.Rollback(context.Background())
+			}
+		}()
+
+		c.Next()
+
+		if c.Writer.Status() >= http.StatusBadRequest {
+			return
+		}
+		if err := tx.Commit(context.Background()); err != nil {
+			log.Printf("commit request tx: %v", err)
+			return
+		}
+		committed = true
+	}
+}
+
+func (s *Server) apiKeyScope() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		uid, err := auth.Atoi64(c.GetHeader("X-Uid"))
+		if err != nil || uid <= 0 {
+			unauthorized(c)
+			return
+		}
+		acc, err := s.App.AuthenticateKeys(c.Request.Context(), uid,
+			c.GetHeader("X-Api-Key"), c.GetHeader("X-Api-Key2"))
+		if err != nil {
+			unauthorized(c)
+			return
+		}
+		ctx := contextWithAccountValue(c.Request.Context(), acc)
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	}
+}
+
+// limiters is a small in-memory sliding window. One process only; a multi-node
+// deployment should move this to Redis.
+type limiters struct {
+	mu    sync.Mutex
+	hits  map[string][]time.Time
+	limit int
+}
+
+func newLimiters(perMinute int) *limiters {
+	l := &limiters{hits: map[string][]time.Time{}, limit: perMinute}
+	go l.janitor()
+	return l
+}
+
+func (l *limiters) allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cutoff := now.Add(-time.Minute)
+	times := l.hits[key]
+	kept := times[:0]
+	for _, t := range times {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= l.limit {
+		l.hits[key] = kept
+		return false
+	}
+	l.hits[key] = append(kept, now)
+	return true
+}
+
+func (l *limiters) janitor() {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for now := range ticker.C {
+		l.mu.Lock()
+		for key, times := range l.hits {
+			kept := times[:0]
+			for _, t := range times {
+				if t.After(now.Add(-time.Minute)) {
+					kept = append(kept, t)
+				}
+			}
+			if len(kept) == 0 {
+				delete(l.hits, key)
+			} else {
+				l.hits[key] = kept
+			}
+		}
+		l.mu.Unlock()
+	}
+}
+
+func (s *Server) rateLimit(kind string, perMinute int) gin.HandlerFunc {
+	l := newLimiters(perMinute)
+	return func(c *gin.Context) {
+		if !l.allow(kind+":"+c.ClientIP(), time.Now()) {
+			c.Header("Retry-After", "60")
+			fail(c, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}

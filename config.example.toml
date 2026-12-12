@@ -1,0 +1,40 @@
+# hili configuration
+# Copy to config.toml and edit. Environment variables override these values:
+#   HILI_DATABASE_URL, HILI_DATABASE_ADMIN_URL, HILI_JWT_SECRET, HILI_PORT
+
+[server]
+host = "0.0.0.0"
+port = 8080
+# Public origin, used for absolute URLs in feeds and emails.
+base_url = "http://localhost:8080"
+# "debug" prints route logs; "release" is for deployments.
+mode = "debug"
+
+[database]
+# Runtime role. Must NOT have BYPASSRLS.
+url = "postgres://hili_app:change-me@127.0.0.1:5432/hili?sslmode=disable"
+# Migration and admin role. Has BYPASSRLS. Only used by migrations and /setup.
+admin_url = "postgres://hili_admin:change-me@127.0.0.1:5432/hili?sslmode=disable"
+max_conns = 20
+
+[auth]
+# Generate with: openssl rand -base64 48
+jwt_secret = "replace-this-with-a-long-random-string"
+# Access token lifetime. Clients store one token per account for fast switching.
+token_ttl_hours = 168
+
+[parsing]
+# yt-dlp worker ceiling per instance.
+ytdlp_concurrency = 5
+# Whole parse deadline.
+parse_timeout_seconds = 20
+# Network socket timeout handed to yt-dlp.
+socket_timeout_seconds = 15
+# Where downloaded yt-dlp binaries are cached.
+bin_dir = "./data/bin"
+
+[http]
+# Comma separated in env: HILI_CORS_ORIGINS
+cors_origins = ["http://localhost:5173"]
+# Public API requests per IP per minute. Account API calls are not limited here.
+public_rate_limit_per_minute = 3
