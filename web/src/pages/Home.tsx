@@ -19,7 +19,7 @@ export default function Home() {
     let alive = true;
     setLoading(true);
     const url = `/api/videos?limit=24${q ? `&q=${encodeURIComponent(q)}` : ""}`;
-    request<{ items: FeedVideo[] }>(url)
+    request<{ items: FeedVideo[] }>(url, current ? { token: current.token, profileId } : {})
       .then((data) => {
         if (!alive) return;
         setItems(data.items ?? []);
@@ -35,7 +35,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q]);
+  }, [q, current, profileId]);
 
   useEffect(() => {
     if (!current) return;
@@ -52,6 +52,21 @@ export default function Home() {
       alive = false;
     };
   }, [current, profileId]);
+
+  async function notInterested(id: number) {
+    if (!current) return;
+    try {
+      await request(`/api/videos/${id}/not-interested`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+      });
+      setItems((prev) => prev.filter((v) => v.id !== id));
+      setContinueItems((prev) => prev.filter((v) => v.id !== id));
+    } catch {
+      // leave the card in place so the action can be retried
+    }
+  }
 
   return (
     <div className="feed-page">
@@ -138,7 +153,11 @@ export default function Home() {
       ) : (
         <div className="video-grid">
           {items.map((v) => (
-            <VideoCard key={v.id} video={v} />
+            <VideoCard
+              key={v.id}
+              video={v}
+              onNotInterested={current ? notInterested : undefined}
+            />
           ))}
         </div>
       )}

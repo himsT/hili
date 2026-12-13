@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"hili/internal/app"
 	"hili/internal/media"
@@ -154,10 +156,23 @@ func (s *Server) publishPost(c *gin.Context) {
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
 	var bl app.Blacklist
+	var profileID *uuid.UUID
 	if acc := currentAccount(c); acc != nil {
 		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
+		personalized := true
+		var settings map[string]any
+		if len(acc.GlobalSettings) > 0 && json.Unmarshal(acc.GlobalSettings, &settings) == nil {
+			if v, ok := settings["personalized_feed"].(bool); ok {
+				personalized = v
+			}
+		}
+		if personalized {
+			if id, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id")); err == nil {
+				profileID = &id
+			}
+		}
 	}
-	items, err := s.App.PublicFeedFiltered(c.Request.Context(), limit, strings.TrimSpace(c.Query("q")), bl)
+	items, err := s.App.PublicFeedFor(c.Request.Context(), limit, strings.TrimSpace(c.Query("q")), bl, profileID)
 	if err != nil {
 		handleErr(c, err)
 		return
@@ -310,6 +325,19 @@ func (s *Server) comments(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"comments": items, "total": total, "page": page})
+}
+
+func (s *Server) markNotInterested(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	acc := currentAccount(c)
+	if err := s.App.MarkNotInterested(c.Request.Context(), acc.ID, currentProfile(c), id, c.ClientIP()); err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (s *Server) postComment(c *gin.Context) {

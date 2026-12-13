@@ -614,6 +614,12 @@ X-Api-Key2: hk1_...
 }
 ```
 
+### `POST /api/videos/:id/not-interested`
+
+需要 Bearer 令牌和 `X-Profile-Id`。记录一次“不感兴趣”，同画像重复调用只保留一条。成功 `204`。
+
+个性化推荐开启时，该稿件从当前画像的首页流和搜索结果里消失；关掉个性化推荐后仍然记录，但不再影响列表。
+
 ### `GET /api/videos/:id/comments?page=1&page_size=20`
 
 公开。`is_mine` 只在带有效令牌和画像时可能为 true。按时间倒序。源平台评论首期不拉。

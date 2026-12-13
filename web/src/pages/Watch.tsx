@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CircleDollarSign,
   ExternalLink,
+  EyeOff,
   Heart,
   MessageCircle,
   Play,
@@ -301,6 +302,23 @@ export default function Watch() {
     }
   }
 
+  async function hideVideo() {
+    if (!current) {
+      navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+      return;
+    }
+    try {
+      await request(`/api/videos/${video.id}/not-interested`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+      });
+      navigate("/");
+    } catch (err) {
+      setActionNote(err instanceof ApiError ? err.message : "操作失败");
+    }
+  }
+
   async function submitComment(e: FormEvent) {
     e.preventDefault();
     if (!current || !commentText.trim()) return;
@@ -537,6 +555,14 @@ export default function Watch() {
               <Share2 size={17} strokeWidth={1.8} />
               转发
               <span className="num">{count(local.shares)}</span>
+            </button>
+            <button
+              className="action-btn action-muted"
+              onClick={hideVideo}
+              title="减少这类内容"
+            >
+              <EyeOff size={17} strokeWidth={1.8} />
+              不感兴趣
             </button>
             {actionNote && <span className="action-note">{actionNote}</span>}
           </div>

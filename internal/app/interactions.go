@@ -196,6 +196,31 @@ func (a *App) AddComment(ctx context.Context, accountID int64, profileID uuid.UU
 	return &c, nil
 }
 
+// MarkNotInterested records one negative signal per profile and video. The
+// feed hides the video while personalized filtering is on.
+func (a *App) MarkNotInterested(ctx context.Context, accountID int64, profileID uuid.UUID, videoID int64, ip string) error {
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := a.ensurePublicVideo(ctx, tx, videoID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO profile_events (profile_id, video_id, event_type)
+		 VALUES ($1, $2, 'not_interested')
+		 ON CONFLICT DO NOTHING`, profileID, videoID); err != nil {
+		return err
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "video.not_interested", "video", videoID,
+		map[string]any{"video_id": videoID}, ip); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (a *App) Comments(ctx context.Context, videoID int64, limit, offset int) ([]Comment, int, error) {
 	return a.CommentsVisible(ctx, videoID, limit, offset, Blacklist{})
 }

@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type FeedVideo struct {
@@ -19,16 +21,23 @@ type FeedVideo struct {
 }
 
 func (a *App) PublicFeed(ctx context.Context, limit int, query string) ([]FeedVideo, error) {
-	return a.PublicFeedFiltered(ctx, limit, query, Blacklist{})
+	return a.PublicFeedFor(ctx, limit, query, Blacklist{}, nil)
 }
 
 // PublicFeedFiltered applies the viewer's blacklist to the home feed and
 // search results. Spaces stay unfiltered: they show what the owner published.
 func (a *App) PublicFeedFiltered(ctx context.Context, limit int, query string, bl Blacklist) ([]FeedVideo, error) {
-	return a.publicVideos(ctx, limit, query, 0, bl)
+	return a.PublicFeedFor(ctx, limit, query, bl, nil)
 }
 
-func (a *App) publicVideos(ctx context.Context, limit int, query string, uploaderUID int64, bl Blacklist) ([]FeedVideo, error) {
+// PublicFeedFor also hides videos the profile marked as not interested. The
+// caller passes nil when personalized filtering is off or the visitor is not
+// signed in.
+func (a *App) PublicFeedFor(ctx context.Context, limit int, query string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
+	return a.publicVideos(ctx, limit, query, 0, bl, profileID)
+}
+
+func (a *App) publicVideos(ctx context.Context, limit int, query string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
 	if limit < 1 || limit > 48 {
 		limit = 24
 	}
@@ -52,11 +61,16 @@ func (a *App) publicVideos(ctx context.Context, limit int, query string, uploade
 		       WHERE position(kw in lower(v.title)) > 0
 		          OR position(kw in lower(coalesce(v.description,''))) > 0
 		   ))
+		   AND ($6::uuid IS NULL OR NOT EXISTS (
+		       SELECT 1 FROM profile_events e
+		       WHERE e.profile_id = $6 AND e.video_id = v.id
+		         AND e.event_type = 'not_interested'
+		   ))
 		   AND ($2 = '' OR v.title ILIKE '%' || $2 || '%'
 		        OR coalesce(v.author_name,'') ILIKE '%' || $2 || '%'
 		        OR coalesce(v.description,'') ILIKE '%' || $2 || '%')
 		 ORDER BY v.created_at DESC
-		 LIMIT $1`, limit, query, uploaderUID, users, keywords)
+		 LIMIT $1`, limit, query, uploaderUID, users, keywords, profileID)
 	if err != nil {
 		return nil, err
 	}

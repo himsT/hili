@@ -3316,3 +3316,51 @@
     border-radius: 10px;
   }
 }
+
+/* Not interested */
+.video-card {
+  position: relative;
+}
+
+.video-card-link {
+  display: block;
+}
+
+.card-hide {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+  background: rgba(15, 15, 16, 0.6);
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--fast), background var(--fast);
+}
+
+.video-card:hover .card-hide,
+.card-hide:focus-visible {
+  opacity: 1;
+}
+
+.card-hide:hover {
+  background: rgba(15, 15, 16, 0.85);
+}
+
+.action-btn.action-muted {
+  color: var(--ink-3);
+}
+
+.action-btn.action-muted:hover {
+  color: var(--ink);
+}
+
+@media (hover: none) {
+  .card-hide {
+    opacity: 0.72;
+  }
+}

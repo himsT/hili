@@ -132,3 +132,83 @@ func TestNormalizeBlacklist(t *testing.T) {
 		t.Fatalf("keywords = %v", bl.Keywords)
 	}
 }
+
+func TestNotInterestedHidesVideo(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the not-interested test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"notint_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+
+	a := New(db, config.Config{})
+	hidden, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "不想看的稿子", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("hidden post: %v", err)
+	}
+	kept, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "还想看的稿子", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("kept post: %v", err)
+	}
+
+	if err := a.MarkNotInterested(ctx, accountID, profileID, hidden.ID, "127.0.0.1"); err != nil {
+		t.Fatalf("mark not interested: %v", err)
+	}
+	// Marking twice must not fail: the unique index keeps one row.
+	if err := a.MarkNotInterested(ctx, accountID, profileID, hidden.ID, "127.0.0.1"); err != nil {
+		t.Fatalf("mark twice: %v", err)
+	}
+
+	feed, err := a.PublicFeedFor(ctx, 48, "", Blacklist{}, &profileID)
+	if err != nil {
+		t.Fatalf("filtered feed: %v", err)
+	}
+	seen := map[int64]bool{}
+	for _, item := range feed {
+		seen[item.ID] = true
+	}
+	if seen[hidden.ID] {
+		t.Fatal("not-interested video is still in the feed")
+	}
+	if !seen[kept.ID] {
+		t.Fatal("kept video disappeared")
+	}
+
+	unfiltered, err := a.PublicFeedFor(ctx, 48, "", Blacklist{}, nil)
+	if err != nil {
+		t.Fatalf("unfiltered feed: %v", err)
+	}
+	found := false
+	for _, item := range unfiltered {
+		if item.ID == hidden.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("not-interested video should stay visible when personalization is off")
+	}
+}

@@ -61,6 +61,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	interactions := r.Group("/api/videos", s.requireAuth(), s.profileScope())
 	interactions.POST("/:id/reactions", s.react)
+	interactions.POST("/:id/not-interested", s.markNotInterested)
 	interactions.GET("/:id/viewer", s.viewerState)
 	interactions.POST("/:id/comments", s.postComment)
 	interactions.POST("/:id/danmaku", s.sendDanmaku)
