@@ -117,7 +117,7 @@ export default function Watch() {
   }, [id]);
 
   useEffect(() => {
-    if (!current || !detail) return;
+    if (!current || !detail || detail.video.content_type !== "video") return;
     const send = (force: boolean) => {
       const video = videoRef.current;
       if (!video) return;
@@ -256,6 +256,7 @@ export default function Watch() {
   }
 
   const { video, source, local, combined } = detail;
+  const isVideo = video.content_type === "video";
   const src = selected
     ? `/api/stream/${video.id}/${encodeURIComponent(selected.quality)}/video`
     : "";
@@ -364,107 +365,138 @@ export default function Watch() {
 
   return (
     <div className="watch">
-      <div className="player-frame">
-        <Suspense fallback={<div className="player-loading">正在装载播放器</div>}>
-          {selected ? (
-            <Player
-              key={selected.quality}
-              src={src}
-              mode="direct"
-              poster={video.cover_url ?? undefined}
-              videoRef={videoRef}
-              danmaku={danmaku}
-              danmakuEnabled={danmakuOn}
-              danmakuOpacity={danmakuOpacity}
-              startTime={startTime}
-            />
-          ) : hasDash ? (
-            <Player
-              src={`/api/manifest/${video.id}.mpd`}
-              mode="dash"
-              poster={video.cover_url ?? undefined}
-              videoRef={videoRef}
-              danmaku={danmaku}
-              danmakuEnabled={danmakuOn}
-              danmakuOpacity={danmakuOpacity}
-              startTime={startTime}
-            />
-          ) : (
-            <div className="player-loading">没有可用的播放流</div>
-          )}
-        </Suspense>
-      </div>
+      {isVideo ? (
+        <>
+          <div className="player-frame">
+            <Suspense fallback={<div className="player-loading">正在装载播放器</div>}>
+              {selected ? (
+                <Player
+                  key={selected.quality}
+                  src={src}
+                  mode="direct"
+                  poster={video.cover_url ?? undefined}
+                  videoRef={videoRef}
+                  danmaku={danmaku}
+                  danmakuEnabled={danmakuOn}
+                  danmakuOpacity={danmakuOpacity}
+                  startTime={startTime}
+                />
+              ) : hasDash ? (
+                <Player
+                  src={`/api/manifest/${video.id}.mpd`}
+                  mode="dash"
+                  poster={video.cover_url ?? undefined}
+                  videoRef={videoRef}
+                  danmaku={danmaku}
+                  danmakuEnabled={danmakuOn}
+                  danmakuOpacity={danmakuOpacity}
+                  startTime={startTime}
+                />
+              ) : (
+                <div className="player-loading">没有可用的播放流</div>
+              )}
+            </Suspense>
+          </div>
 
-      <div className="danmaku-bar">
-        <button
-          type="button"
-          className="btn btn-quiet"
-          data-active={danmakuOn}
-          onClick={() => setDanmakuOn((v) => !v)}
-        >
-          {danmakuOn ? "弹幕开" : "弹幕关"}
-        </button>
-        <form
-          className="danmaku-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!current) {
-              navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
-              return;
-            }
-            const content = danmakuText.trim();
-            if (!content) return;
-            setDanmakuBusy(true);
-            try {
-              const data = await request<{ danmaku: Danmaku }>(
-                `/api/videos/${video.id}/danmaku`,
-                {
-                  method: "POST",
-                  token: current.token,
-                  profileId,
-                  body: {
-                    time_seconds: videoRef.current?.currentTime ?? 0,
-                    content,
-                    color: "#ffffff",
-                    mode: "scroll",
-                  },
-                },
-              );
-              setDanmaku((prev) => [...prev, data.danmaku].sort((a, b) => a.time_seconds - b.time_seconds));
-              setDanmakuText("");
-            } catch (err) {
-              setActionNote(err instanceof ApiError ? err.message : "弹幕发送失败");
-            } finally {
-              setDanmakuBusy(false);
-            }
-          }}
-        >
-          <input
-            value={danmakuText}
-            onChange={(e) => setDanmakuText(e.target.value)}
-            placeholder={current ? "发一条弹幕，回车发送" : "登录后发弹幕"}
-            maxLength={100}
-            disabled={!current}
-          />
-          <button className="btn btn-quiet" disabled={!current || danmakuBusy || !danmakuText.trim()}>
-            <Send size={13} strokeWidth={1.8} />
-            发送
-          </button>
-        </form>
-        <span className="hint num">{danmaku.length} 条</span>
-      </div>
+          <div className="danmaku-bar">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              data-active={danmakuOn}
+              onClick={() => setDanmakuOn((v) => !v)}
+            >
+              {danmakuOn ? "弹幕开" : "弹幕关"}
+            </button>
+            <form
+              className="danmaku-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!current) {
+                  navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+                  return;
+                }
+                const content = danmakuText.trim();
+                if (!content) return;
+                setDanmakuBusy(true);
+                try {
+                  const data = await request<{ danmaku: Danmaku }>(
+                    `/api/videos/${video.id}/danmaku`,
+                    {
+                      method: "POST",
+                      token: current.token,
+                      profileId,
+                      body: {
+                        time_seconds: videoRef.current?.currentTime ?? 0,
+                        content,
+                        color: "#ffffff",
+                        mode: "scroll",
+                      },
+                    },
+                  );
+                  setDanmaku((prev) => [...prev, data.danmaku].sort((a, b) => a.time_seconds - b.time_seconds));
+                  setDanmakuText("");
+                } catch (err) {
+                  setActionNote(err instanceof ApiError ? err.message : "弹幕发送失败");
+                } finally {
+                  setDanmakuBusy(false);
+                }
+              }}
+            >
+              <input
+                value={danmakuText}
+                onChange={(e) => setDanmakuText(e.target.value)}
+                placeholder={current ? "发一条弹幕，回车发送" : "登录后发弹幕"}
+                maxLength={100}
+                disabled={!current}
+              />
+              <button className="btn btn-quiet" disabled={!current || danmakuBusy || !danmakuText.trim()}>
+                <Send size={13} strokeWidth={1.8} />
+                发送
+              </button>
+            </form>
+            <span className="hint num">{danmaku.length} 条</span>
+          </div>
+
+        </>
+      ) : (
+        <div className="post-head">
+          {video.cover_url && (
+            <img
+              className="post-cover"
+              src={video.cover_url}
+              alt=""
+              referrerPolicy="no-referrer"
+            />
+          )}
+          <div className="post-head-inner">
+            <span className="kicker">{video.content_type === "image_text" ? "图文" : "文字"}</span>
+            <h1>{video.title}</h1>
+            <div className="post-meta">
+              <Link to={`/u/${video.uploader_uid}`}>{video.author_name ?? "未知作者"}</Link>
+              <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
+            </div>
+            {video.description && <p className="post-lead">{video.description}</p>}
+          </div>
+        </div>
+      )}
 
       <div className="watch-grid">
         <div className="watch-body">
           <div className="watch-line">
-            <span className="tag tag-source">源平台</span>
-            <span className="tag tag-local">本站</span>
-            {video.source_platform && <span className="tag">{video.source_platform}</span>}
-            <span className="num" style={{ color: "var(--ink-4)", fontSize: 11 }}>
-              #{video.id} · {duration(video.duration_seconds)}
-            </span>
+            {isVideo ? (
+              <>
+                <span className="tag tag-source">源平台</span>
+                <span className="tag tag-local">本站</span>
+                {video.source_platform && <span className="tag">{video.source_platform}</span>}
+                <span className="num" style={{ color: "var(--ink-4)", fontSize: 11 }}>
+                  #{video.id} · {duration(video.duration_seconds)}
+                </span>
+              </>
+            ) : (
+              <span className="tag">{video.content_type === "image_text" ? "图文稿" : "文字稿"}</span>
+            )}
           </div>
-          <h1>{video.title}</h1>
+          {isVideo && <h1>{video.title}</h1>}
           <div className="watch-byline">
             <Link to={`/u/${video.uploader_uid}`} className="author-link">
               {video.author_name ?? "未知作者"}
@@ -512,14 +544,20 @@ export default function Watch() {
 
           {video.description && <p className="watch-desc">{video.description}</p>}
 
-          <section className="stats-board">
-            <StatsColumn label="源平台" tone="source" stats={source.stats} />
+          {!isVideo && detail.body_html && (
+            <div className="prose" dangerouslySetInnerHTML={{ __html: detail.body_html }} />
+          )}
+
+          <section className="stats-board" data-single={!isVideo}>
+            {isVideo && <StatsColumn label="源平台" tone="source" stats={source.stats} />}
             <StatsColumn label="本站" tone="local" stats={local} />
-            <StatsColumn label="合计" tone="ink" stats={combined} />
+            {isVideo && <StatsColumn label="合计" tone="ink" stats={combined} />}
           </section>
 
           <p className="hint" style={{ marginTop: 10 }}>
-            源平台数字只读，本站互动单独记账。缺失的源站字段显示 `--`，不按 0 处理。
+            {isVideo
+              ? "源平台数字只读，本站互动单独记账。缺失的源站字段显示 --，不按 0 处理。"
+              : "文字稿没有源平台数字，这里只记本站互动。"}
           </p>
 
           <section className="comments">
@@ -598,38 +636,40 @@ export default function Watch() {
         </div>
 
         <aside className="watch-side">
-          <div className="side-block">
-            <div className="side-title">
-              <span className="kicker">清晰度</span>
-              <span className="num" style={{ fontSize: 10, color: "var(--ink-4)" }}>
-                {detail.streams.length} 路
-              </span>
+          {isVideo && (
+            <div className="side-block">
+              <div className="side-title">
+                <span className="kicker">清晰度</span>
+                <span className="num" style={{ fontSize: 10, color: "var(--ink-4)" }}>
+                  {detail.streams.length} 路
+                </span>
+              </div>
+              <div className="quality-list">
+                {detail.streams.map((s) => {
+                  const usable = s.mode === "direct" && s.available;
+                  return (
+                    <button
+                      key={`${s.quality}-${s.mode}`}
+                      className="quality-item"
+                      data-active={s.quality === selected?.quality}
+                      disabled={!usable}
+                      onClick={() => setQuality(s.quality)}
+                      title={usable ? s.quality : "由播放器自适应切换"}
+                    >
+                      <span className="num">{s.quality}</span>
+                      <span>{s.mode === "dash" ? "DASH" : "直链"}</span>
+                    </button>
+                  );
+                })}
+                {detail.streams.length === 0 && <span className="hint">没有可用流</span>}
+              </div>
+              {direct.length === 0 && hasDash && (
+                <p className="hint" style={{ marginTop: 8 }}>
+                  DASH 自适应流，清晰度在播放器菜单里切换。
+                </p>
+              )}
             </div>
-            <div className="quality-list">
-              {detail.streams.map((s) => {
-                const usable = s.mode === "direct" && s.available;
-                return (
-                  <button
-                    key={`${s.quality}-${s.mode}`}
-                    className="quality-item"
-                    data-active={s.quality === selected?.quality}
-                    disabled={!usable}
-                    onClick={() => setQuality(s.quality)}
-                    title={usable ? s.quality : "由播放器自适应切换"}
-                  >
-                    <span className="num">{s.quality}</span>
-                    <span>{s.mode === "dash" ? "DASH" : "直链"}</span>
-                  </button>
-                );
-              })}
-              {detail.streams.length === 0 && <span className="hint">没有可用流</span>}
-            </div>
-            {direct.length === 0 && hasDash && (
-              <p className="hint" style={{ marginTop: 8 }}>
-                DASH 自适应流，清晰度在播放器菜单里切换。
-              </p>
-            )}
-          </div>
+          )}
 
           {related.length > 0 && (
             <div className="side-block">
@@ -658,29 +698,31 @@ export default function Watch() {
             </div>
           )}
 
-          <div className="side-block">
-            <div className="side-title">
-              <span className="kicker">源信息</span>
+          {isVideo && (
+            <div className="side-block">
+              <div className="side-title">
+                <span className="kicker">源信息</span>
+              </div>
+              <div className="side-row">
+                <span>源站</span>
+                <span className="value">{video.source_platform ?? "--"}</span>
+              </div>
+              <div className="side-row">
+                <span>源站 ID</span>
+                <span className="value">{video.source_video_id ?? "--"}</span>
+              </div>
+              <div className="side-row">
+                <span>作者</span>
+                <span className="value">{video.source_author_name ?? "--"}</span>
+              </div>
+              <div className="side-row">
+                <span>抓取时间</span>
+                <span className="value">
+                  {source.fetched_at ? new Date(source.fetched_at).toLocaleDateString("zh-CN") : "--"}
+                </span>
+              </div>
             </div>
-            <div className="side-row">
-              <span>源站</span>
-              <span className="value">{video.source_platform ?? "--"}</span>
-            </div>
-            <div className="side-row">
-              <span>源站 ID</span>
-              <span className="value">{video.source_video_id ?? "--"}</span>
-            </div>
-            <div className="side-row">
-              <span>作者</span>
-              <span className="value">{video.source_author_name ?? "--"}</span>
-            </div>
-            <div className="side-row">
-              <span>抓取时间</span>
-              <span className="value">
-                {source.fetched_at ? new Date(source.fetched_at).toLocaleDateString("zh-CN") : "--"}
-              </span>
-            </div>
-          </div>
+          )}
         </aside>
       </div>
     </div>

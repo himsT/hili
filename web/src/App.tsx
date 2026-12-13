@@ -10,6 +10,7 @@ import AdminSettings from "./pages/AdminSettings";
 import Admin from "./pages/Admin";
 import Discover from "./pages/Discover";
 import Publish from "./pages/Publish";
+import PublishPost from "./pages/PublishPost";
 import Watch from "./pages/Watch";
 import Space from "./pages/Space";
 
@@ -77,6 +78,14 @@ export default function App() {
         element={
           <Shell>
             <Publish />
+          </Shell>
+        }
+      />
+      <Route
+        path="/publish/post"
+        element={
+          <Shell>
+            <PublishPost />
           </Shell>
         }
       />

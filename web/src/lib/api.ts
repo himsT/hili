@@ -163,12 +163,15 @@ export type VideoDetail = {
     width?: number;
     bandwidth?: number;
   }[];
+  body_html?: string;
 };
 
 export type FeedVideo = {
   id: number;
+  content_type: "video" | "text" | "image_text";
   title: string;
   cover_url: string | null;
+  description: string | null;
   author_name: string | null;
   source_platform: string | null;
   duration_seconds: number;

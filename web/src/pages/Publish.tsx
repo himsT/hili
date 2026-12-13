@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowRight,
   CalendarClock,
   Check,
+  FileText,
   Info,
   Link2,
   Loader2,
@@ -138,6 +139,10 @@ export default function Publish() {
         </div>
         <div className="head-meta">
           <span className="tag tag-source">源平台只读</span>
+          <Link to="/publish/post" className="btn btn-quiet">
+            <FileText size={14} strokeWidth={1.7} />
+            写文字或图文
+          </Link>
         </div>
       </div>
 

@@ -380,6 +380,29 @@ X-Api-Key2: hk1_...
 
 链接被拒绝返回 `400 invalid`：只允许 http/https，回环、私有、链路本地和带凭据的地址都会被拦下。解析失败返回 `400`，不会写入半条稿件。
 
+### `POST /api/posts`
+
+需要 Bearer 令牌和 `X-Profile-Id`。发布原创文字稿或图文稿，不需要源链接。正文存 Markdown，读取详情时由服务端渲染并过滤。
+
+```json
+{
+  "content_type": "text",
+  "title": "标题",
+  "body_md": "## 小标题\n\n正文 **加粗**。",
+  "cover_url": "",
+  "description": "可选简介，最多 300 字",
+  "publish_at": "2026-12-20T12:00:00Z"
+}
+```
+
+- `content_type` 只能是 `text` 或 `image_text`；图文稿必须带 `cover_url`。
+- 标题最多 120 字，正文最多 100KB。
+- `cover_url` 必须是 http/https 外链。
+- 正文里的原始 HTML 不会输出。脚本、内联事件和 `javascript:` 链接会被过滤，外链自动加 `rel="nofollow noopener"`。
+- `publish_at` 为空表示立即发布，未来时间表示定时发布。
+
+成功返回 `201 { "video": { ... } }`，结构与视频发布一致，`content_type` 为 `text` 或 `image_text`。
+
 ### `GET /api/users/:uid`
 
 公开空间。带有效令牌和画像时返回 `is_following`。
@@ -460,11 +483,14 @@ X-Api-Key2: hk1_...
   },
   "streams": [
     { "quality": "1080p", "mode": "dash", "available": true, "has_audio": true, "height": 1080 }
-  ]
+  ],
+  "body_html": "<h2>小标题</h2><p>正文 <strong>加粗</strong>。</p>"
 }
 ```
 
 `source.stats` 的缺失键是显式 `null`，不是 0。`combined` 只负责相加，源平台数字不会回写。
+
+文字稿和图文稿的 `streams` 为空数组，`body_html` 是已经过滤过的 HTML 片段。视频稿没有 `body_html`。
 
 ### `GET /api/manifest/:id.mpd`
 
@@ -647,14 +673,6 @@ X-Api-Key2: hk1_...
 
 以下接口尚未实现，路径先占位：
 
-- `POST /api/videos/parse`：提交源链接，返回解析预览。
-- `POST /api/videos`：发布视频/文字/图文稿。
-- `GET /api/videos/:id`：详情，源统计与本平台统计分开。
-- `GET /api/videos/:id/comments`、`POST`：评论与排序。
-- `POST /api/videos/:id/reactions`：like/favorite/coin/share。
 - `GET /api/feed`：按画像推荐。
 - `GET /api/rank`：local_heat 与 total_heat 双榜。
-- `GET /api/search`：稿件搜索。
-- `POST /api/danmaku`：发送弹幕。
-- `GET /api/manifest/:id.mpd`：生成的 MPD。
-- `GET /api/stream/:video/:quality`：受控代理。
+- `GET /api/search/suggest`：搜索建议与最近搜索。

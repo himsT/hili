@@ -16,13 +16,17 @@
 - **邮箱格式。** 注册与建站都走 `mail.ParseAddress`，拒绝显示名形式和空值。
 - **重复投稿竞态。** 并发插入命中唯一索引时返回已有稿件 ID，不再是 500。
 - **解析输出上限。** yt-dlp stdout 超过 8MB 直接拒绝。
+- **关注列表 definer 函数取错账号。** `user_following_public` 原来按 `p.account_id = p_uid` 比较，把 UID 当账号主键用，返回了关注者自己。改成按 `f.target_uid` 关联 `accounts.uid`。预览站实测 fan 关注 preview 后，列表返回 preview 且 `is_following=true`。
+- **关注/粉丝页签的旧构建。** 上一轮 CI 产物没有换进预览，`/u/1` 只有投稿列表。换产物后实测三个页签都在，数字与接口一致。
+- **Markdown 的 XSS 面。** 文字稿正文先由 goldmark 转 HTML，再走 bluemonday UGC 白名单；`script`、内联事件、`javascript:` 与外链图片的 `data:` 协议都被去掉。测试覆盖原始 HTML、危险链接、表格和图片。
+- **文字稿详情没有播放器却仍跑续播。** 进度上报和弹幕条只在 `content_type='video'` 时启用；文字稿走文章版式。
 
 ## 仍然存在的风险
 
 ### 高
 
 - **预览库不是安全验证环境。** PGlite 所有连接都是超级用户，RLS 被绕过。生产行为以 CI 的 Postgres 18 测试为准。
-- **XSS 面还没关完。** CSP 已加，但 JWT 仍在 localStorage；Markdown 和用户自定义主页 CSS 还没做，做之前必须上 sanitize 和 iframe 沙盒。
+- **XSS 面还剩自定义 CSS。** Markdown 已在服务端渲染并过滤；JWT 仍在 localStorage；用户自定义主页 CSS 还没做，做之前必须放 iframe 沙盒，不加 `allow-same-origin`。
 - **API Key 校验开销。** 每次调用两次 argon2id（约 100ms）。失败请求没有单独的 IP 限流，存在 CPU 消耗攻击面。
 - **go-ytdlp 自动下载二进制。** 供应链风险。应固定版本与校验值，或在镜像里预装并禁用下载。
 
@@ -42,7 +46,7 @@
 - **预览站用 PGlite 19.0。** 生产要求 PostgreSQL 16+，CI 用 18。版本差异不大，但不能把预览当兼容性证明。
 - **背景值只允许颜色和 http/https 图片。** 渐变、base64、CSS 变量都不允许，避免样式注入。
 - **没有评论点赞、回复、热度排序。** 数据表有 `parent_id`，接口还没用。
-- **没有关注/粉丝。** 空间目前只有投稿和资料。
+- **关注/粉丝列表没有分页。** 接口支持 `page` 与 `page_size`，前端只取第一页 30 条，超出部分显示剩余数量。
 
 ## 性能观察
 

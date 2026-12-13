@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"hili/internal/markdown"
 	"hili/internal/media"
 	"hili/internal/source"
 )
@@ -82,6 +83,7 @@ type VideoDetail struct {
 	Local    LocalStats   `json:"local"`
 	Combined LocalStats   `json:"combined"`
 	Streams  []StreamInfo `json:"streams"`
+	BodyHTML string       `json:"body_html,omitempty"`
 }
 
 type StreamSource struct {
@@ -255,19 +257,19 @@ func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID
 
 func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 	var detail VideoDetail
-	var cover, desc, author, platform, sourceID, sourceURL, sourceTitle, sourceCover, sourceAuthor, sourceDesc *string
+	var cover, desc, author, platform, sourceID, sourceURL, sourceTitle, sourceCover, sourceAuthor, sourceDesc, bodyMD *string
 	var duration *float64
 	err := a.DB.App.QueryRow(ctx,
 		`SELECT id, uploader_uid, content_type, title, cover_url, description, author_name,
 		        source_platform, source_video_id, source_url, source_title, source_cover_url,
-		        source_description, source_author_name, duration_seconds, publish_at, created_at
+		        source_description, source_author_name, duration_seconds, publish_at, created_at, body_md
 		 FROM videos
 		 WHERE id = $1 AND deleted_at IS NULL AND visibility = 'public'
 		   AND (publish_at IS NULL OR publish_at <= now())`, id).
 		Scan(&detail.Video.ID, &detail.Video.UploaderUID, &detail.Video.ContentType,
 			&detail.Video.Title, &cover, &desc, &author, &platform, &sourceID, &sourceURL,
 			&sourceTitle, &sourceCover, &sourceDesc, &sourceAuthor, &duration,
-			&detail.Video.PublishAt, &detail.Video.CreatedAt)
+			&detail.Video.PublishAt, &detail.Video.CreatedAt, &bodyMD)
 	if isNoRows(err) {
 		return nil, ErrNotFound
 	}
@@ -286,6 +288,9 @@ func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 	detail.Video.SourceAuthor = sourceAuthor
 	if duration != nil {
 		detail.Video.DurationSeconds = *duration
+	}
+	if bodyMD != nil {
+		detail.BodyHTML = markdown.Render(*bodyMD)
 	}
 
 	var sourceStats []byte

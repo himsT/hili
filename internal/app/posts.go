@@ -1,0 +1,107 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+)
+
+// PostInput is an original submission that does not come from a source link.
+// Texts and image posts keep their body as Markdown and are rendered when the
+// detail page is read.
+type PostInput struct {
+	ContentType string
+	Title       string
+	BodyMD      string
+	CoverURL    string
+	Description string
+	PublishAt   *time.Time
+}
+
+const (
+	maxPostTitle = 120
+	maxPostBody  = 100 * 1024
+)
+
+// PublishPost stores a text or image_text submission. Unlike video publishing
+// there is nothing to resolve, so validation and the insert happen in one
+// scoped transaction together with the audit row.
+func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID uuid.UUID,
+	in PostInput, ip string) (*Video, error) {
+	contentType := strings.TrimSpace(in.ContentType)
+	if contentType != "text" && contentType != "image_text" {
+		return nil, Invalid("content_type must be text or image_text")
+	}
+
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return nil, Invalid("a title is required")
+	}
+	if utf8.RuneCountInString(title) > maxPostTitle {
+		return nil, Invalid("the title is too long")
+	}
+
+	body := strings.TrimSpace(in.BodyMD)
+	if body == "" {
+		return nil, Invalid("the body is empty")
+	}
+	if len(body) > maxPostBody {
+		return nil, Invalid("the body is over 100KB")
+	}
+
+	cover := strings.TrimSpace(in.CoverURL)
+	if cover != "" && !validHTTPURL(cover, 2048) {
+		return nil, Invalid("the cover must be an http or https link")
+	}
+	if contentType == "image_text" && cover == "" {
+		return nil, Invalid("an image post needs a cover")
+	}
+
+	description := strings.TrimSpace(in.Description)
+	if utf8.RuneCountInString(description) > 300 {
+		return nil, Invalid("the description is too long")
+	}
+
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var username string
+	if err := tx.QueryRow(ctx, `SELECT username FROM accounts WHERE id = $1`, accountID).Scan(&username); err != nil {
+		return nil, err
+	}
+
+	var video Video
+	err = tx.QueryRow(ctx,
+		`INSERT INTO videos (
+		    uploader_uid, content_type, title, cover_url, description, author_name, body_md, publish_at
+		 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		 RETURNING id, created_at`,
+		uid, contentType, title, nullable(cover), nullable(description), username, body, in.PublishAt).
+		Scan(&video.ID, &video.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := a.LogTx(ctx, tx, accountID, profileID, "post.publish", "video", video.ID,
+		map[string]any{"content_type": contentType, "bytes": len(body)}, ip); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	video.UploaderUID = uid
+	video.ContentType = contentType
+	video.Title = title
+	video.CoverURL = nullable(cover)
+	video.Description = nullable(description)
+	video.AuthorName = &username
+	video.PublishAt = in.PublishAt
+	return &video, nil
+}

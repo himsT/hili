@@ -37,6 +37,14 @@ func (a *App) SaveWatchProgress(ctx context.Context, accountID int64, profileID 
 	if err := a.ensurePublicVideo(ctx, tx, videoID); err != nil {
 		return err
 	}
+	var isVideo bool
+	if err := tx.QueryRow(ctx,
+		`SELECT content_type = 'video' FROM videos WHERE id = $1`, videoID).Scan(&isVideo); err != nil {
+		return err
+	}
+	if !isVideo {
+		return Invalid("watch progress only applies to videos")
+	}
 
 	tag, err := tx.Exec(ctx,
 		`INSERT INTO watch_progress (profile_id, video_id, position_seconds, duration_seconds)
@@ -72,7 +80,7 @@ func (a *App) ContinueWatching(ctx context.Context, profileID uuid.UUID, limit i
 		limit = 12
 	}
 	rows, err := a.q(ctx).Query(ctx,
-		`SELECT v.id, v.title, v.cover_url, v.author_name, v.source_platform,
+		`SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
 		        coalesce(v.duration_seconds, 0),
 		        coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0),
 		        w.position_seconds, w.updated_at
@@ -82,6 +90,7 @@ func (a *App) ContinueWatching(ctx context.Context, profileID uuid.UUID, limit i
 		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
 		 WHERE w.profile_id = $1
 		   AND v.deleted_at IS NULL AND v.visibility = 'public'
+		   AND v.content_type = 'video'
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())
 		   AND w.position_seconds > 5
 		   AND (w.duration_seconds = 0 OR w.position_seconds < w.duration_seconds * 0.95)
@@ -95,8 +104,9 @@ func (a *App) ContinueWatching(ctx context.Context, profileID uuid.UUID, limit i
 	out := make([]ContinueItem, 0, limit)
 	for rows.Next() {
 		var it ContinueItem
-		if err := rows.Scan(&it.ID, &it.Title, &it.CoverURL, &it.AuthorName, &it.SourcePlatform,
-			&it.DurationSeconds, &it.Views, &it.PositionSeconds, &it.UpdatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.ContentType, &it.Title, &it.CoverURL, &it.Description,
+			&it.AuthorName, &it.SourcePlatform, &it.DurationSeconds, &it.Views,
+			&it.PositionSeconds, &it.UpdatedAt); err != nil {
 			return nil, err
 		}
 		if it.DurationSeconds > 0 {

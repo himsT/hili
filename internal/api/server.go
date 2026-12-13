@@ -52,6 +52,9 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	publish.POST("/parse", s.parseVideo)
 	publish.POST("", s.publishVideo)
 
+	posts := r.Group("/api/posts", s.requireAuth(), s.profileScope())
+	posts.POST("", s.publishPost)
+
 	users := r.Group("/api/users", s.requireAuth(), s.profileScope())
 	users.POST("/:uid/follow", s.toggleFollow)
 

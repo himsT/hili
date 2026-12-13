@@ -111,6 +111,46 @@ func (s *Server) publishVideo(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"video": video})
 }
 
+func (s *Server) publishPost(c *gin.Context) {
+	var body struct {
+		ContentType string  `json:"content_type"`
+		Title       string  `json:"title"`
+		BodyMD      string  `json:"body_md"`
+		CoverURL    string  `json:"cover_url"`
+		Description string  `json:"description"`
+		PublishAt   *string `json:"publish_at"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+
+	var publishAt *time.Time
+	if body.PublishAt != nil && strings.TrimSpace(*body.PublishAt) != "" {
+		t, err := time.Parse(time.RFC3339, *body.PublishAt)
+		if err != nil {
+			fail(c, http.StatusBadRequest, "invalid_time", "publish_at must be RFC3339")
+			return
+		}
+		publishAt = &t
+	}
+
+	acc := currentAccount(c)
+	video, err := s.App.PublishPost(c.Request.Context(), acc.ID, acc.UID, currentProfile(c),
+		app.PostInput{
+			ContentType: body.ContentType,
+			Title:       body.Title,
+			BodyMD:      body.BodyMD,
+			CoverURL:    body.CoverURL,
+			Description: body.Description,
+			PublishAt:   publishAt,
+		}, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"video": video})
+}
+
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
 	items, err := s.App.PublicFeed(c.Request.Context(), limit, strings.TrimSpace(c.Query("q")))

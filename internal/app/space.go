@@ -58,7 +58,7 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	if err := a.queryRow(ctx,
 		`SELECT count(*) FROM videos
 		 WHERE uploader_uid = $1 AND deleted_at IS NULL AND visibility = 'public'
-		   AND content_type IN ('video', 'image_text')
+		   AND content_type IN ('video', 'text', 'image_text')
 		   AND (publish_at IS NULL OR publish_at <= now())`, uid).Scan(&out.VideoCount); err != nil {
 		return nil, err
 	}
