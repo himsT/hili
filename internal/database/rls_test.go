@@ -94,21 +94,23 @@ func TestProfileIsolation(t *testing.T) {
 		t.Fatalf("profile A sees %d events, want 1", count)
 	}
 
-	// 2. Writing a row for another profile is rejected by WITH CHECK.
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO profile_events (profile_id, event_type) VALUES ($1, 'like')`, profileB); err == nil {
-		t.Fatal("insert for profile B succeeded under profile A scope")
-	}
-
-	// 3. Profiles are filtered by account, not by profile.
+	// 2. Profiles are filtered by account, not by profile.
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM profiles`).Scan(&count); err != nil {
 		t.Fatalf("count profiles: %v", err)
 	}
 	if count != 1 {
 		t.Fatalf("account A sees %d profiles, want 1", count)
 	}
+
+	// 3. Writing a row for another profile is rejected by WITH CHECK.
+	// The failed statement aborts this transaction, so roll it back before
+	// running anything else.
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO profile_events (profile_id, event_type) VALUES ($1, 'like')`, profileB); err == nil {
+		t.Fatal("insert for profile B succeeded under profile A scope")
+	}
 	if err := tx.Rollback(ctx); err != nil {
-		t.Fatalf("rollback: %v", err)
+		t.Fatalf("rollback after expected violation: %v", err)
 	}
 
 	// 4. The setting was transaction local. A fresh unscoped transaction sees

@@ -114,6 +114,29 @@ go test ./internal/database -run TestProfileIsolation -v
 
 它会验证 RLS 的四个关键行为，失败时不要绕过，先修策略或事务作用域。
 
+## 持续集成
+
+`.github/workflows/ci.yml` 在每次 push 到 `main` 和每个 pull request 上跑三个任务：
+
+1. `backend`：`gofmt` 检查、`go build`、`go vet`、`go test`。
+2. `integration`：起一个 `postgres:18-alpine` 服务，创建两个角色和数据库，跑迁移，再跑 `TestProfileIsolation`。
+3. `frontend`：Node 22，`npm install`，`npm run build`，上传 `web/dist` 作为构建产物。
+
+在 Actions 页面可以直接看每个步骤的结论。集成任务里的数据库是一次性的，失败不会留下环境。
+
+本地复现集成任务：
+
+```bash
+docker compose up -d db
+HILI_APP_PASSWORD=hili_app_test HILI_ADMIN_PASSWORD=hili_admin_test ./scripts/dev-db.sh
+HILI_DATABASE_URL='postgres://hili_app:hili_app_test@127.0.0.1:5432/hili?sslmode=disable' \
+HILI_DATABASE_ADMIN_URL='postgres://hili_admin:hili_admin_test@127.0.0.1:5432/hili?sslmode=disable' \
+HILI_JWT_SECRET='local-only-secret-that-is-long-enough' \
+go run ./cmd/hili migrate
+```
+
+前端任务现在用 `npm install`，因为仓库还没提交 `package-lock.json`。第一次在本地成功安装后，把锁文件提交，CI 再改成 `npm ci`，构建会更可复现。
+
 ## Docker
 
 只起数据库：
