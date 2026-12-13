@@ -113,8 +113,10 @@ func (a *App) Register(ctx context.Context, in RegisterInput, ip string) (*Sessi
 	}
 	in.Username = strings.TrimSpace(in.Username)
 	in.Email = strings.TrimSpace(in.Email)
-	if in.Email != "" && !strings.Contains(in.Email, "@") {
-		return nil, Invalid("email is not valid")
+	if in.Email != "" {
+		if err := auth.ValidEmail(in.Email); err != nil {
+			return nil, Invalid(err.Error())
+		}
 	}
 
 	var setupDone bool

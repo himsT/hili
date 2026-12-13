@@ -123,6 +123,11 @@ func securityHeaders() gin.HandlerFunc {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("X-Frame-Options", "DENY")
+		c.Header("Content-Security-Policy",
+			"default-src 'self'; img-src 'self' data: https: http:; "+
+				"media-src 'self' blob: https: http:; connect-src 'self'; "+
+				"style-src 'self' 'unsafe-inline'; script-src 'self'; "+
+				"font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'")
 		c.Next()
 	}
 }

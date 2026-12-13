@@ -76,3 +76,14 @@ func TestValidPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidEmail(t *testing.T) {
+	if err := ValidEmail("user@example.com"); err != nil {
+		t.Fatalf("valid email rejected: %v", err)
+	}
+	for _, email := range []string{"", "user", "user@", "@example.com", "Name <user@example.com>"} {
+		if err := ValidEmail(email); err == nil {
+			t.Errorf("%q accepted", email)
+		}
+	}
+}

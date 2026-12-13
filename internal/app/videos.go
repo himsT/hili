@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"hili/internal/media"
 	"hili/internal/source"
@@ -155,6 +156,15 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 		resolved.DurationSeconds, in.PublishAt,
 	).Scan(&video.ID, &video.CreatedAt)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			var existing int64
+			if qerr := tx.QueryRow(ctx,
+				`SELECT id FROM videos WHERE source_platform = $1 AND source_video_id = $2 AND deleted_at IS NULL`,
+				resolved.Platform, resolved.VideoID).Scan(&existing); qerr == nil {
+				return nil, &AlreadyPublishedError{VideoID: existing}
+			}
+		}
 		return nil, err
 	}
 

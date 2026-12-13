@@ -76,6 +76,9 @@ func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (*Result, error) {
 		}
 		return nil, fmt.Errorf("yt-dlp: %w", err)
 	}
+	if len(res.Stdout) > 8<<20 {
+		return nil, ErrBadPayload
+	}
 	return ParseDump([]byte(res.Stdout), rawURL)
 }
 
