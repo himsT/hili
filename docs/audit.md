@@ -20,13 +20,16 @@
 - **关注/粉丝页签的旧构建。** 上一轮 CI 产物没有换进预览，`/u/1` 只有投稿列表。换产物后实测三个页签都在，数字与接口一致。
 - **Markdown 的 XSS 面。** 文字稿正文先由 goldmark 转 HTML，再走 bluemonday UGC 白名单；`script`、内联事件、`javascript:` 与外链图片的 `data:` 协议都被去掉。测试覆盖原始 HTML、危险链接、表格和图片。
 - **文字稿详情没有播放器却仍跑续播。** 进度上报和弹幕条只在 `content_type='video'` 时启用；文字稿走文章版式。
+- **空间自定义 CSS 的隔离。** 自定义版放在 `/u/:uid/frame` 独立文档，iframe 加 `sandbox` 但不加 `allow-same-origin`；响应 CSP 为 `default-src 'none'`，不放行脚本和表单。写入时拒绝 `</style`、`@import`、`javascript:`，读时再校验一次，避免旧数据带进来。
+- **空间自定义版的内容转义。** 用户名、简介、标题、封面地址交给 `html/template` 转义；测试覆盖 `<script>`、`onerror` 和 `javascript:` 封面。
+- **续看列表混入非视频稿件。** `/api/me/continue` 与进度写入只对 `content_type='video'` 生效；文字稿不会产生观看记录。
 
 ## 仍然存在的风险
 
 ### 高
 
 - **预览库不是安全验证环境。** PGlite 所有连接都是超级用户，RLS 被绕过。生产行为以 CI 的 Postgres 18 测试为准。
-- **XSS 面还剩自定义 CSS。** Markdown 已在服务端渲染并过滤；JWT 仍在 localStorage；用户自定义主页 CSS 还没做，做之前必须放 iframe 沙盒，不加 `allow-same-origin`。
+- **XSS 面剩 JWT 存储与样式边界。** Markdown 已在服务端渲染并过滤，空间自定义 CSS 已进 iframe 沙盒；JWT 仍在 localStorage，站点还允许内联样式，后续要评估收紧 CSP。
 - **API Key 校验开销。** 每次调用两次 argon2id（约 100ms）。失败请求没有单独的 IP 限流，存在 CPU 消耗攻击面。
 - **go-ytdlp 自动下载二进制。** 供应链风险。应固定版本与校验值，或在镜像里预装并禁用下载。
 

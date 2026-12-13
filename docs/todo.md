@@ -27,9 +27,9 @@
 
 ## P1 用户空间
 
-- [ ] 空间自定义 CSS：`space_settings.custom_css`，限制 8KB。
-- [ ] 自定义 CSS 放进 iframe sandbox，不加 `allow-same-origin`。
-- [ ] 访问他人空间时提供“切换默认界面”按钮。
+- [x] 空间自定义 CSS：`space_settings.custom_css`，限制 8KB。
+- [x] 自定义 CSS 放进 iframe sandbox，不加 `allow-same-origin`。
+- [x] 空间提供“自定义 / 默认”切换，默认显示自定义版。
 - [ ] 全站默认空间模板由 admin 在 `site_settings.default_profile_template` 管理。
 - [ ] 空间背景图片下加可读性遮罩，避免白字压在白图上。
 - [ ] 空间分页：投稿超过 24 条时显示“加载更多”。
@@ -103,7 +103,7 @@
 - [ ] API Key 失败请求的 IP 限流。
 - [ ] CSP：`default-src 'self'`，图片/媒体白名单。
 - [x] Markdown 渲染：goldmark 渲染 + bluemonday 白名单过滤，原始 HTML 丢弃，外链加 nofollow。
-- [ ] 空间 CSS 沙盒。
+- [x] 空间 CSS 沙盒。
 - [ ] `accounts` 列级 GRANT，缩小 UPDATE 权限。
 - [ ] `package-lock.json` 提交，CI 改 `npm ci`。
 - [ ] `govulncheck` 与 `npm audit` 进 CI。

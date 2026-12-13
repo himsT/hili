@@ -84,6 +84,30 @@ type SpaceInput struct {
 var backgroundPattern = regexp.MustCompile(
 	`^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,% /]+\)|hsla?\([0-9.,% /]+\)|https?://[^\s"'()]+)$`)
 
+// SanitizeSpaceCSS keeps custom space styles inside a style element. The page
+// is served with a CSP that forbids scripts, and the iframe is sandboxed, so
+// CSS is the only thing a visitor can inject. Reject the few sequences that
+// would break out of the style block or pull in another stylesheet.
+func SanitizeSpaceCSS(raw string) (string, error) {
+	css := strings.TrimSpace(raw)
+	if css == "" {
+		return "", nil
+	}
+	if len(css) > 8*1024 {
+		return "", Invalid("custom CSS is limited to 8KB")
+	}
+	lower := strings.ToLower(css)
+	switch {
+	case strings.Contains(lower, "</style"):
+		return "", Invalid("custom CSS contains a disallowed closing tag")
+	case strings.Contains(lower, "@import"):
+		return "", Invalid("custom CSS cannot import external stylesheets")
+	case strings.Contains(lower, "javascript:"):
+		return "", Invalid("custom CSS contains a disallowed URL")
+	}
+	return css, nil
+}
+
 func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.UUID, in SpaceInput, ip string) (*Account, error) {
 	if in.Bio != nil {
 		bio := strings.TrimSpace(*in.Bio)
@@ -118,13 +142,25 @@ func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.U
 	if in.SpaceSettings != nil {
 		for key, value := range in.SpaceSettings {
 			switch key {
-			case "upper_bg", "lower_bg", "overall_bg":
+			case "upper_bg", "lower_bg", "overall_bg", "custom_css":
 			default:
 				return nil, Invalid("unknown space setting: " + key)
 			}
 			text, ok := value.(string)
 			if !ok {
-				return nil, Invalid("background must be a string")
+				return nil, Invalid("space settings must be strings")
+			}
+			if key == "custom_css" {
+				css, err := SanitizeSpaceCSS(text)
+				if err != nil {
+					return nil, err
+				}
+				if css == "" {
+					delete(merged, key)
+					continue
+				}
+				merged[key] = css
+				continue
 			}
 			text = strings.TrimSpace(text)
 			if text == "" {
@@ -141,7 +177,7 @@ func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.U
 	if err != nil {
 		return nil, err
 	}
-	if len(encoded) > 8*1024 {
+	if len(encoded) > 12*1024 {
 		return nil, Invalid("space settings are too large")
 	}
 

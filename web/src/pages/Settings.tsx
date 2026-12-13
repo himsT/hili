@@ -99,6 +99,7 @@ export default function Settings() {
   const [upperBg, setUpperBg] = useState("");
   const [lowerBg, setLowerBg] = useState("");
   const [overallBg, setOverallBg] = useState("");
+  const [customCss, setCustomCss] = useState("");
   const [savingSpace, setSavingSpace] = useState(false);
   const [spaceError, setSpaceError] = useState("");
   const opacityTimer = useRef<number | null>(null);
@@ -141,6 +142,7 @@ export default function Settings() {
     setUpperBg(typeof s.upper_bg === "string" ? s.upper_bg : "");
     setLowerBg(typeof s.lower_bg === "string" ? s.lower_bg : "");
     setOverallBg(typeof s.overall_bg === "string" ? s.overall_bg : "");
+    setCustomCss(typeof s.custom_css === "string" ? s.custom_css : "");
   }, [current]);
 
   useEffect(() => {
@@ -429,6 +431,7 @@ export default function Settings() {
             upper_bg: upperBg.trim(),
             lower_bg: lowerBg.trim(),
             overall_bg: overallBg.trim(),
+            custom_css: customCss.trim(),
           },
         },
       });
@@ -691,6 +694,29 @@ export default function Settings() {
                     onChange={(e) => setOverallBg(e.target.value)}
                     placeholder="#fafafa 或 https://..."
                   />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">自定义样式</div>
+                  <p className="desc">
+                    最多 8KB。只写 CSS，不用写 HTML。保存后空间默认显示自定义版，访问者可以切回默认界面。
+                  </p>
+                  <p className="desc">
+                    页面在隔离的 iframe 里渲染，不加 allow-same-origin；脚本、表单和顶层跳转都被禁用。@import 会拒绝。
+                  </p>
+                </div>
+                <div className="control">
+                  <textarea
+                    className="textarea textarea-mono"
+                    rows={10}
+                    value={customCss}
+                    onChange={(e) => setCustomCss(e.target.value)}
+                    maxLength={8192}
+                    placeholder={".space { padding: 48px 24px; }\n.header { border-bottom: 0; }\n.name { font-size: 30px; }"}
+                  />
+                  <span className="hint">{customCss.length} / 8192</span>
                 </div>
               </div>
 

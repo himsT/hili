@@ -34,6 +34,7 @@ export default function Space() {
   const [followTotal, setFollowTotal] = useState(0);
   const [listLoading, setListLoading] = useState(false);
   const [rowBusy, setRowBusy] = useState<number | null>(null);
+  const [view, setView] = useState<"default" | "custom">("default");
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
@@ -43,6 +44,14 @@ export default function Space() {
   useEffect(() => {
     setTab("posts");
   }, [uid]);
+
+  const customCss = space
+    ? String((space.user.space_settings as Record<string, unknown>).custom_css ?? "").trim()
+    : "";
+
+  useEffect(() => {
+    setView(customCss ? "custom" : "default");
+  }, [uid, customCss]);
 
   useEffect(() => {
     if (tab === "posts") return;
@@ -123,6 +132,7 @@ export default function Space() {
   const upper = background(settings.upper_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
   const lower = background(settings.lower_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
   const initial = [...user.username][0]?.toUpperCase() ?? "?";
+  const showCustom = view === "custom" && customCss !== "";
 
   async function toggleFollow() {
     if (!current) return;
@@ -165,133 +175,156 @@ export default function Space() {
 
   return (
     <div className="space-page">
-      <div className="space-hero" style={overallStyle}>
-        <section className="space-upper" style={upper}>
-          <div className="space-identity">
-            {user.avatar_url && !avatarFailed ? (
-              <img
-                className="space-avatar"
-                src={user.avatar_url}
-                alt=""
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarFailed(true)}
-              />
-            ) : (
-              <span className="space-avatar space-avatar-fallback">{initial}</span>
-            )}
-            <div className="space-copy">
-              <div className="space-name-row">
-                <h1>{user.username}</h1>
-                {current?.account.uid === user.uid ? (
-                  <Link to="/settings#space" className="btn btn-quiet">
-                    <Pencil size={13} strokeWidth={1.7} />
-                    编辑空间
-                  </Link>
-                ) : current ? (
-                  <button
-                    className={following ? "btn" : "btn btn-primary"}
-                    disabled={followBusy}
-                    onClick={toggleFollow}
-                  >
-                    {following ? (
-                      <UserCheck size={14} strokeWidth={1.7} />
-                    ) : (
-                      <UserPlus size={14} strokeWidth={1.7} />
-                    )}
-                    {following ? "已关注" : "关注"}
-                  </button>
+      {customCss && (
+        <div className="space-view-switch" role="group" aria-label="空间视图">
+          <button data-active={view === "custom"} onClick={() => setView("custom")}>
+            自定义
+          </button>
+          <button data-active={view === "default"} onClick={() => setView("default")}>
+            默认
+          </button>
+        </div>
+      )}
+
+      {showCustom ? (
+        <iframe
+          className="space-frame"
+          src={`/u/${user.uid}/frame`}
+          title={`${user.username} 的空间`}
+          sandbox="allow-top-navigation-by-user-activation"
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <>
+          <div className="space-hero" style={overallStyle}>
+            <section className="space-upper" style={upper}>
+              <div className="space-identity">
+                {user.avatar_url && !avatarFailed ? (
+                  <img
+                    className="space-avatar"
+                    src={user.avatar_url}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                  />
                 ) : (
-                  <Link
-                    to={`/login?next=${encodeURIComponent(`/u/${user.uid}`)}`}
-                    className="btn btn-primary"
-                  >
-                    <UserPlus size={14} strokeWidth={1.7} />
-                    登录后关注
-                  </Link>
+                  <span className="space-avatar space-avatar-fallback">{initial}</span>
                 )}
-              </div>
-              <p className="space-bio">{user.bio || "还没有写简介。"}</p>
-              <div className="space-meta">
-                <span className="num">UID {user.uid}</span>
-                {user.location_city && (
-                  <span>
-                    <MapPin size={12} strokeWidth={1.7} /> {user.location_city}
-                  </span>
-                )}
-                <span>加入于 {formatDate(user.created_at)}</span>
-                <span>{video_count} 条投稿</span>
-                <span>{followers} 粉丝</span>
-                <span>{followingCount} 关注</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-lower" style={lower}>
-          <div className="space-tabs" role="tablist">
-            <button data-active={tab === "posts"} onClick={() => setTab("posts")}>
-              投稿 <span className="num">{video_count}</span>
-            </button>
-            <button data-active={tab === "following"} onClick={() => setTab("following")}>
-              关注 <span className="num">{followingCount}</span>
-            </button>
-            <button data-active={tab === "followers"} onClick={() => setTab("followers")}>
-              粉丝 <span className="num">{followers}</span>
-            </button>
-          </div>
-
-          {tab === "posts" ? (
-            videos.length === 0 ? (
-              <div className="empty-block">
-                <h2>还没有投稿</h2>
-                <p>这个空间暂时是空的。</p>
-              </div>
-            ) : (
-              <div className="video-grid">
-                {videos.map((v) => (
-                  <VideoCard key={v.id} video={v} />
-                ))}
-              </div>
-            )
-          ) : (
-            <>
-              {listLoading && <p className="hint">正在读取</p>}
-              {!listLoading && followList.length === 0 && (
-                <p className="hint">{tab === "following" ? "还没有关注任何人。" : "还没有粉丝。"}</p>
-              )}
-              <div className="follow-list">
-                {followList.map((item) => (
-                  <div className="follow-row" key={item.uid}>
-                    {item.avatar_url ? (
-                      <img className="follow-avatar" src={item.avatar_url} alt="" referrerPolicy="no-referrer" />
-                    ) : (
-                      <span className="follow-avatar follow-avatar-fallback">
-                        {[...item.username][0]?.toUpperCase() ?? "?"}
-                      </span>
-                    )}
-                    <div className="follow-copy">
-                      <Link to={`/u/${item.uid}`}>{item.username}</Link>
-                      <p>{item.bio || `UID ${item.uid}`}</p>
-                    </div>
-                    {current && item.uid !== current.account.uid && (
+                <div className="space-copy">
+                  <div className="space-name-row">
+                    <h1>{user.username}</h1>
+                    {current?.account.uid === user.uid ? (
+                      <Link to="/settings#space" className="btn btn-quiet">
+                        <Pencil size={13} strokeWidth={1.7} />
+                        编辑空间
+                      </Link>
+                    ) : current ? (
                       <button
-                        className={item.is_following ? "btn btn-quiet" : "btn"}
-                        disabled={rowBusy === item.uid}
-                        onClick={() => toggleRow(item)}
+                        className={following ? "btn" : "btn btn-primary"}
+                        disabled={followBusy}
+                        onClick={toggleFollow}
                       >
-                        {item.is_following ? "已关注" : "关注"}
+                        {following ? (
+                          <UserCheck size={14} strokeWidth={1.7} />
+                        ) : (
+                          <UserPlus size={14} strokeWidth={1.7} />
+                        )}
+                        {following ? "已关注" : "关注"}
                       </button>
+                    ) : (
+                      <Link
+                        to={`/login?next=${encodeURIComponent(`/u/${user.uid}`)}`}
+                        className="btn btn-primary"
+                      >
+                        <UserPlus size={14} strokeWidth={1.7} />
+                        登录后关注
+                      </Link>
                     )}
                   </div>
-                ))}
+                  <p className="space-bio">{user.bio || "还没有写简介。"}</p>
+                  <div className="space-meta">
+                    <span className="num">UID {user.uid}</span>
+                    {user.location_city && (
+                      <span>
+                        <MapPin size={12} strokeWidth={1.7} /> {user.location_city}
+                      </span>
+                    )}
+                    <span>加入于 {formatDate(user.created_at)}</span>
+                    <span>{video_count} 条投稿</span>
+                    <span>{followers} 粉丝</span>
+                    <span>{followingCount} 关注</span>
+                  </div>
+                </div>
               </div>
-              {followTotal > followList.length && (
-                <p className="hint">还有 {followTotal - followList.length} 个，后续接分页。</p>
+            </section>
+
+            <section className="space-lower" style={lower}>
+              <div className="space-tabs" role="tablist">
+                <button data-active={tab === "posts"} onClick={() => setTab("posts")}>
+                  投稿 <span className="num">{video_count}</span>
+                </button>
+                <button data-active={tab === "following"} onClick={() => setTab("following")}>
+                  关注 <span className="num">{followingCount}</span>
+                </button>
+                <button data-active={tab === "followers"} onClick={() => setTab("followers")}>
+                  粉丝 <span className="num">{followers}</span>
+                </button>
+              </div>
+
+              {tab === "posts" ? (
+                videos.length === 0 ? (
+                  <div className="empty-block">
+                    <h2>还没有投稿</h2>
+                    <p>这个空间暂时是空的。</p>
+                  </div>
+                ) : (
+                  <div className="video-grid">
+                    {videos.map((v) => (
+                      <VideoCard key={v.id} video={v} />
+                    ))}
+                  </div>
+                )
+              ) : (
+                <>
+                  {listLoading && <p className="hint">正在读取</p>}
+                  {!listLoading && followList.length === 0 && (
+                    <p className="hint">{tab === "following" ? "还没有关注任何人。" : "还没有粉丝。"}</p>
+                  )}
+                  <div className="follow-list">
+                    {followList.map((item) => (
+                      <div className="follow-row" key={item.uid}>
+                        {item.avatar_url ? (
+                          <img className="follow-avatar" src={item.avatar_url} alt="" referrerPolicy="no-referrer" />
+                        ) : (
+                          <span className="follow-avatar follow-avatar-fallback">
+                            {[...item.username][0]?.toUpperCase() ?? "?"}
+                          </span>
+                        )}
+                        <div className="follow-copy">
+                          <Link to={`/u/${item.uid}`}>{item.username}</Link>
+                          <p>{item.bio || `UID ${item.uid}`}</p>
+                        </div>
+                        {current && item.uid !== current.account.uid && (
+                          <button
+                            className={item.is_following ? "btn btn-quiet" : "btn"}
+                            disabled={rowBusy === item.uid}
+                            onClick={() => toggleRow(item)}
+                          >
+                            {item.is_following ? "已关注" : "关注"}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {followTotal > followList.length && (
+                    <p className="hint">还有 {followTotal - followList.length} 个，后续接分页。</p>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </section>
-      </div>
+            </section>
+          </div>
+        </>
+      )}
     </div>
   );
 }

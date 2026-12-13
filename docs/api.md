@@ -168,6 +168,29 @@ X-Api-Key2: hk1_...
 
 成功返回 `{ "account": {...} }`。整个对象上限 32KB，单次最多 64 个键。
 
+### `PATCH /api/me/space`
+
+更新空间资料与三层背景。需要 Bearer 令牌和画像。
+
+```json
+{
+  "avatar_url": "https://...",
+  "bio": "简介",
+  "space_settings": {
+    "upper_bg": "#f6f6f7",
+    "lower_bg": "https://...",
+    "overall_bg": "#ffffff",
+    "custom_css": ".space { padding: 40px; }"
+  }
+}
+```
+
+- `upper_bg`、`lower_bg`、`overall_bg` 只接受颜色值或 http/https 图片地址，最多 500 字符。空字符串会删除该键。
+- `custom_css` 最多 8KB，只允许 CSS。包含 `</style`、`@import` 或 `javascript:` 时返回 `400`。
+- 空间设置整体上限 12KB。
+- `custom_css` 非空时，空间默认显示自定义版；访问者可以切回默认界面。
+- 自定义版在 `/u/:uid/frame` 提供的独立文档里渲染，iframe 不加 `allow-same-origin`。
+
 ## 画像
 
 ### `GET /api/profiles`
@@ -425,6 +448,14 @@ X-Api-Key2: hk1_...
   "is_following": true
 }
 ```
+
+### `GET /u/:uid/frame`
+
+公开 HTML，不是 JSON。返回空间的自定义版文档，供 `/u/:uid` 的 iframe 加载。
+
+- 响应 CSP：`default-src 'none'`，只放行图片、字体、媒体和行内样式，不允许脚本和表单。
+- `custom_css` 写进文档的 `<style>`，用户资料和稿件标题由 `html/template` 转义。
+- 响应头带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`，缓存 30 秒。
 
 ### `GET /api/users/:uid/following?page=1&page_size=30`
 

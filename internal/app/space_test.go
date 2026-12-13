@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +79,54 @@ func TestSpaceFlow(t *testing.T) {
 		SpaceSettings: map[string]any{"upper_bg": bad},
 	}, "127.0.0.1"); err == nil {
 		t.Fatal("unsafe background accepted")
+	}
+
+	css := ".space { padding: 40px; }\n.name { font-size: 28px; }"
+	if _, err := a.UpdateSpace(ctx, accountID, profileID, SpaceInput{
+		SpaceSettings: map[string]any{"custom_css": css},
+	}, "127.0.0.1"); err != nil {
+		t.Fatalf("save custom css: %v", err)
+	}
+	space, err = a.UserSpace(ctx, uid)
+	if err != nil {
+		t.Fatalf("user space after css: %v", err)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(space.User.SpaceSettings, &settings); err != nil {
+		t.Fatalf("decode settings: %v", err)
+	}
+	if settings["custom_css"] != css {
+		t.Fatalf("custom css = %v", settings["custom_css"])
+	}
+
+	for _, raw := range []string{
+		"</style><script>alert(1)</script>",
+		"@import url(https://example.com/x.css);",
+		"body { background: url(javascript:alert(1)); }",
+		strings.Repeat("a", 8*1024+1),
+	} {
+		if _, err := a.UpdateSpace(ctx, accountID, profileID, SpaceInput{
+			SpaceSettings: map[string]any{"custom_css": raw},
+		}, "127.0.0.1"); err == nil {
+			t.Fatalf("unsafe custom CSS accepted: %.40q", raw)
+		}
+	}
+
+	if _, err := a.UpdateSpace(ctx, accountID, profileID, SpaceInput{
+		SpaceSettings: map[string]any{"custom_css": ""},
+	}, "127.0.0.1"); err != nil {
+		t.Fatalf("clear custom css: %v", err)
+	}
+	space, err = a.UserSpace(ctx, uid)
+	if err != nil {
+		t.Fatalf("user space after clear: %v", err)
+	}
+	settings = nil
+	if err := json.Unmarshal(space.User.SpaceSettings, &settings); err != nil {
+		t.Fatalf("decode cleared settings: %v", err)
+	}
+	if _, ok := settings["custom_css"]; ok {
+		t.Fatal("custom css was not cleared")
 	}
 }
 
