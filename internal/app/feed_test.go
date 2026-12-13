@@ -85,3 +85,67 @@ func TestSearchOrderAndPaging(t *testing.T) {
 		t.Fatal("pagination returned the same row twice")
 	}
 }
+
+func TestPopularFallbackOrder(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the popular test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"popular_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+
+	a := New(db, config.Config{})
+	hot, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "热度高的旧稿", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("hot post: %v", err)
+	}
+	fresh, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "没有互动的新稿", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("fresh post: %v", err)
+	}
+	if _, err := a.AddComment(ctx, accountID, profileID, hot.ID, "让旧稿热起来", "127.0.0.1"); err != nil {
+		t.Fatalf("comment: %v", err)
+	}
+
+	chrono, err := a.publicVideos(ctx, 10, 0, "", uid, Blacklist{}, nil, false)
+	if err != nil {
+		t.Fatalf("chrono feed: %v", err)
+	}
+	popular, err := a.publicVideos(ctx, 10, 0, "", uid, Blacklist{}, nil, true)
+	if err != nil {
+		t.Fatalf("popular feed: %v", err)
+	}
+	if len(chrono) < 2 || len(popular) < 2 {
+		t.Fatalf("feeds too short: chrono=%d popular=%d", len(chrono), len(popular))
+	}
+	if chrono[0].ID != fresh.ID {
+		t.Fatalf("chronological feed should start with the newer post")
+	}
+	if popular[0].ID != hot.ID {
+		t.Fatalf("popular feed should start with the interacted post")
+	}
+}

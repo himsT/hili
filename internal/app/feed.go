@@ -40,10 +40,16 @@ func (a *App) PublicFeedFor(ctx context.Context, limit int, query string, bl Bla
 
 // PublicFeedPage adds an offset for the home feed and search results.
 func (a *App) PublicFeedPage(ctx context.Context, limit, offset int, query string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
-	return a.publicVideos(ctx, limit, offset, query, 0, bl, profileID)
+	return a.publicVideos(ctx, limit, offset, query, 0, bl, profileID, false)
 }
 
-func (a *App) publicVideos(ctx context.Context, limit, offset int, query string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
+// PublicFeedPopular is the fallback when a viewer turns personalization off:
+// interactions decide the order instead of publish time.
+func (a *App) PublicFeedPopular(ctx context.Context, limit, offset int, query string, bl Blacklist) ([]FeedVideo, error) {
+	return a.publicVideos(ctx, limit, offset, query, 0, bl, nil, true)
+}
+
+func (a *App) publicVideos(ctx context.Context, limit, offset int, query string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID, popular bool) ([]FeedVideo, error) {
 	if limit < 1 || limit > 48 {
 		limit = 24
 	}
@@ -89,13 +95,18 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		          WHEN coalesce(v.author_name, '') ILIKE '%' || $2 || '%' THEN 3
 		          ELSE 4 END
 		   ELSE 0 END ASC,
-		   CASE WHEN $2 = '' THEN
+		   CASE WHEN $2 = '' AND NOT $8::boolean THEN
 		     coalesce(ni.exact_hits, 0) * 50
 		       + coalesce(ni.author_hits, 0) * 10
 		       + coalesce(ni.platform_hits, 0) * 2
 		   ELSE 0 END ASC,
+		   CASE WHEN $2 = '' AND $8::boolean THEN
+		     coalesce(ls.likes, 0) * 3 + coalesce(ls.comments, 0) * 5
+		       + coalesce(ls.favorites, 0) * 4 + coalesce(ls.coins, 0) * 3
+		       + coalesce(ls.shares, 0) * 2 + coalesce(ls.views, 0) * 0.1
+		   ELSE 0 END DESC,
 		   v.created_at DESC
-		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset)
+		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular)
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,9 @@ export default function Home() {
   const { current, profileId } = useSession();
   const [params] = useSearchParams();
   const q = params.get("q")?.trim() ?? "";
+  const popular = current
+    ? (current.account.global_settings ?? {}).personalized_feed === false
+    : false;
   const [items, setItems] = useState<FeedVideo[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -130,7 +133,7 @@ export default function Home() {
       )}
 
       <div className="feed-bar">
-        <h2 className="feed-title">{q ? "搜索结果" : "最新发布"}</h2>
+        <h2 className="feed-title">{q ? "搜索结果" : popular ? "热门" : "最新发布"}</h2>
         {note && <span className="feed-note">{note}</span>}
         <div className="feed-right">
           {q && (

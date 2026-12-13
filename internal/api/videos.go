@@ -158,6 +158,7 @@ func (s *Server) publicFeed(c *gin.Context) {
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
 	var bl app.Blacklist
 	var profileID *uuid.UUID
+	popular := false
 	if acc := currentAccount(c); acc != nil {
 		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
 		personalized := true
@@ -173,10 +174,18 @@ func (s *Server) publicFeed(c *gin.Context) {
 			if id := currentProfile(c); id != uuid.Nil {
 				profileID = &id
 			}
+		} else {
+			popular = true
 		}
 	}
-	items, err := s.App.PublicFeedPage(c.Request.Context(), limit, offset,
-		strings.TrimSpace(c.Query("q")), bl, profileID)
+	query := strings.TrimSpace(c.Query("q"))
+	var items []app.FeedVideo
+	var err error
+	if popular {
+		items, err = s.App.PublicFeedPopular(c.Request.Context(), limit, offset, query, bl)
+	} else {
+		items, err = s.App.PublicFeedPage(c.Request.Context(), limit, offset, query, bl, profileID)
+	}
 	if err != nil {
 		handleErr(c, err)
 		return
