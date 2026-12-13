@@ -167,7 +167,9 @@ func (s *Server) publicFeed(c *gin.Context) {
 			}
 		}
 		if personalized {
-			if id, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id")); err == nil {
+			// optionalProfileScope already opened the RLS-scoped transaction;
+			// the feed query reads profile_events through that scope.
+			if id := currentProfile(c); id != uuid.Nil {
 				profileID = &id
 			}
 		}

@@ -183,7 +183,12 @@ func TestNotInterestedHidesVideo(t *testing.T) {
 		t.Fatalf("mark twice: %v", err)
 	}
 
-	feed, err := a.PublicFeedFor(ctx, 48, "", Blacklist{}, &profileID)
+	tx, err := db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("scoped tx: %v", err)
+	}
+	feed, err := a.PublicFeedFor(database.WithTx(ctx, tx), 48, "", Blacklist{}, &profileID)
+	_ = tx.Rollback(ctx)
 	if err != nil {
 		t.Fatalf("filtered feed: %v", err)
 	}
