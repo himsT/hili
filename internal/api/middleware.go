@@ -84,6 +84,74 @@ func bearer(header string) string {
 	return strings.TrimSpace(header[len(prefix):])
 }
 
+// optionalAuth attaches an account when a valid token is present and otherwise
+// lets the public request through. Used by comment listing so the visitor can
+// see which comments are theirs without making the page login-only.
+func (s *Server) optionalAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		raw := bearer(c.GetHeader("Authorization"))
+		if raw == "" {
+			c.Next()
+			return
+		}
+		claims, err := auth.ParseToken(s.Cfg.Auth.JWTSecret, raw)
+		if err != nil {
+			c.Next()
+			return
+		}
+		accountID, err := auth.AccountID(claims)
+		if err != nil {
+			c.Next()
+			return
+		}
+		acc, err := s.App.AccountByID(c.Request.Context(), accountID)
+		if err != nil || acc.DisabledAt != nil || acc.TokenVersion != claims.TokenVersion {
+			c.Next()
+			return
+		}
+		c.Request = c.Request.WithContext(contextWithAccountValue(c.Request.Context(), acc))
+		c.Next()
+	}
+}
+
+func (s *Server) optionalProfileScope() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		acc := currentAccount(c)
+		if acc == nil {
+			c.Next()
+			return
+		}
+		ctx := c.Request.Context()
+		profileID, err := s.App.ResolveProfile(ctx, acc.ID, c.GetHeader("X-Profile-Id"))
+		if err != nil {
+			c.Next()
+			return
+		}
+		tx, err := s.App.DB.BeginScoped(ctx, acc.ID, profileID)
+		if err != nil {
+			c.Next()
+			return
+		}
+		c.Request = c.Request.WithContext(database.WithTx(
+			contextWithProfile(ctx, profileID), tx))
+		committed := false
+		defer func() {
+			if !committed {
+				_ = tx.Rollback(context.Background())
+			}
+		}()
+		c.Next()
+		if c.Writer.Status() >= http.StatusBadRequest {
+			return
+		}
+		if err := tx.Commit(context.Background()); err != nil {
+			log.Printf("commit optional profile tx: %v", err)
+			return
+		}
+		committed = true
+	}
+}
+
 func (s *Server) requireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		acc := currentAccount(c)

@@ -183,3 +183,88 @@ func (s *Server) stream(c *gin.Context) {
 	}
 	_, _ = io.Copy(c.Writer, resp.Body)
 }
+
+func (s *Server) react(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Type string `json:"type"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	acc := currentAccount(c)
+	stats, active, err := s.App.ToggleReaction(c.Request.Context(), acc.ID, currentProfile(c), id, body.Type, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"active": active, "local": stats})
+}
+
+func (s *Server) viewerState(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	state, err := s.App.ViewerReactions(c.Request.Context(), currentProfile(c), id)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, state)
+}
+
+func (s *Server) comments(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if page < 1 {
+		page = 1
+	}
+	items, total, err := s.App.Comments(c.Request.Context(), id, limit, (page-1)*limit)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"comments": items, "total": total, "page": page})
+}
+
+func (s *Server) postComment(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Content string `json:"content"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	acc := currentAccount(c)
+	comment, err := s.App.AddComment(c.Request.Context(), acc.ID, currentProfile(c), id, body.Content, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"comment": comment})
+}
+
+func (s *Server) deleteComment(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		fail(c, http.StatusBadRequest, "invalid_id", "Comment id is not valid")
+		return
+	}
+	acc := currentAccount(c)
+	if err := s.App.DeleteComment(c.Request.Context(), acc.ID, currentProfile(c), id, c.ClientIP()); err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

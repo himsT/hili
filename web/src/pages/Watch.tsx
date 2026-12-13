@@ -1,13 +1,41 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Play } from "lucide-react";
-import { ApiError, request, type LocalStats, type SourceStats, type VideoDetail } from "../lib/api";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  CircleDollarSign,
+  ExternalLink,
+  Heart,
+  MessageCircle,
+  Play,
+  Send,
+  Share2,
+  Star,
+  Trash2,
+} from "lucide-react";
+import {
+  ApiError,
+  request,
+  type Comment,
+  type FeedVideo,
+  type LocalStats,
+  type SourceStats,
+  type VideoDetail,
+  type ViewerState,
+} from "../lib/api";
+import { useSession } from "../lib/session";
+import { Avatar } from "../components/ui";
 
 const Player = lazy(() => import("../components/Player"));
 
 function count(value: number | null | undefined): string {
   if (value === null || value === undefined) return "--";
   return value.toLocaleString("zh-CN");
+}
+
+function views(n: number): string {
+  if (n >= 100000000) return `${(n / 100000000).toFixed(1)} 亿`;
+  if (n >= 10000) return `${(n / 10000).toFixed(1)} 万`;
+  return String(n);
 }
 
 function duration(seconds: number): string {
@@ -20,12 +48,36 @@ function duration(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function combine(local: LocalStats, sourceStats: SourceStats | undefined): LocalStats {
+  if (!sourceStats) return local;
+  return {
+    likes: local.likes + (sourceStats.like ?? 0),
+    comments: local.comments + (sourceStats.comment ?? 0),
+    favorites: local.favorites + (sourceStats.favorite ?? 0),
+    coins: local.coins + (sourceStats.coin ?? 0),
+    shares: local.shares + (sourceStats.share ?? 0),
+    views: local.views + (sourceStats.view ?? 0),
+  };
+}
+
 export default function Watch() {
   const { id } = useParams();
+  const { current, profileId } = useSession();
+  const navigate = useNavigate();
   const [detail, setDetail] = useState<VideoDetail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [quality, setQuality] = useState("");
+  const [viewer, setViewer] = useState<ViewerState | null>(null);
+  const [related, setRelated] = useState<FeedVideo[]>([]);
+
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [commentTotal, setCommentTotal] = useState(0);
+  const [commentPage, setCommentPage] = useState(1);
+  const [commentText, setCommentText] = useState("");
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentError, setCommentError] = useState("");
+  const [actionNote, setActionNote] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -50,6 +102,61 @@ export default function Watch() {
     };
   }, [id]);
 
+  useEffect(() => {
+    let alive = true;
+    request<{ comments: Comment[]; total: number }>(
+      `/api/videos/${id}/comments?page=1&page_size=20`,
+    )
+      .then((data) => {
+        if (!alive) return;
+        setComments(data.comments ?? []);
+        setCommentTotal(data.total ?? 0);
+        setCommentPage(1);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!current) {
+      setViewer(null);
+      return;
+    }
+    let alive = true;
+    request<ViewerState>(`/api/videos/${id}/viewer`, {
+      token: current.token,
+      profileId,
+    })
+      .then((state) => {
+        if (alive) setViewer(state);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [id, current, profileId]);
+
+  useEffect(() => {
+    let alive = true;
+    request<{ items: FeedVideo[] }>("/api/videos?limit=10")
+      .then((data) => {
+        if (!alive) return;
+        setRelated(data.items.filter((v) => String(v.id) !== id).slice(0, 4));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!actionNote) return;
+    const timer = window.setTimeout(() => setActionNote(""), 2200);
+    return () => window.clearTimeout(timer);
+  }, [actionNote]);
+
   const direct = useMemo(
     () => detail?.streams.filter((s) => s.mode === "direct" && s.available) ?? [],
     [detail],
@@ -62,7 +169,7 @@ export default function Watch() {
       <div className="empty-page">
         <div>
           <span className="kicker">正在读取</span>
-          <h1 style={{ marginTop: 12 }}>稿件</h1>
+          <h1>稿件</h1>
         </div>
       </div>
     );
@@ -73,9 +180,9 @@ export default function Watch() {
       <div className="empty-page">
         <div>
           <span className="kicker">读取失败</span>
-          <h1 style={{ marginTop: 12 }}>{error || "稿件不存在"}</h1>
+          <h1>{error || "稿件不存在"}</h1>
           <p>可能是还没到发布时间，或者已经下架。</p>
-          <Link to="/" className="btn" style={{ marginTop: 20 }}>
+          <Link to="/" className="btn" style={{ marginTop: 16 }}>
             <ArrowLeft size={14} strokeWidth={1.7} />
             回首页
           </Link>
@@ -85,7 +192,110 @@ export default function Watch() {
   }
 
   const { video, source, local, combined } = detail;
-  const src = selected ? `/api/stream/${video.id}/${encodeURIComponent(selected.quality)}/video` : "";
+  const src = selected
+    ? `/api/stream/${video.id}/${encodeURIComponent(selected.quality)}/video`
+    : "";
+
+  async function react(type: "like" | "favorite" | "coin" | "share") {
+    if (!current) {
+      navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+      return;
+    }
+    try {
+      const data = await request<{ active: boolean; local: LocalStats }>(
+        `/api/videos/${video.id}/reactions`,
+        { method: "POST", token: current.token, profileId, body: { type } },
+      );
+      setDetail((prev) =>
+        prev ? { ...prev, local: data.local, combined: combine(data.local, prev.source.stats) } : prev,
+      );
+      if (type === "like" || type === "favorite") {
+        setViewer((prev) =>
+          prev
+            ? { ...prev, [type === "like" ? "liked" : "favorited"]: data.active }
+            : prev,
+        );
+      } else if (type === "coin") {
+        setViewer((prev) => (prev ? { ...prev, coins: Math.min(2, prev.coins + 1) } : prev));
+      } else {
+        const shareURL = `${window.location.origin}/v/${video.id}`;
+        try {
+          if (navigator.share) {
+            await navigator.share({ title: video.title, url: shareURL });
+          } else {
+            await navigator.clipboard.writeText(shareURL);
+          }
+          setActionNote("链接已复制");
+        } catch {
+          setActionNote("已记录转发");
+        }
+      }
+    } catch (err) {
+      setActionNote(err instanceof ApiError ? err.message : "操作失败");
+    }
+  }
+
+  async function submitComment(e: FormEvent) {
+    e.preventDefault();
+    if (!current || !commentText.trim()) return;
+    setCommentBusy(true);
+    setCommentError("");
+    try {
+      const data = await request<{ comment: Comment }>(
+        `/api/videos/${video.id}/comments`,
+        {
+          method: "POST",
+          token: current.token,
+          profileId,
+          body: { content: commentText.trim() },
+        },
+      );
+      setComments((prev) => [data.comment, ...prev]);
+      setCommentTotal((n) => n + 1);
+      setCommentText("");
+      setDetail((prev) =>
+        prev ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } } : prev,
+      );
+    } catch (err) {
+      setCommentError(err instanceof ApiError ? err.message : "评论失败");
+    } finally {
+      setCommentBusy(false);
+    }
+  }
+
+  async function removeComment(comment: Comment) {
+    if (!current || !window.confirm("删除这条评论？")) return;
+    try {
+      await request(`/api/comments/${comment.id}`, {
+        method: "DELETE",
+        token: current.token,
+        profileId,
+      });
+      setComments((prev) => prev.filter((c) => c.id !== comment.id));
+      setCommentTotal((n) => Math.max(0, n - 1));
+      setDetail((prev) =>
+        prev
+          ? { ...prev, local: { ...prev.local, comments: Math.max(0, prev.local.comments - 1) } }
+          : prev,
+      );
+    } catch (err) {
+      setCommentError(err instanceof ApiError ? err.message : "删除失败");
+    }
+  }
+
+  async function loadMoreComments() {
+    const next = commentPage + 1;
+    try {
+      const data = await request<{ comments: Comment[]; total: number }>(
+        `/api/videos/${video.id}/comments?page=${next}&page_size=20`,
+      );
+      setComments((prev) => [...prev, ...(data.comments ?? [])]);
+      setCommentTotal(data.total ?? commentTotal);
+      setCommentPage(next);
+    } catch {
+      // keep the current page on failure
+    }
+  }
 
   return (
     <div className="watch">
@@ -129,14 +339,42 @@ export default function Watch() {
                 <ExternalLink size={12} strokeWidth={1.7} />
               </a>
             )}
-            <span className="num">
-              {new Date(video.created_at).toLocaleDateString("zh-CN")}
-            </span>
+            <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
           </div>
 
-          {video.description && (
-            <p className="watch-desc">{video.description}</p>
-          )}
+          <div className="watch-actions">
+            <button
+              className="action-btn"
+              data-active={viewer?.liked === true}
+              onClick={() => react("like")}
+            >
+              <Heart size={17} strokeWidth={1.8} />
+              点赞
+              <span className="num">{count(local.likes)}</span>
+            </button>
+            <button
+              className="action-btn"
+              data-active={viewer?.favorited === true}
+              onClick={() => react("favorite")}
+            >
+              <Star size={17} strokeWidth={1.8} />
+              收藏
+              <span className="num">{count(local.favorites)}</span>
+            </button>
+            <button className="action-btn" onClick={() => react("coin")}>
+              <CircleDollarSign size={17} strokeWidth={1.8} />
+              投币
+              <span className="num">{count(local.coins)}</span>
+            </button>
+            <button className="action-btn" onClick={() => react("share")}>
+              <Share2 size={17} strokeWidth={1.8} />
+              转发
+              <span className="num">{count(local.shares)}</span>
+            </button>
+            {actionNote && <span className="action-note">{actionNote}</span>}
+          </div>
+
+          {video.description && <p className="watch-desc">{video.description}</p>}
 
           <section className="stats-board">
             <StatsColumn label="源平台" tone="source" stats={source.stats} />
@@ -144,9 +382,81 @@ export default function Watch() {
             <StatsColumn label="合计" tone="ink" stats={combined} />
           </section>
 
-          <p className="hint" style={{ marginTop: 12 }}>
+          <p className="hint" style={{ marginTop: 10 }}>
             源平台数字只读，本站互动单独记账。缺失的源站字段显示 `--`，不按 0 处理。
           </p>
+
+          <section className="comments">
+            <div className="comments-head">
+              <h2>
+                <MessageCircle size={18} strokeWidth={1.8} />
+                评论
+                <span className="num">{commentTotal}</span>
+              </h2>
+              <span className="hint">按时间倒序</span>
+            </div>
+
+            {current ? (
+              <form className="comment-form" onSubmit={submitComment}>
+                <textarea
+                  className="textarea"
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="说点什么，别吵架"
+                  maxLength={1000}
+                  rows={3}
+                />
+                <div className="comment-form-foot">
+                  <span className="hint">{commentText.length} / 1000</span>
+                  <button className="btn btn-primary" disabled={commentBusy || !commentText.trim()}>
+                    <Send size={14} strokeWidth={1.8} />
+                    {commentBusy ? "发送中" : "发表评论"}
+                  </button>
+                </div>
+                {commentError && <p className="error-text">{commentError}</p>}
+              </form>
+            ) : (
+              <div className="comment-login">
+                <span>登录后可以点赞、评论和收藏。</span>
+                <Link
+                  to={`/login?next=${encodeURIComponent(`/v/${video.id}`)}`}
+                  className="btn"
+                >
+                  去登录
+                </Link>
+              </div>
+            )}
+
+            <div className="comment-list">
+              {comments.length === 0 && <p className="hint">还没有评论。</p>}
+              {comments.map((c) => (
+                <article className="comment-item" key={c.id}>
+                  <Avatar name={c.author_name} size={32} />
+                  <div className="comment-body">
+                    <div className="comment-meta">
+                      <strong>{c.author_name}</strong>
+                      <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
+                      {c.is_mine && (
+                        <button
+                          className="btn btn-quiet"
+                          onClick={() => removeComment(c)}
+                          aria-label="删除评论"
+                        >
+                          <Trash2 size={13} strokeWidth={1.7} />
+                        </button>
+                      )}
+                    </div>
+                    <p>{c.content}</p>
+                  </div>
+                </article>
+              ))}
+              {comments.length < commentTotal && (
+                <button className="btn btn-quiet" onClick={loadMoreComments}>
+                  加载更多
+                </button>
+              )}
+            </div>
+          </section>
         </div>
 
         <aside className="watch-side">
@@ -167,7 +477,7 @@ export default function Watch() {
                     data-active={s.quality === selected?.quality}
                     disabled={!usable}
                     onClick={() => setQuality(s.quality)}
-                    title={usable ? s.quality : "需要 DASH 播放器"}
+                    title={usable ? s.quality : "由播放器自适应切换"}
                   >
                     <span className="num">{s.quality}</span>
                     <span>{s.mode === "dash" ? "DASH" : "直链"}</span>
@@ -177,11 +487,38 @@ export default function Watch() {
               {detail.streams.length === 0 && <span className="hint">没有可用流</span>}
             </div>
             {direct.length === 0 && hasDash && (
-              <p className="hint" style={{ marginTop: 10 }}>
-                DASH 自适应流。清晰度在播放器右下角的菜单里切换。
+              <p className="hint" style={{ marginTop: 8 }}>
+                DASH 自适应流，清晰度在播放器菜单里切换。
               </p>
             )}
           </div>
+
+          {related.length > 0 && (
+            <div className="side-block">
+              <div className="side-title">
+                <span className="kicker">相关推荐</span>
+              </div>
+              <div className="related-list">
+                {related.map((v) => (
+                  <Link key={v.id} to={`/v/${v.id}`} className="related-item">
+                    <div className="related-thumb">
+                      {v.cover_url ? (
+                        <img src={v.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <Play size={16} strokeWidth={1.5} />
+                      )}
+                    </div>
+                    <div>
+                      <h4>{v.title}</h4>
+                      <span>
+                        {v.author_name ?? "未知作者"} · {views(v.views)} 次播放
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="side-block">
             <div className="side-title">
@@ -202,26 +539,9 @@ export default function Watch() {
             <div className="side-row">
               <span>抓取时间</span>
               <span className="value">
-                {source.fetched_at ? new Date(source.fetched_at).toLocaleString("zh-CN") : "--"}
+                {source.fetched_at ? new Date(source.fetched_at).toLocaleDateString("zh-CN") : "--"}
               </span>
             </div>
-          </div>
-
-          <div className="side-block">
-            <div className="side-title">
-              <span className="kicker">播放地址</span>
-            </div>
-            <p className="hint">
-              播放走本站代理，源站直链不暴露。清单：
-              <a
-                href={`/api/manifest/${video.id}.mpd`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ marginLeft: 4, borderBottom: "1px solid var(--line-strong)" }}
-              >
-                {video.id}.mpd
-              </a>
-            </p>
           </div>
         </aside>
       </div>
@@ -239,12 +559,7 @@ function StatsColumn({
   stats: SourceStats | LocalStats;
 }) {
   const get = (key: keyof LocalStats): number | null => {
-    const raw = stats as Record<string, number | null>;
-    if (key in raw) {
-      const direct = raw[key];
-      if (typeof direct === "number") return direct;
-      if (direct === null) return null;
-    }
+    const raw = stats as unknown as Record<string, number | null>;
     const aliases: Record<keyof LocalStats, keyof SourceStats> = {
       likes: "like",
       comments: "comment",
@@ -253,8 +568,9 @@ function StatsColumn({
       shares: "share",
       views: "view",
     };
-    const value = (stats as unknown as SourceStats)[aliases[key]];
-    return value ?? null;
+    const direct = raw[key];
+    if (typeof direct === "number" || direct === null) return direct;
+    return raw[aliases[key]] ?? null;
   };
 
   const rows: { label: string; key: keyof LocalStats }[] = [
@@ -269,7 +585,6 @@ function StatsColumn({
   return (
     <div className="stat-col" data-tone={tone}>
       <div className="stat-col-head">
-        {tone === "source" ? <Play size={12} strokeWidth={1.7} /> : null}
         <span className="kicker">{label}</span>
       </div>
       <div className="stat-list">

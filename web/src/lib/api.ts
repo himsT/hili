@@ -172,3 +172,19 @@ export type FeedVideo = {
   views: number;
   created_at: string;
 };
+
+export type ViewerState = {
+  liked: boolean;
+  favorited: boolean;
+  coins: number;
+};
+
+export type Comment = {
+  id: number;
+  parent_id: number | null;
+  content: string;
+  author_uid: number;
+  author_name: string;
+  is_mine: boolean;
+  created_at: string;
+};

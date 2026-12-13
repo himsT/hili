@@ -35,6 +35,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	r.GET("/api/videos", s.publicFeed)
 	r.GET("/api/videos/:id", s.publicVideo)
+	r.GET("/api/videos/:id/comments", s.optionalAuth(), s.optionalProfileScope(), s.comments)
 	r.GET("/api/manifest/:file", s.manifest)
 	r.GET("/api/stream/:id/:quality/:kind", s.stream)
 	r.HEAD("/api/stream/:id/:quality/:kind", s.stream)
@@ -45,6 +46,14 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	publish := r.Group("/api/videos", s.requireAuth())
 	publish.POST("", s.publishVideo)
+
+	interactions := r.Group("/api/videos", s.requireAuth(), s.profileScope())
+	interactions.POST("/:id/reactions", s.react)
+	interactions.GET("/:id/viewer", s.viewerState)
+	interactions.POST("/:id/comments", s.postComment)
+
+	comments := r.Group("/api/comments", s.requireAuth(), s.profileScope())
+	comments.DELETE("/:id", s.deleteComment)
 
 	me := r.Group("/api", s.requireAuth(), s.profileScope())
 	me.GET("/me", s.me)
