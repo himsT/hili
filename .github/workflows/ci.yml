@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Go build, vet, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+      - name: Formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            exit 1
+          fi
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+
+  integration:
+    name: Postgres migrations and RLS isolation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      HILI_DATABASE_URL: postgres://hili_app:hili_app_test@127.0.0.1:5432/hili?sslmode=disable
+      HILI_DATABASE_ADMIN_URL: postgres://hili_admin:hili_admin_test@127.0.0.1:5432/hili?sslmode=disable
+      HILI_JWT_SECRET: ci-only-secret-that-is-long-enough-for-hs256
+      HILI_TEST_DATABASE_URL: postgres://hili_app:hili_app_test@127.0.0.1:5432/hili?sslmode=disable
+      HILI_TEST_ADMIN_URL: postgres://hili_admin:hili_admin_test@127.0.0.1:5432/hili?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+      - name: Create roles and database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE hili_app LOGIN PASSWORD 'hili_app_test';
+          CREATE ROLE hili_admin LOGIN BYPASSRLS PASSWORD 'hili_admin_test';
+          CREATE DATABASE hili OWNER hili_admin;
+          SQL
+      - name: Enable pg_trgm as superuser
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d hili -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_trgm"
+      - name: Apply migrations
+        run: go run ./cmd/hili migrate
+      - name: RLS isolation test
+        run: go test ./internal/database -run TestProfileIsolation -v
+
+  frontend:
+    name: TypeScript and Vite build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error

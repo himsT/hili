@@ -1,5 +1,7 @@
 # hili
 
+[![CI](https://github.com/himsT/hili/actions/workflows/ci.yml/badge.svg)](https://github.com/himsT/hili/actions/workflows/ci.yml)
+
 不储存媒体文件的视频聚合平台。用户提交源平台链接，平台解析后在站内播放；点赞、评论、收藏、弹幕都记在本站，源平台保持只读。
 
 仓库名 `hili` 是代号。站名不写在代码里，首次启动时由建站引导写入 `site_settings.site_name`，所有界面从接口读取。
