@@ -9,6 +9,7 @@ import Settings from "./pages/Settings";
 import AdminSettings from "./pages/AdminSettings";
 import Admin from "./pages/Admin";
 import Discover from "./pages/Discover";
+import Rank from "./pages/Rank";
 import Publish from "./pages/Publish";
 import PublishPost from "./pages/PublishPost";
 import Watch from "./pages/Watch";
@@ -41,7 +42,8 @@ export default function App() {
   const isAuthPage = authPaths.includes(location.pathname);
   const isWatch = location.pathname.startsWith("/v/");
   const isSpace = location.pathname.startsWith("/u/");
-  const isPublic = isAuthPage || isWatch || isSpace;
+  const isRank = location.pathname.startsWith("/rank");
+  const isPublic = isAuthPage || isWatch || isSpace || isRank;
   const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   if (!current && !isPublic) {
@@ -70,6 +72,14 @@ export default function App() {
         element={
           <Shell>
             <Discover />
+          </Shell>
+        }
+      />
+      <Route
+        path="/rank"
+        element={
+          <Shell>
+            <Rank />
           </Shell>
         }
       />

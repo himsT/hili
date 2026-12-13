@@ -479,6 +479,36 @@ X-Api-Key2: hk1_...
 
 带有效令牌时按账号的 `blacklist_users` 和 `blacklist_keywords` 过滤：屏蔽账号的稿件不出现，标题或简介命中关键词的稿件也不出现。匿名请求不过滤。空间页不套这层过滤，作者自己的投稿始终可见。
 
+### `GET /api/rank?limit=50`
+
+公开接口。返回两个榜单，单次最多 100 条，结果缓存 60 秒。
+
+```json
+{
+  "local": [
+    {
+      "id": 4,
+      "content_type": "video",
+      "title": "标题",
+      "cover_url": "https://...",
+      "author_name": "作者",
+      "source_platform": "bilibili",
+      "duration_seconds": 99,
+      "created_at": "...",
+      "stats": { "likes": 3, "comments": 1, "favorites": 2, "coins": 0, "shares": 0, "views": 15 },
+      "local_heat": 24.5,
+      "total_heat": 320.5
+    }
+  ],
+  "total": []
+}
+```
+
+- `local` 只算本站互动：`like*3 + comment*5 + favorite*4 + coin*3 + share*2 + view*0.1`。
+- `total` 在同样的互动数上再加源平台统计。
+- 两边都按 `0.5 ^ (age_days / half_life_days)` 衰减，默认半衰期 7 天。
+- 权重和半衰期读 `site_settings.heat_weights` 与 `heat_half_life_days`，后台可改。
+
 ### `GET /api/videos/:id`
 
 公开接口。只返回 `visibility='public'` 且已到发布时间的稿件。

@@ -3364,3 +3364,152 @@
     opacity: 0.72;
   }
 }
+
+/* Rank boards */
+.rank-switch {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 18px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-soft);
+}
+
+.rank-switch button {
+  padding: 6px 16px;
+  border-radius: 6px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  transition: background var(--fast), color var(--fast);
+}
+
+.rank-switch button[data-active="true"] {
+  background: #fff;
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(15, 15, 16, 0.07);
+}
+
+.rank-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.rank-row {
+  display: grid;
+  grid-template-columns: 34px 92px minmax(0, 1fr) 92px 28px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rank-num {
+  color: var(--ink-4);
+  font-family: var(--mono);
+  font-size: 13px;
+  text-align: center;
+}
+
+.rank-row[data-top="true"] .rank-num {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.rank-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--bg-soft);
+}
+
+.rank-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rank-thumb-empty {
+  color: var(--ink-4);
+  font-size: 10px;
+}
+
+.rank-copy {
+  min-width: 0;
+}
+
+.rank-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.rank-title:hover {
+  color: var(--accent);
+}
+
+.rank-meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.rank-heat {
+  text-align: right;
+}
+
+.rank-heat .num {
+  display: block;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.rank-row[data-top="true"] .rank-heat .num {
+  color: var(--accent);
+}
+
+.rank-heat span:last-child {
+  color: var(--ink-4);
+  font-size: 10px;
+}
+
+.rank-open {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--ink-4);
+}
+
+.rank-row:hover .rank-open {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .rank-row {
+    grid-template-columns: 26px 64px minmax(0, 1fr) 64px;
+    gap: 10px;
+  }
+
+  .rank-open {
+    display: none;
+  }
+
+  .rank-heat .num {
+    font-size: 12.5px;
+  }
+}

@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Settings as SettingsIcon,
+  TrendingUp,
   UserRound,
   X,
 } from "lucide-react";
@@ -63,6 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const nav = [
     { to: "/", label: "首页", icon: Home },
     { to: "/discover", label: "发现", icon: Compass },
+    { to: "/rank", label: "排行", icon: TrendingUp },
     { to: "/publish", label: "投稿", icon: Plus },
     { to: "/settings", label: "设置", icon: SettingsIcon },
   ];

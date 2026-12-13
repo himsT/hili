@@ -183,6 +183,17 @@ func (s *Server) publicFeed(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
+func (s *Server) rank(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	local, total, err := s.App.RankBoards(c.Request.Context(), limit)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=30")
+	c.JSON(http.StatusOK, gin.H{"local": local, "total": total})
+}
+
 func (s *Server) publicVideo(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

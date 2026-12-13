@@ -297,3 +297,9 @@ export type FollowUser = {
   is_following: boolean;
   followed_at: string;
 };
+
+export type RankItem = FeedVideo & {
+  stats: LocalStats;
+  local_heat: number;
+  total_heat: number;
+};
