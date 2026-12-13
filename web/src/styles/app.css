@@ -305,7 +305,7 @@
 }
 
 /* ============================================================
-   Page head (settings, publish, discover)
+   Page head (settings, publish, rank)
    ============================================================ */
 
 .page-head {
@@ -1545,54 +1545,6 @@
 }
 
 /* ============================================================
-   Discover
-   ============================================================ */
-
-.platform-list {
-  border-top: 1px solid var(--line);
-}
-
-.platform-row {
-  display: grid;
-  grid-template-columns: 40px minmax(130px, 200px) 170px minmax(0, 1fr) 20px;
-  gap: 18px;
-  align-items: center;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-2);
-  transition: background var(--fast), padding var(--fast);
-}
-
-.platform-row:hover {
-  padding-left: 10px;
-  padding-right: 10px;
-  background: var(--bg-soft);
-  color: var(--ink);
-}
-
-.platform-row .idx {
-  color: var(--ink-3);
-  font-size: 10.5px;
-}
-
-.platform-row .name {
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.platform-row .transport {
-  color: var(--source);
-  font-size: 10.5px;
-}
-
-.platform-row .note {
-  color: var(--ink-3);
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
-/* ============================================================
    Boot / empty page
    ============================================================ */
 
@@ -1846,15 +1798,6 @@
     border-bottom: 1px solid var(--line);
   }
 
-  .platform-row {
-    grid-template-columns: 30px minmax(0, 1fr) 20px;
-    gap: 12px;
-  }
-
-  .platform-row .transport,
-  .platform-row .note {
-    display: none;
-  }
 }
 
 @media (max-width: 640px) {
@@ -3619,10 +3562,6 @@
   justify-content: flex-end;
 }
 
-.platform-row {
-  grid-template-columns: 40px minmax(130px, 200px) minmax(0, 1fr) 20px;
-}
-
 /* ============================================================
    Polish pass
    ============================================================ */
@@ -3784,56 +3723,6 @@
   margin-top: 0;
 }
 
-/* Source page */
-.source-flow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-soft);
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
-
-.source-flow b {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: #fff;
-  color: var(--accent);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.source-flow > svg {
-  color: var(--ink-4);
-  flex: none;
-}
-
-.platform-row {
-  grid-template-columns: 40px minmax(130px, 200px) minmax(0, 1fr) auto;
-}
-
-.platform-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--ink-3);
-  font-size: 11.5px;
-}
-
-.platform-row:hover .platform-open {
-  color: var(--ink);
-}
-
 @media (max-width: 640px) {
   .rail-link[data-active="true"]::before {
     display: none;
@@ -3857,23 +3746,6 @@
     margin-top: 6px;
   }
 
-  .source-flow {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .platform-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-    gap: 10px;
-  }
-
-  .platform-row .transport {
-    display: none;
-  }
-
-  .platform-open {
-    justify-self: end;
-  }
 }
 
 .thumb {
@@ -3896,4 +3768,18 @@
   width: 34px;
   height: 34px;
   margin: -17px 0 0 -17px;
+}
+
+.feed-bar {
+  justify-content: flex-start;
+}
+
+.feed-right {
+  margin-left: auto;
+}
+
+.feed-note {
+  margin-left: 12px;
+  color: var(--local);
+  font-size: 12px;
 }

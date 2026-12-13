@@ -8,7 +8,6 @@ import Home from "./pages/Home";
 import Settings from "./pages/Settings";
 import AdminSettings from "./pages/AdminSettings";
 import Admin from "./pages/Admin";
-import Discover from "./pages/Discover";
 import Rank from "./pages/Rank";
 import Publish from "./pages/Publish";
 import PublishPost from "./pages/PublishPost";
@@ -64,14 +63,6 @@ export default function App() {
         element={
           <Shell>
             <Home />
-          </Shell>
-        }
-      />
-      <Route
-        path="/discover"
-        element={
-          <Shell>
-            <Discover />
           </Shell>
         }
       />

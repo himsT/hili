@@ -14,6 +14,8 @@ export default function Home() {
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [feedVersion, setFeedVersion] = useState(0);
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -35,7 +37,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, current, profileId]);
+  }, [q, current, profileId, feedVersion]);
 
   useEffect(() => {
     if (!current) return;
@@ -61,12 +63,18 @@ export default function Home() {
         token: current.token,
         profileId,
       });
-      setItems((prev) => prev.filter((v) => v.id !== id));
-      setContinueItems((prev) => prev.filter((v) => v.id !== id));
+      setNote("已减少这类内容");
+      setFeedVersion((v) => v + 1);
     } catch {
       // leave the card in place so the action can be retried
     }
   }
+
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [note]);
 
   return (
     <div className="feed-page">
@@ -107,6 +115,7 @@ export default function Home() {
 
       <div className="feed-bar">
         <h2 className="feed-title">{q ? "搜索结果" : "最新发布"}</h2>
+        {note && <span className="feed-note">{note}</span>}
         <div className="feed-right">
           {q && (
             <span className="feed-query">

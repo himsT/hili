@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -223,7 +224,8 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 }
 
 // MarkNotInterested records one negative signal per profile and video. The
-// feed hides the video while personalized filtering is on.
+// signal stores the author and source platform so the feed can lower related
+// items without hiding anything.
 func (a *App) MarkNotInterested(ctx context.Context, accountID int64, profileID uuid.UUID, videoID int64, ip string) error {
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -234,14 +236,31 @@ func (a *App) MarkNotInterested(ctx context.Context, accountID int64, profileID 
 	if err := a.ensurePublicVideo(ctx, tx, videoID); err != nil {
 		return err
 	}
+
+	var authorUID int64
+	var platform, contentType string
+	if err := tx.QueryRow(ctx,
+		`SELECT uploader_uid, coalesce(source_platform, ''), content_type
+		 FROM videos WHERE id = $1`, videoID).Scan(&authorUID, &platform, &contentType); err != nil {
+		return err
+	}
+	metadata, err := json.Marshal(map[string]any{
+		"uploader_uid":    authorUID,
+		"source_platform": platform,
+		"content_type":    contentType,
+	})
+	if err != nil {
+		return err
+	}
+
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO profile_events (profile_id, video_id, event_type)
-		 VALUES ($1, $2, 'not_interested')
-		 ON CONFLICT DO NOTHING`, profileID, videoID); err != nil {
+		`INSERT INTO profile_events (profile_id, video_id, event_type, metadata)
+		 VALUES ($1, $2, 'not_interested', $3)
+		 ON CONFLICT DO NOTHING`, profileID, videoID, string(metadata)); err != nil {
 		return err
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "video.not_interested", "video", videoID,
-		map[string]any{"video_id": videoID}, ip); err != nil {
+		map[string]any{"video_id": videoID, "uploader_uid": authorUID}, ip); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

@@ -320,7 +320,7 @@ export default function Watch() {
         token: current.token,
         profileId,
       });
-      navigate("/");
+      setActionNote("已减少这类内容");
     } catch (err) {
       setActionNote(err instanceof ApiError ? err.message : "操作失败");
     }

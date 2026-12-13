@@ -133,7 +133,7 @@ func TestNormalizeBlacklist(t *testing.T) {
 	}
 }
 
-func TestNotInterestedHidesVideo(t *testing.T) {
+func TestNotInterestedDownranksVideo(t *testing.T) {
 	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
 	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
 	if appDSN == "" || adminDSN == "" {
@@ -162,24 +162,23 @@ func TestNotInterestedHidesVideo(t *testing.T) {
 	profileID := mustProfile(t, ctx, db, accountID)
 
 	a := New(db, config.Config{})
-	hidden, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
-		ContentType: "text", Title: "不想看的稿子", BodyMD: "正文",
-	}, "127.0.0.1")
-	if err != nil {
-		t.Fatalf("hidden post: %v", err)
-	}
 	kept, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
 		ContentType: "text", Title: "还想看的稿子", BodyMD: "正文",
 	}, "127.0.0.1")
 	if err != nil {
 		t.Fatalf("kept post: %v", err)
 	}
+	downranked, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "不太想看的稿子", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("downranked post: %v", err)
+	}
 
-	if err := a.MarkNotInterested(ctx, accountID, profileID, hidden.ID, "127.0.0.1"); err != nil {
+	if err := a.MarkNotInterested(ctx, accountID, profileID, downranked.ID, "127.0.0.1"); err != nil {
 		t.Fatalf("mark not interested: %v", err)
 	}
-	// Marking twice must not fail: the unique index keeps one row.
-	if err := a.MarkNotInterested(ctx, accountID, profileID, hidden.ID, "127.0.0.1"); err != nil {
+	if err := a.MarkNotInterested(ctx, accountID, profileID, downranked.ID, "127.0.0.1"); err != nil {
 		t.Fatalf("mark twice: %v", err)
 	}
 
@@ -192,28 +191,26 @@ func TestNotInterestedHidesVideo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("filtered feed: %v", err)
 	}
-	seen := map[int64]bool{}
-	for _, item := range feed {
-		seen[item.ID] = true
+	pos := map[int64]int{}
+	for i, item := range feed {
+		pos[item.ID] = i
 	}
-	if seen[hidden.ID] {
-		t.Fatal("not-interested video is still in the feed")
+	if _, ok := pos[downranked.ID]; !ok {
+		t.Fatal("downranked video should stay in the feed")
 	}
-	if !seen[kept.ID] {
-		t.Fatal("kept video disappeared")
+	if pos[downranked.ID] < pos[kept.ID] {
+		t.Fatalf("downranked video still ranked above the kept one: %d < %d", pos[downranked.ID], pos[kept.ID])
 	}
 
 	unfiltered, err := a.PublicFeedFor(ctx, 48, "", Blacklist{}, nil)
 	if err != nil {
 		t.Fatalf("unfiltered feed: %v", err)
 	}
-	found := false
-	for _, item := range unfiltered {
-		if item.ID == hidden.ID {
-			found = true
-		}
+	pos = map[int64]int{}
+	for i, item := range unfiltered {
+		pos[item.ID] = i
 	}
-	if !found {
-		t.Fatal("not-interested video should stay visible when personalization is off")
+	if pos[downranked.ID] > pos[kept.ID] {
+		t.Fatal("without personalization the newer video should stay above the older one")
 	}
 }

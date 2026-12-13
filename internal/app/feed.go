@@ -30,9 +30,10 @@ func (a *App) PublicFeedFiltered(ctx context.Context, limit int, query string, b
 	return a.PublicFeedFor(ctx, limit, query, bl, nil)
 }
 
-// PublicFeedFor also hides videos the profile marked as not interested. The
-// caller passes nil when personalized filtering is off or the visitor is not
-// signed in.
+// PublicFeedFor lowers videos the profile marked as not interested: the exact
+// video first, then the same author, then the same source platform. Nothing is
+// hidden; the caller passes nil when personalization is off or the visitor is
+// not signed in.
 func (a *App) PublicFeedFor(ctx context.Context, limit int, query string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
 	return a.publicVideos(ctx, limit, query, 0, bl, profileID)
 }
@@ -51,6 +52,14 @@ func (a *App) publicVideos(ctx context.Context, limit int, query string, uploade
 		 JOIN accounts up ON up.uid = v.uploader_uid
 		 LEFT JOIN source_snapshots s ON s.video_id = v.id
 		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
+		 LEFT JOIN LATERAL (
+		     SELECT count(*) FILTER (WHERE e.video_id = v.id) AS exact_hits,
+		            count(*) FILTER (WHERE e.metadata->>'uploader_uid' = v.uploader_uid::text) AS author_hits,
+		            count(*) FILTER (WHERE v.source_platform IS NOT NULL
+		                              AND e.metadata->>'source_platform' = v.source_platform) AS platform_hits
+		     FROM profile_events e
+		     WHERE e.profile_id = $6 AND e.event_type = 'not_interested'
+		 ) ni ON true
 		 WHERE v.deleted_at IS NULL AND v.visibility = 'public'
 		   AND v.content_type IN ('video', 'text', 'image_text')
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())
@@ -61,15 +70,16 @@ func (a *App) publicVideos(ctx context.Context, limit int, query string, uploade
 		       WHERE position(kw in lower(v.title)) > 0
 		          OR position(kw in lower(coalesce(v.description,''))) > 0
 		   ))
-		   AND ($6::uuid IS NULL OR NOT EXISTS (
-		       SELECT 1 FROM profile_events e
-		       WHERE e.profile_id = $6 AND e.video_id = v.id
-		         AND e.event_type = 'not_interested'
-		   ))
 		   AND ($2 = '' OR v.title ILIKE '%' || $2 || '%'
 		        OR coalesce(v.author_name,'') ILIKE '%' || $2 || '%'
 		        OR coalesce(v.description,'') ILIKE '%' || $2 || '%')
-		 ORDER BY v.created_at DESC
+		 ORDER BY
+		   CASE WHEN $2 = '' THEN
+		     coalesce(ni.exact_hits, 0) * 50
+		       + coalesce(ni.author_hits, 0) * 10
+		       + coalesce(ni.platform_hits, 0) * 2
+		   ELSE 0 END ASC,
+		   v.created_at DESC
 		 LIMIT $1`, limit, query, uploaderUID, users, keywords, profileID)
 	if err != nil {
 		return nil, err
