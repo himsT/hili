@@ -6,6 +6,16 @@ import { formatViews } from "../lib/format";
 
 type Board = "local" | "total";
 
+function kindLabel(item: RankItem): string {
+  if (item.content_type === "video") return `${formatViews(item.views)} 次播放`;
+  return item.content_type === "image_text" ? "图文" : "文字";
+}
+
+function thumbLabel(item: RankItem): string {
+  if (item.content_type === "video") return "视频";
+  return item.content_type === "image_text" ? "图文" : "文字";
+}
+
 function heat(value: number): string {
   if (value >= 10000) return `${(value / 10000).toFixed(1)} 万`;
   if (value >= 100) return Math.round(value).toLocaleString("zh-CN");
@@ -95,7 +105,7 @@ export default function Rank() {
               {item.cover_url ? (
                 <img src={item.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
               ) : (
-                <span className="rank-thumb-empty">{item.content_type === "video" ? "视频" : "文字"}</span>
+                <span className="rank-thumb-empty">{thumbLabel(item)}</span>
               )}
             </Link>
             <div className="rank-copy">
@@ -103,8 +113,7 @@ export default function Rank() {
                 {item.title}
               </Link>
               <span className="rank-meta">
-                {item.author_name ?? "未知作者"}
-                {item.content_type !== "video" ? " · 图文" : ` · ${formatViews(item.views)} 次播放`}
+                {item.author_name ?? "未知作者"} · {kindLabel(item)}
               </span>
             </div>
             <div className="rank-heat">
