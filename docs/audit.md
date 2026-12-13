@@ -23,6 +23,9 @@
 - **空间自定义 CSS 的隔离。** 自定义版放在 `/u/:uid/frame` 独立文档，iframe 加 `sandbox` 但不加 `allow-same-origin`；响应 CSP 为 `default-src 'none'`，不放行脚本和表单。写入时拒绝 `</style`、`@import`、`javascript:`，读时再校验一次，避免旧数据带进来。
 - **空间自定义版的内容转义。** 用户名、简介、标题、封面地址交给 `html/template` 转义；测试覆盖 `<script>`、`onerror` 和 `javascript:` 封面。
 - **续看列表混入非视频稿件。** `/api/me/continue` 与进度写入只对 `content_type='video'` 生效；文字稿不会产生观看记录。
+- **文字稿详情白屏。** `streams` 是 nil 切片时 JSON 输出 `null`，前端 `data.streams.find` 直接抛错。后端初始化为空数组，前端也用 `?? []` 兜底。
+- **评论接口在预览库下挂起。** `BlacklistFor` 在已开启请求事务后又从连接池取一条连接，PGlite 下直接等死。改成走 `a.q(ctx)`，复用请求事务；生产环境同样会多占连接。
+- **黑名单过滤。** 首页与搜索按账号名和标题/简介关键词过滤；评论按账号名和正文关键词过滤，分页总数同步。关键词用 `position()` 做字面匹配，填 `%` 不会把全站清空。
 
 ## 仍然存在的风险
 

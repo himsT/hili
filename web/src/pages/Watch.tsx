@@ -96,7 +96,7 @@ export default function Watch() {
       .then((data) => {
         if (!alive) return;
         setDetail(data);
-        const direct = data.streams.find((s) => s.mode === "direct" && s.available);
+        const direct = (data.streams ?? []).find((s) => s.mode === "direct" && s.available);
         if (direct) setQuality(direct.quality);
         setError("");
       })
@@ -221,12 +221,13 @@ export default function Watch() {
     return () => window.clearTimeout(timer);
   }, [actionNote]);
 
+  const streams = detail?.streams ?? [];
   const direct = useMemo(
-    () => detail?.streams.filter((s) => s.mode === "direct" && s.available) ?? [],
-    [detail],
+    () => streams.filter((s) => s.mode === "direct" && s.available),
+    [streams],
   );
   const selected = direct.find((s) => s.quality === quality) ?? direct[0];
-  const hasDash = detail?.streams.some((s) => s.mode === "dash" && s.available) ?? false;
+  const hasDash = streams.some((s) => s.mode === "dash" && s.available);
 
   if (loading) {
     return (
@@ -482,33 +483,31 @@ export default function Watch() {
 
       <div className="watch-grid">
         <div className="watch-body">
-          <div className="watch-line">
-            {isVideo ? (
-              <>
+          {isVideo && (
+            <>
+              <div className="watch-line">
                 <span className="tag tag-source">源平台</span>
                 <span className="tag tag-local">本站</span>
                 {video.source_platform && <span className="tag">{video.source_platform}</span>}
                 <span className="num" style={{ color: "var(--ink-4)", fontSize: 11 }}>
                   #{video.id} · {duration(video.duration_seconds)}
                 </span>
-              </>
-            ) : (
-              <span className="tag">{video.content_type === "image_text" ? "图文稿" : "文字稿"}</span>
-            )}
-          </div>
-          {isVideo && <h1>{video.title}</h1>}
-          <div className="watch-byline">
-            <Link to={`/u/${video.uploader_uid}`} className="author-link">
-              {video.author_name ?? "未知作者"}
-            </Link>
-            {video.source_url && (
-              <a href={video.source_url} target="_blank" rel="noreferrer noopener">
-                源站页面
-                <ExternalLink size={12} strokeWidth={1.7} />
-              </a>
-            )}
-            <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
-          </div>
+              </div>
+              <h1>{video.title}</h1>
+              <div className="watch-byline">
+                <Link to={`/u/${video.uploader_uid}`} className="author-link">
+                  {video.author_name ?? "未知作者"}
+                </Link>
+                {video.source_url && (
+                  <a href={video.source_url} target="_blank" rel="noreferrer noopener">
+                    源站页面
+                    <ExternalLink size={12} strokeWidth={1.7} />
+                  </a>
+                )}
+                <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
+              </div>
+            </>
+          )}
 
           <div className="watch-actions">
             <button
@@ -542,7 +541,7 @@ export default function Watch() {
             {actionNote && <span className="action-note">{actionNote}</span>}
           </div>
 
-          {video.description && <p className="watch-desc">{video.description}</p>}
+          {isVideo && video.description && <p className="watch-desc">{video.description}</p>}
 
           {!isVideo && detail.body_html && (
             <div className="prose" dangerouslySetInnerHTML={{ __html: detail.body_html }} />
@@ -641,11 +640,11 @@ export default function Watch() {
               <div className="side-title">
                 <span className="kicker">清晰度</span>
                 <span className="num" style={{ fontSize: 10, color: "var(--ink-4)" }}>
-                  {detail.streams.length} 路
+                  {streams.length} 路
                 </span>
               </div>
               <div className="quality-list">
-                {detail.streams.map((s) => {
+                {streams.map((s) => {
                   const usable = s.mode === "direct" && s.available;
                   return (
                     <button
@@ -661,7 +660,7 @@ export default function Watch() {
                     </button>
                   );
                 })}
-                {detail.streams.length === 0 && <span className="hint">没有可用流</span>}
+                {streams.length === 0 && <span className="hint">没有可用流</span>}
               </div>
               {direct.length === 0 && hasDash && (
                 <p className="hint" style={{ marginTop: 8 }}>

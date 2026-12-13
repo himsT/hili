@@ -257,6 +257,9 @@ func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID
 
 func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 	var detail VideoDetail
+	// Keep the JSON shape stable: text posts have no streams but clients still
+	// expect an array, not null.
+	detail.Streams = []StreamInfo{}
 	var cover, desc, author, platform, sourceID, sourceURL, sourceTitle, sourceCover, sourceAuthor, sourceDesc, bodyMD *string
 	var duration *float64
 	err := a.DB.App.QueryRow(ctx,

@@ -153,7 +153,11 @@ func (s *Server) publishPost(c *gin.Context) {
 
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
-	items, err := s.App.PublicFeed(c.Request.Context(), limit, strings.TrimSpace(c.Query("q")))
+	var bl app.Blacklist
+	if acc := currentAccount(c); acc != nil {
+		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
+	}
+	items, err := s.App.PublicFeedFiltered(c.Request.Context(), limit, strings.TrimSpace(c.Query("q")), bl)
 	if err != nil {
 		handleErr(c, err)
 		return
@@ -296,7 +300,11 @@ func (s *Server) comments(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
-	items, total, err := s.App.Comments(c.Request.Context(), id, limit, (page-1)*limit)
+	var bl app.Blacklist
+	if acc := currentAccount(c); acc != nil {
+		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
+	}
+	items, total, err := s.App.CommentsVisible(c.Request.Context(), id, limit, (page-1)*limit, bl)
 	if err != nil {
 		handleErr(c, err)
 		return

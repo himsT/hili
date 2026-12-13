@@ -197,6 +197,13 @@ func (a *App) AddComment(ctx context.Context, accountID int64, profileID uuid.UU
 }
 
 func (a *App) Comments(ctx context.Context, videoID int64, limit, offset int) ([]Comment, int, error) {
+	return a.CommentsVisible(ctx, videoID, limit, offset, Blacklist{})
+}
+
+// CommentsVisible hides comments from blocked accounts and comments that hit
+// a keyword. The definer function also returns the filtered total, so "load
+// more" counts match what the viewer can actually see.
+func (a *App) CommentsVisible(ctx context.Context, videoID int64, limit, offset int, bl Blacklist) ([]Comment, int, error) {
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
@@ -208,19 +215,22 @@ func (a *App) Comments(ctx context.Context, videoID int64, limit, offset int) ([
 		return nil, 0, err
 	}
 
+	users, keywords := bl.lists()
 	rows, err := q.Query(ctx,
-		`SELECT id, parent_id, content, author_uid, author_name, is_mine, created_at
-		 FROM video_comments_public($1, $2, $3)`, videoID, limit, offset)
+		`SELECT id, parent_id, content, author_uid, author_name, is_mine, created_at, total
+		 FROM video_comments_visible($1, $2, $3, $4, $5)`,
+		videoID, users, keywords, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 
 	out := make([]Comment, 0, limit)
+	var total int64
 	for rows.Next() {
 		var c Comment
 		if err := rows.Scan(&c.ID, &c.ParentID, &c.Content, &c.AuthorUID,
-			&c.AuthorName, &c.IsMine, &c.CreatedAt); err != nil {
+			&c.AuthorName, &c.IsMine, &c.CreatedAt, &total); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, c)
@@ -228,14 +238,7 @@ func (a *App) Comments(ctx context.Context, videoID int64, limit, offset int) ([
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-
-	var total int
-	if err := q.QueryRow(ctx,
-		`SELECT count(*) FROM profile_comments
-		 WHERE video_id = $1 AND deleted_at IS NULL`, videoID).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	return out, total, nil
+	return out, int(total), nil
 }
 
 func (a *App) DeleteComment(ctx context.Context, accountID int64, profileID uuid.UUID, commentID int64, ip string) error {

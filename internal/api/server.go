@@ -37,7 +37,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/users/:uid/following", s.optionalAuth(), s.optionalProfileScope(), s.followList("following"))
 	r.GET("/api/users/:uid/followers", s.optionalAuth(), s.optionalProfileScope(), s.followList("followers"))
 	r.GET("/u/:uid/frame", s.spaceFrame)
-	r.GET("/api/videos", s.publicFeed)
+	r.GET("/api/videos", s.optionalAuth(), s.publicFeed)
 	r.GET("/api/videos/:id", s.publicVideo)
 	r.GET("/api/videos/:id/comments", s.optionalAuth(), s.optionalProfileScope(), s.comments)
 	r.GET("/api/videos/:id/danmaku", s.listDanmaku)

@@ -1,0 +1,134 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strconv"
+	"testing"
+	"time"
+
+	"hili/internal/config"
+	"hili/internal/database"
+)
+
+func TestBlacklistFiltersFeedAndComments(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the blacklist test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	newAccount := func(prefix string) (int64, int64, string) {
+		name := prefix + "_" + suffix
+		var accountID, uid int64
+		if err := db.Admin.QueryRow(ctx,
+			`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+			name).Scan(&accountID, &uid); err != nil {
+			t.Fatalf("insert %s: %v", prefix, err)
+		}
+		return accountID, uid, name
+	}
+
+	viewerAccount, viewerUID, _ := newAccount("viewer")
+	authorAccount, authorUID, authorName := newAccount("author")
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid IN ($1, $2)`, viewerUID, authorUID)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id IN ($1, $2)`, viewerAccount, authorAccount)
+	}()
+	viewerProfile := mustProfile(t, ctx, db, viewerAccount)
+	authorProfile := mustProfile(t, ctx, db, authorAccount)
+
+	a := New(db, config.Config{})
+	viewerPost, err := a.PublishPost(ctx, viewerAccount, viewerUID, viewerProfile, PostInput{
+		ContentType: "text", Title: "我自己的稿子", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("viewer post: %v", err)
+	}
+	authorPost, err := a.PublishPost(ctx, authorAccount, authorUID, authorProfile, PostInput{
+		ContentType: "text", Title: "作者的新稿", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("author post: %v", err)
+	}
+	keywordPost, err := a.PublishPost(ctx, authorAccount, authorUID, authorProfile, PostInput{
+		ContentType: "text", Title: "剧透：大结局", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("keyword post: %v", err)
+	}
+
+	if _, err := a.AddComment(ctx, authorAccount, authorProfile, viewerPost.ID, "这里有广告", "127.0.0.1"); err != nil {
+		t.Fatalf("author comment: %v", err)
+	}
+	if _, err := a.AddComment(ctx, viewerAccount, viewerProfile, viewerPost.ID, "我自己的评论", "127.0.0.1"); err != nil {
+		t.Fatalf("viewer comment: %v", err)
+	}
+
+	settings, err := json.Marshal(map[string]any{
+		"blacklist_users":    []string{authorName},
+		"blacklist_keywords": []string{"剧透", "%"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Admin.Exec(ctx,
+		`UPDATE accounts SET global_settings = $2::jsonb WHERE id = $1`,
+		viewerAccount, string(settings)); err != nil {
+		t.Fatalf("set blacklist: %v", err)
+	}
+
+	bl, err := a.BlacklistFor(ctx, viewerAccount)
+	if err != nil {
+		t.Fatalf("read blacklist: %v", err)
+	}
+	if len(bl.Users) != 1 || len(bl.Keywords) != 2 {
+		t.Fatalf("blacklist = %+v", bl)
+	}
+
+	feed, err := a.PublicFeedFiltered(ctx, 48, "", bl)
+	if err != nil {
+		t.Fatalf("filtered feed: %v", err)
+	}
+	seen := map[int64]bool{}
+	for _, item := range feed {
+		seen[item.ID] = true
+	}
+	if !seen[viewerPost.ID] {
+		t.Fatal("viewer post missing after filtering")
+	}
+	if seen[authorPost.ID] || seen[keywordPost.ID] {
+		t.Fatal("blocked author or keyword post is still in the feed")
+	}
+
+	comments, total, err := a.CommentsVisible(ctx, viewerPost.ID, 20, 0, bl)
+	if err != nil {
+		t.Fatalf("filtered comments: %v", err)
+	}
+	if total != 1 || len(comments) != 1 || comments[0].Content != "我自己的评论" {
+		t.Fatalf("comments = %+v total=%d", comments, total)
+	}
+}
+
+func TestNormalizeBlacklist(t *testing.T) {
+	bl := normalizeBlacklist(
+		[]string{"  Alice ", "alice", "", "bob"},
+		[]string{" 剧透 ", "剧透", ""},
+	)
+	if len(bl.Users) != 2 || bl.Users[0] != "alice" || bl.Users[1] != "bob" {
+		t.Fatalf("users = %v", bl.Users)
+	}
+	if len(bl.Keywords) != 1 || bl.Keywords[0] != "剧透" {
+		t.Fatalf("keywords = %v", bl.Keywords)
+	}
+}
