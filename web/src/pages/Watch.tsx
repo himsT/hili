@@ -101,8 +101,23 @@ export default function Watch() {
       .then((data) => {
         if (!alive) return;
         setDetail(data);
-        const direct = (data.streams ?? []).find((s) => s.mode === "direct" && s.available);
-        if (direct) setQuality(direct.quality);
+        const direct = (data.streams ?? []).filter((s) => s.mode === "direct" && s.available);
+        let saved = "";
+        try {
+          saved = localStorage.getItem("hili.quality.v1") ?? "";
+        } catch {
+          saved = "";
+        }
+        const accountQuality = String(
+          (current?.account.global_settings ?? {}).player_quality ?? "auto",
+        );
+        const picked =
+          direct.find((s) => s.quality === saved) ??
+          (accountQuality !== "auto"
+            ? direct.find((s) => s.quality === accountQuality)
+            : undefined) ??
+          direct[0];
+        if (picked) setQuality(picked.quality);
         setError("");
       })
       .catch((err) => {
@@ -115,7 +130,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, current]);
 
   useEffect(() => {
     lastSaved.current = 0;
@@ -266,6 +281,7 @@ export default function Watch() {
 
   const { video, source, local, combined } = detail;
   const isVideo = video.content_type === "video";
+  const autoplay = (current?.account.global_settings ?? {}).player_autoplay !== false;
   const src = selected
     ? `/api/stream/${video.id}/${encodeURIComponent(selected.quality)}/video`
     : "";
@@ -536,6 +552,7 @@ export default function Watch() {
                   danmakuEnabled={danmakuOn}
                   danmakuOpacity={danmakuOpacity}
                   startTime={startTime}
+                  autoplay={autoplay}
                 />
               ) : hasDash ? (
                 <Player
@@ -547,6 +564,7 @@ export default function Watch() {
                   danmakuEnabled={danmakuOn}
                   danmakuOpacity={danmakuOpacity}
                   startTime={startTime}
+                  autoplay={autoplay}
                 />
               ) : (
                 <div className="player-loading">没有可用的播放流</div>
@@ -804,7 +822,14 @@ export default function Watch() {
                       className="quality-item"
                       data-active={s.quality === selected?.quality}
                       disabled={!usable}
-                      onClick={() => setQuality(s.quality)}
+                      onClick={() => {
+                        setQuality(s.quality);
+                        try {
+                          localStorage.setItem("hili.quality.v1", s.quality);
+                        } catch {
+                          // private mode may block storage
+                        }
+                      }}
                       title={usable ? s.quality : "由播放器自适应切换"}
                     >
                       <span className="num">{s.quality}</span>

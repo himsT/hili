@@ -14,6 +14,7 @@ type Props = {
   danmakuEnabled?: boolean;
   danmakuOpacity?: number;
   startTime?: number;
+  autoplay?: boolean;
 };
 
 export default function Player({
@@ -25,6 +26,7 @@ export default function Player({
   danmakuEnabled = false,
   danmakuOpacity = 0.85,
   startTime = 0,
+  autoplay = false,
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
 
@@ -57,6 +59,7 @@ export default function Player({
               src={src}
               playsInline
               poster={poster}
+              autoPlay={autoplay}
               onLoadedMetadata={seekStart}
             />
           ) : (
@@ -65,6 +68,7 @@ export default function Player({
               src={src}
               playsInline
               poster={poster}
+              autoPlay={autoplay}
               onLoadedMetadata={seekStart}
             />
           )}
