@@ -118,7 +118,7 @@ func writeSegmentList(b *bytes.Buffer, durationSeconds float64) {
 		b.WriteString(strconv.FormatFloat(durationSeconds, 'f', 3, 64))
 		b.WriteString(`"`)
 	}
-	b.WriteString(`><SegmentURL media=""/></SegmentList>`)
+	b.WriteString(`><SegmentURL/></SegmentList>`)
 }
 
 func isoDuration(seconds float64) string {

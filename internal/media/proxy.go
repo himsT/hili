@@ -31,9 +31,11 @@ func New() *Proxy {
 		DialContext:           netguard.SafeDialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 15 * time.Second,
-		MaxIdleConns:          32,
+		MaxIdleConns:          64,
+		MaxIdleConnsPerHost:   16,
 		IdleConnTimeout:       60 * time.Second,
 		ForceAttemptHTTP2:     true,
+		DisableCompression:    true,
 	})
 }
 
