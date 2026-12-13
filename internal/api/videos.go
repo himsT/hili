@@ -25,8 +25,24 @@ func parseVideoID(c *gin.Context) (int64, bool) {
 	return id, true
 }
 
+func (s *Server) parseVideo(c *gin.Context) {
+	var body struct {
+		URL string `json:"url"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	preview, err := s.App.PrepareParse(c.Request.Context(), currentAccount(c).ID, body.URL)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, preview)
+}
+
 func (s *Server) publishVideo(c *gin.Context) {
 	var body struct {
+		ParseID     string  `json:"parse_id"`
 		URL         string  `json:"url"`
 		Title       *string `json:"title"`
 		CoverURL    *string `json:"cover_url"`
@@ -59,24 +75,37 @@ func (s *Server) publishVideo(c *gin.Context) {
 		return
 	}
 
-	video, err := s.App.PublishVideo(c.Request.Context(), acc.ID, acc.UID, profileID, app.PublishVideoInput{
+	in := app.PublishVideoInput{
 		URL:         body.URL,
 		Title:       body.Title,
 		CoverURL:    body.CoverURL,
 		Description: body.Description,
 		AuthorName:  body.AuthorName,
 		PublishAt:   publishAt,
-	}, c.ClientIP())
-	if err != nil {
+	}
+
+	var video *app.Video
+	var pubErr error
+	if body.ParseID != "" {
+		resolved, err := s.App.TakeParse(acc.ID, body.ParseID)
+		if err != nil {
+			handleErr(c, err)
+			return
+		}
+		video, pubErr = s.App.PublishParsed(c.Request.Context(), acc.ID, acc.UID, profileID, resolved, in, c.ClientIP())
+	} else {
+		video, pubErr = s.App.PublishVideo(c.Request.Context(), acc.ID, acc.UID, profileID, in, c.ClientIP())
+	}
+	if pubErr != nil {
 		var exists *app.AlreadyPublishedError
-		if errors.As(err, &exists) {
+		if errors.As(pubErr, &exists) {
 			c.AbortWithStatusJSON(http.StatusConflict, gin.H{
 				"error":    gin.H{"code": "already_published", "message": "This video is already on the site"},
 				"video_id": exists.VideoID,
 			})
 			return
 		}
-		handleErr(c, err)
+		handleErr(c, pubErr)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"video": video})

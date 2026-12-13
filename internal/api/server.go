@@ -46,6 +46,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	authRoutes.POST("/login", s.login)
 
 	publish := r.Group("/api/videos", s.requireAuth())
+	publish.POST("/parse", s.parseVideo)
 	publish.POST("", s.publishVideo)
 
 	interactions := r.Group("/api/videos", s.requireAuth(), s.profileScope())

@@ -208,3 +208,29 @@ export type UserSpace = {
   videos: FeedVideo[];
   video_count: number;
 };
+
+export type PreviewStream = {
+  quality: string;
+  mode: "dash" | "direct";
+  height?: number;
+  width?: number;
+  bandwidth?: number;
+  has_audio: boolean;
+};
+
+export type SourcePreview = {
+  platform: string;
+  video_id: string;
+  source_url: string;
+  title: string;
+  description: string;
+  cover_url: string;
+  author_name: string;
+  author_avatar: string;
+  author_bio: string;
+  duration_seconds: number;
+  stats: SourceStats;
+  streams: PreviewStream[];
+  expires_at: string;
+  parse_id: string;
+};

@@ -306,13 +306,44 @@ X-Api-Key2: hk1_...
 
 ## 稿件
 
+### `POST /api/videos/parse`
+
+需要 Bearer 令牌。只解析，不写库。成功后返回预览和一个一次性 `parse_id`，10 分钟内有效。前端用它填覆盖字段。
+
+```json
+{ "url": "https://www.bilibili.com/video/BV..." }
+```
+
+```json
+{
+  "parse_id": "opaque-token",
+  "expires_at": "2026-12-13T08:40:00Z",
+  "platform": "bilibili",
+  "video_id": "BV...",
+  "source_url": "https://www.bilibili.com/video/BV...",
+  "title": "源标题",
+  "description": "源简介",
+  "cover_url": "https://...",
+  "author_name": "作者",
+  "author_avatar": "https://...",
+  "author_bio": "作者简介",
+  "duration_seconds": 99,
+  "stats": { "view": 1000, "like": 100, "comment": 10, "share": 2, "favorite": 5, "coin": null },
+  "streams": [
+    { "quality": "480p", "mode": "dash", "height": 480, "width": 852, "has_audio": true }
+  ]
+}
+```
+
+`streams` 只返回摘要，不返回源站直链与请求头。
+
 ### `POST /api/videos`
 
 需要 Bearer 令牌。先解析源链接，再在一个事务里写入稿件、源快照和流地址。解析在事务外进行，慢源不会占着数据库连接。
 
 ```json
 {
-  "url": "https://www.bilibili.com/video/BV...",
+  "parse_id": "opaque-token",
   "title": "可选覆盖标题",
   "cover_url": "可选覆盖封面",
   "description": "可选覆盖简介",
@@ -321,7 +352,9 @@ X-Api-Key2: hk1_...
 }
 ```
 
-`title`、`cover_url`、`description`、`author_name` 为空或省略时使用源平台的值。`publish_at` 为空表示立即发布；未来的时间表示定时发布，到期前公开详情返回 404。
+推荐先调 `/api/videos/parse`，把返回的 `parse_id` 带进来。这样发布不会再次请求源站，用户在预览里改的字段直接生效。也兼容直接传 `url`，但不推荐。
+
+`title`、`cover_url`、`description`、`author_name` 为空或省略时使用源平台的值。`parse_id` 只能使用一次，过期或被使用后返回 400，需要重新解析。`publish_at` 为空表示立即发布；未来的时间表示定时发布，到期前公开详情返回 404。
 
 成功 `201`：
 

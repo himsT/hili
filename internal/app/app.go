@@ -32,6 +32,7 @@ type App struct {
 	Cfg      config.Config
 	Source   SourceResolver
 	settings *settingsCache
+	parsed   *parseCache
 }
 
 // SourceResolver is implemented by source.YTDLP. Tests substitute a fixture.
@@ -44,6 +45,7 @@ func New(db *database.DB, cfg config.Config) *App {
 		DB:       db,
 		Cfg:      cfg,
 		settings: newSettingsCache(db, 30*time.Second),
+		parsed:   newParseCache(),
 	}
 	a.Source = source.NewYTDLP(
 		cfg.Parsing.YtdlpConcurrency,

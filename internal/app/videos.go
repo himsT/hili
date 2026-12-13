@@ -118,6 +118,16 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 		}
 	}
 
+	return a.PublishParsed(ctx, accountID, uid, profileID, resolved, in, ip)
+}
+
+// PublishParsed stores an already resolved source. The parse preview endpoint
+// hands its one-time token here so editing fields does not fetch the source a
+// second time.
+func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID uuid.UUID, resolved *source.Result, in PublishVideoInput, ip string) (*Video, error) {
+	if in.URL == "" {
+		in.URL = resolved.SourceURL
+	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
 		return nil, err
