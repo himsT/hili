@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Play, Radio } from "lucide-react";
+import { ArrowLeft, ExternalLink, Play } from "lucide-react";
 import { ApiError, request, type LocalStats, type SourceStats, type VideoDetail } from "../lib/api";
+
+const Player = lazy(() => import("../components/Player"));
 
 function count(value: number | null | undefined): string {
   if (value === null || value === undefined) return "--";
@@ -53,7 +55,7 @@ export default function Watch() {
     [detail],
   );
   const selected = direct.find((s) => s.quality === quality) ?? direct[0];
-  const dashOnly = detail !== null && direct.length === 0;
+  const hasDash = detail?.streams.some((s) => s.mode === "dash" && s.available) ?? false;
 
   if (loading) {
     return (
@@ -88,39 +90,24 @@ export default function Watch() {
   return (
     <div className="watch">
       <div className="player-frame">
-        {selected ? (
-          <video
-            key={selected.quality}
-            className="player-video"
-            controls
-            playsInline
-            preload="metadata"
-            poster={video.cover_url ?? undefined}
-            src={src}
-          />
-        ) : (
-          <div
-            className="player-dash"
-            style={video.cover_url ? { backgroundImage: `url(${video.cover_url})` } : undefined}
-          >
-            <div className="player-dash-inner">
-              <Radio size={26} strokeWidth={1.4} />
-              <strong>DASH 清单已生成</strong>
-              <p>
-                这条源只有分轨流，原生播放器放不了。清单和代理已经就绪，dash.js 播放器在下一阶段接。
-              </p>
-              <a
-                className="btn"
-                href={`/api/manifest/${video.id}.mpd`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                查看 MPD
-                <ExternalLink size={14} strokeWidth={1.6} />
-              </a>
-            </div>
-          </div>
-        )}
+        <Suspense fallback={<div className="player-loading">正在装载播放器</div>}>
+          {selected ? (
+            <Player
+              key={selected.quality}
+              src={src}
+              mode="direct"
+              poster={video.cover_url ?? undefined}
+            />
+          ) : hasDash ? (
+            <Player
+              src={`/api/manifest/${video.id}.mpd`}
+              mode="dash"
+              poster={video.cover_url ?? undefined}
+            />
+          ) : (
+            <div className="player-loading">没有可用的播放流</div>
+          )}
+        </Suspense>
       </div>
 
       <div className="watch-grid">
@@ -189,9 +176,9 @@ export default function Watch() {
               })}
               {detail.streams.length === 0 && <span className="hint">没有可用流</span>}
             </div>
-            {dashOnly && (
+            {direct.length === 0 && hasDash && (
               <p className="hint" style={{ marginTop: 10 }}>
-                当前稿件只有 DASH 分轨。播放器接入后，这里的清晰度按钮会生效。
+                DASH 自适应流。清晰度在播放器右下角的菜单里切换。
               </p>
             )}
           </div>

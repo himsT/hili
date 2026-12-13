@@ -2090,3 +2090,37 @@
     width: 100%;
   }
 }
+
+/* ============================================================
+   Video.js wrapper
+   ============================================================ */
+
+.hili-player {
+  width: 100%;
+  height: 100%;
+  --media-accent-color: var(--signal);
+  --media-accent-text-color: var(--signal-ink);
+  --media-border-color: transparent;
+  --media-border-radius: 0;
+  --media-font-family: var(--sans);
+  --media-object-fit: contain;
+  --media-object-position: center;
+  --media-scale-unit: 16px;
+}
+
+.hili-player video {
+  width: 100%;
+  height: 100%;
+}
+
+.player-loading {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  color: var(--ink-3);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  background: var(--bg-inset);
+}
