@@ -1,20 +1,23 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useSession } from "./lib/session";
 import { Shell } from "./components/Shell";
-import Setup from "./pages/Setup";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Home from "./pages/Home";
-import Settings from "./pages/Settings";
-import AdminSettings from "./pages/AdminSettings";
-import Admin from "./pages/Admin";
-import Rank from "./pages/Rank";
-import Stats from "./pages/Stats";
-import Notifications from "./pages/Notifications";
-import Publish from "./pages/Publish";
-import PublishPost from "./pages/PublishPost";
-import Watch from "./pages/Watch";
-import Space from "./pages/Space";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+
+const Setup = lazy(() => import("./pages/Setup"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Home = lazy(() => import("./pages/Home"));
+const Settings = lazy(() => import("./pages/Settings"));
+const AdminSettings = lazy(() => import("./pages/AdminSettings"));
+const Admin = lazy(() => import("./pages/Admin"));
+const Rank = lazy(() => import("./pages/Rank"));
+const Stats = lazy(() => import("./pages/Stats"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Publish = lazy(() => import("./pages/Publish"));
+const PublishPost = lazy(() => import("./pages/PublishPost"));
+const Watch = lazy(() => import("./pages/Watch"));
+const Space = lazy(() => import("./pages/Space"));
 
 function Boot() {
   return (
@@ -32,10 +35,14 @@ export default function App() {
 
   if (site?.setup_required) {
     return (
-      <Routes>
-        <Route path="/setup" element={<Setup />} />
-        <Route path="*" element={<Navigate to="/setup" replace />} />
-      </Routes>
+      <ErrorBoundary>
+        <Suspense fallback={<Boot />}>
+          <Routes>
+                <Route path="/setup" element={<Setup />} />
+                <Route path="*" element={<Navigate to="/setup" replace />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -56,7 +63,9 @@ export default function App() {
   }
 
   return (
-    <Routes>
+    <ErrorBoundary>
+      <Suspense fallback={<Boot />}>
+        <Routes>
       <Route path="/setup" element={<Setup />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
@@ -149,6 +158,8 @@ export default function App() {
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 }
