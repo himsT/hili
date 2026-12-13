@@ -112,15 +112,21 @@
 - 样式是手写 CSS，令牌集中在 `tokens.css`，组件样式在 `base.css`，页面布局在 `app.css`。没有引入 UI 框架，避免默认外观和体积。
 - 图标全部 Lucide SVG，不用 emoji。
 
-## 解析与播放（计划）
+## 解析层
 
-阶段 3 的边界：
+已经落在 `internal/source`：
 
-- `go-ytdlp` 调 `-j`，参数以 `--` 结束，URL 作为位置参数。
-- 并发信号量 5，解析总超时 20 秒，socket 超时 15 秒。
-- B 站 DASH 分轨：`vcodec != none && acodec == none` 为视频，反之为音频。
-- 服务端生成 MPD，`BaseURL` 指向 `/api/stream/...`，不暴露源站直链。
-- 代理层按 `video_streams.headers` 注入 Referer/UA。
+- `ParseDump` 把 yt-dlp 的 JSON 映射成平台字段，统计缺失保留 `nil`，序列化成显式 `null`。
+- `selectStreams` 按 `vcodec`/`acodec` 分成视频轨、音频轨、合轨；DASH 视频配最佳音频，合轨走 direct。
+- 只保留 `User-Agent`、`Referer`、`Origin`、`Accept`、`Accept-Language` 五个请求头，丢弃 Cookie 与 Authorization。
+- `BuildMPD` 生成静态 MPD，`BaseURL` 指向本站代理路径，XML 转义 `&`。
+- `ValidateSourceURL` 拒绝非 http/https、带凭据、回环、私有网段、链路本地和 `.local`/`.internal` 主机。
+- `YTDLP.Resolve` 用 go-ytdlp 调 `-j`，信号量默认 5，总超时 20 秒，socket 超时 15 秒，失败不重试。
+
+还没接上：
+
+- 解析结果写入 `videos`、`source_snapshots`、`video_streams` 的流程。
+- `/api/stream/...` 代理与头部注入。
 - 403 或过期计数，5 分钟内至少 2 次且距上次刷新 20 分钟才刷新，避免把源站打成筛子。
 
 播放器用 Video.js 10 的 React 封装与 `@videojs/dash-video`，清晰度走 renditions API。弹幕是兄弟组件 Canvas，不写成播放器插件，避免版本升级时被插件 API 绑死。

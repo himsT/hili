@@ -5,7 +5,7 @@
 ## 环境限制
 
 - [ ] 本地 Postgres 无法启动。宿主机是 proot 容器，`initdb` 卡在共享内存探测。所有需要连接数据库的验收项都标记为“待库”。
-- [x] Go 1.26、Node 22、Git 已安装。
+- [x] Go 1.27（toolchain 自动切换）、Node 22、Git 已安装。
 - [x] `go build ./...`、`go vet ./...`、`go test ./internal/auth` 通过。
 - [x] 前端 `tsc --noEmit` 通过，0 个类型错误。类型依赖是手动解包安装的，因为 npm 解析大包元数据时会卡住。
 - [ ] Vite 生产构建未在本机完成。registry 对本机限速，`vite` 与 `esbuild` 的 tarball 下载超时。正常网络下需要重跑 `cd web && npm install && npm run build`。
@@ -66,23 +66,24 @@
 
 ## 阶段 3：解析层
 
-- [ ] 引入 `lrstanley/go-ytdlp`，固定二进制版本与缓存目录。
-- [ ] 参数以 `--` 结束，URL 作为位置参数。
-- [ ] 不启用任何向外部进程传参的选项（`DownloaderArgs` 等）。
-- [ ] 并发信号量 5，解析总超时 20 秒，socket 超时 15 秒。
-- [ ] 解析失败不重试，失败请求仍计 IP 限流。
-- [ ] `formats` 分类：`vcodec != none && acodec == none` 为视频轨，反之为音频轨。
-- [ ] SourceStats 全部用 `*int64`，缺失键保留 null。
-- [ ] 标题、封面、作者、作者头像、简介、音乐、作者简介映射。
-- [ ] B 站 DASH：视频轨 + 音频轨，服务端生成 MPD。
-- [ ] 单文件源：direct 模式。
-- [ ] MPD BaseURL 指向 `/api/stream/...`，XML 转义 `&`。
+- [x] 引入 `lrstanley/go-ytdlp` v1.6.1，Go 版本升到 1.27。
+- [x] 参数以 `--` 结束，URL 作为位置参数（go-ytdlp 的 `Run` 保证）。
+- [x] 不启用任何向外部进程传参的选项。
+- [x] 并发信号量可配，默认 5；解析总超时 20 秒，socket 超时 15 秒。
+- [x] 解析失败不重试。
+- [x] `formats` 分类：视频轨、音频轨、合轨三种。
+- [x] SourceStats 用 `*int64`，缺失键 JSON 输出 null。
+- [x] 标题、封面、作者、作者头像、简介、音乐、作者简介映射。
+- [x] B 站 DASH：视频轨 + 最佳音频轨配对。
+- [x] 单文件源：direct 模式。
+- [x] MPD 生成：SegmentList、BaseURL 指向代理路径、`&` 转义。
+- [x] 源 URL 校验：只允许 http/https，拒绝回环、私有、链路本地、带凭据地址。
+- [x] 单元测试：格式分类、统计 nil 映射、MPD 转义、危险 URL。
+- [ ] 适配器接入 API 与数据库写入。等稿件接口一起做。
 - [ ] 代理层注入 Referer/UA，拒绝非白名单目标。
 - [ ] 直链状态机：403/过期计数，5 分钟内 2 次且距上次刷新 20 分钟才刷新。
 - [ ] 受阻统计写入 `video_streams.blocked_count` 并在后台展示。
-- [ ] 解析接口与缓存写入。
-- [ ] 源字段快照 `source_snapshots` 写入。
-- [ ] 单元测试：格式分类、统计 nil 映射、MPD 转义。
+- [ ] 用真实源跑一次解析，确认字段与格式。
 
 ## 阶段 4：稿件与播放
 

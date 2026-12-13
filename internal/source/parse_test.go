@@ -1,0 +1,191 @@
+package source
+
+import (
+	"encoding/xml"
+	"errors"
+	"strings"
+	"testing"
+)
+
+const fixture = `{
+  "_type": "video",
+  "id": "BV1xx411c7mD",
+  "title": "测试视频",
+  "description": "简介",
+  "thumbnail": "https://i0.hdslb.com/cover.jpg",
+  "webpage_url": "https://www.bilibili.com/video/BV1xx411c7mD",
+  "extractor": "bilibili",
+  "extractor_key": "BiliBili",
+  "uploader": "作者",
+  "channel": "频道",
+  "channel_thumbnail": "https://i0.hdslb.com/avatar.jpg",
+  "channel_description": "作者简介",
+  "duration": 123.5,
+  "view_count": 1000,
+  "like_count": 200,
+  "comment_count": 30,
+  "repost_count": 4,
+  "save_count": 50,
+  "formats": [
+    {
+      "url": "https://cdn.example/1080.m4s",
+      "format_id": "80",
+      "vcodec": "avc1.640028",
+      "acodec": "none",
+      "height": 1080,
+      "width": 1920,
+      "tbr": 3000,
+      "http_headers": {"User-Agent": "UA", "Referer": "https://www.bilibili.com", "Cookie": "secret", "Authorization": "secret"}
+    },
+    {
+      "url": "https://cdn.example/720.m4s",
+      "format_id": "64",
+      "vcodec": "avc1.4d401f",
+      "acodec": "none",
+      "height": 720,
+      "width": 1280,
+      "tbr": 1500
+    },
+    {
+      "url": "https://cdn.example/audio.m4s",
+      "format_id": "30280",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "abr": 128
+    },
+    {
+      "url": "https://cdn.example/360.mp4",
+      "format_id": "18",
+      "vcodec": "avc1.42001e",
+      "acodec": "mp4a.40.2",
+      "height": 360,
+      "width": 640,
+      "tbr": 500
+    }
+  ]
+}`
+
+func TestParseDump(t *testing.T) {
+	r, err := ParseDump([]byte(fixture), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Platform != "bilibili" {
+		t.Fatalf("platform = %q", r.Platform)
+	}
+	if r.VideoID != "BV1xx411c7mD" || r.Title != "测试视频" {
+		t.Fatalf("id/title mismatch: %q %q", r.VideoID, r.Title)
+	}
+	if r.SourceURL != "https://www.bilibili.com/video/BV1xx411c7mD" {
+		t.Fatalf("source url = %q", r.SourceURL)
+	}
+	if r.AuthorName != "作者" || r.AuthorAvatar == "" || r.AuthorBio != "作者简介" {
+		t.Fatalf("author mapping wrong: %+v", r)
+	}
+	if r.Stats.View == nil || *r.Stats.View != 1000 {
+		t.Fatalf("view = %v", r.Stats.View)
+	}
+	if r.Stats.Favorite == nil || *r.Stats.Favorite != 50 {
+		t.Fatalf("favorite should fall back to save_count: %v", r.Stats.Favorite)
+	}
+	if r.Stats.Coin != nil {
+		t.Fatalf("coin should be nil when the source does not report it")
+	}
+	if r.Stats.Comment == nil || *r.Stats.Comment != 30 {
+		t.Fatalf("comment = %v", r.Stats.Comment)
+	}
+
+	if len(r.Streams) != 3 {
+		t.Fatalf("streams = %d, want 3", len(r.Streams))
+	}
+	first := r.Streams[0]
+	if first.Quality != "1080p" || first.Mode != "dash" {
+		t.Fatalf("first stream = %+v", first)
+	}
+	if first.AudioURL != "https://cdn.example/audio.m4s" {
+		t.Fatalf("audio not paired: %q", first.AudioURL)
+	}
+	if _, ok := first.Headers["Cookie"]; ok {
+		t.Fatal("cookie header must not be kept")
+	}
+	if first.Headers["User-Agent"] != "UA" {
+		t.Fatalf("user agent missing: %+v", first.Headers)
+	}
+	if r.Streams[2].Mode != "direct" {
+		t.Fatalf("muxed format should be direct: %+v", r.Streams[2])
+	}
+}
+
+func TestParseDumpRejectsPlaylist(t *testing.T) {
+	_, err := ParseDump([]byte(`{"_type":"playlist","id":"x","formats":[]}`), "")
+	if !errors.Is(err, ErrPlaylist) {
+		t.Fatalf("err = %v, want ErrPlaylist", err)
+	}
+}
+
+func TestParseDumpNoFormats(t *testing.T) {
+	_, err := ParseDump([]byte(`{"_type":"video","id":"x","title":"t","formats":[]}`), "")
+	if !errors.Is(err, ErrNoFormats) {
+		t.Fatalf("err = %v, want ErrNoFormats", err)
+	}
+}
+
+func TestParseDumpBadPayload(t *testing.T) {
+	if _, err := ParseDump([]byte("not json"), ""); !errors.Is(err, ErrBadPayload) {
+		t.Fatalf("err = %v, want ErrBadPayload", err)
+	}
+}
+
+func TestClassifyFormat(t *testing.T) {
+	cases := []struct {
+		v, a string
+		want string
+	}{
+		{"avc1", "none", "video"},
+		{"none", "mp4a", "audio"},
+		{"avc1", "mp4a", "muxed"},
+		{"none", "none", "none"},
+		{"", "mp4a", "audio"},
+		{"avc1", "", "video"},
+	}
+	for _, c := range cases {
+		if got := ClassifyFormat(c.v, c.a); got != c.want {
+			t.Errorf("ClassifyFormat(%q,%q) = %q, want %q", c.v, c.a, got, c.want)
+		}
+	}
+}
+
+func TestBuildMPD(t *testing.T) {
+	data, err := BuildMPD(123.5, []MPDPart{
+		{Quality: "1080p", VideoPath: "/api/stream/1/1080p/video?a=1&b=2", AudioPath: "/api/stream/1/1080p/audio", Width: 1920, Height: 1080, Bandwidth: 3000000},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, "PT123.5S") {
+		t.Fatalf("duration missing: %s", text)
+	}
+	if !strings.Contains(text, "a=1&amp;b=2") {
+		t.Fatalf("ampersand not escaped: %s", text)
+	}
+	if !strings.Contains(text, `<Representation id="1080p"`) {
+		t.Fatalf("representation missing: %s", text)
+	}
+	if !strings.Contains(text, "/api/stream/1/1080p/audio") {
+		t.Fatalf("audio base missing: %s", text)
+	}
+
+	var doc struct {
+		XMLName xml.Name
+	}
+	if err := xml.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("manifest is not well-formed XML: %v", err)
+	}
+}
+
+func TestBuildMPDRejectsEmpty(t *testing.T) {
+	if _, err := BuildMPD(10, nil); !errors.Is(err, ErrNoRepresentations) {
+		t.Fatalf("err = %v", err)
+	}
+}

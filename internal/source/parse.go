@@ -1,0 +1,407 @@
+// Package source turns yt-dlp JSON into the platform's own view of a video.
+// It does not call yt-dlp and it does not touch the database, so the mapping
+// and format selection can be tested from fixtures.
+package source
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+var (
+	ErrPlaylist   = errors.New("source returned a playlist; only single videos are accepted")
+	ErrNoFormats  = errors.New("source returned no playable formats")
+	ErrBadPayload = errors.New("source payload is not valid JSON")
+)
+
+// Stats keeps every field optional. A missing key is a source that did not
+// report the number, not a zero. JSON marshalling writes explicit nulls, which
+// is what source_snapshots.source_stats expects.
+type Stats struct {
+	View     *int64 `json:"view"`
+	Like     *int64 `json:"like"`
+	Comment  *int64 `json:"comment"`
+	Share    *int64 `json:"share"`
+	Favorite *int64 `json:"favorite"`
+	Coin     *int64 `json:"coin"`
+}
+
+type Stream struct {
+	Quality      string            `json:"quality"`
+	Mode         string            `json:"mode"` // dash or direct
+	URL          string            `json:"url"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	AudioURL     string            `json:"audio_url,omitempty"`
+	AudioHeaders map[string]string `json:"audio_headers,omitempty"`
+	Height       int               `json:"height,omitempty"`
+	Width        int               `json:"width,omitempty"`
+	Bandwidth    int64             `json:"bandwidth,omitempty"`
+}
+
+type Result struct {
+	Platform        string   `json:"platform"`
+	VideoID         string   `json:"video_id"`
+	SourceURL       string   `json:"source_url"`
+	Title           string   `json:"title"`
+	Description     string   `json:"description"`
+	CoverURL        string   `json:"cover_url"`
+	AuthorName      string   `json:"author_name"`
+	AuthorAvatar    string   `json:"author_avatar"`
+	AuthorBio       string   `json:"author_bio"`
+	MusicURL        string   `json:"music_url"`
+	DurationSeconds float64  `json:"duration_seconds"`
+	Stats           Stats    `json:"stats"`
+	Streams         []Stream `json:"streams"`
+}
+
+type dump struct {
+	Type                string      `json:"_type"`
+	ID                  string      `json:"id"`
+	Title               string      `json:"title"`
+	Fulltitle           string      `json:"fulltitle"`
+	Description         string      `json:"description"`
+	Thumbnail           string      `json:"thumbnail"`
+	WebpageURL          string      `json:"webpage_url"`
+	Extractor           string      `json:"extractor"`
+	ExtractorKey        string      `json:"extractor_key"`
+	Uploader            string      `json:"uploader"`
+	Channel             string      `json:"channel"`
+	UploaderURL         string      `json:"uploader_url"`
+	ChannelURL          string      `json:"channel_url"`
+	UploaderThumbnail   string      `json:"uploader_thumbnail"`
+	ChannelThumbnail    string      `json:"channel_thumbnail"`
+	UploaderDescription string      `json:"uploader_description"`
+	ChannelDescription  string      `json:"channel_description"`
+	MusicURL            string      `json:"music_url"`
+	Duration            *float64    `json:"duration"`
+	ViewCount           *float64    `json:"view_count"`
+	LikeCount           *float64    `json:"like_count"`
+	CommentCount        *float64    `json:"comment_count"`
+	RepostCount         *float64    `json:"repost_count"`
+	SaveCount           *float64    `json:"save_count"`
+	FavoriteCount       *float64    `json:"favorite_count"`
+	CoinCount           *float64    `json:"coin_count"`
+	Formats             []rawFormat `json:"formats"`
+}
+
+type rawFormat struct {
+	URL         string            `json:"url"`
+	ManifestURL string            `json:"manifest_url"`
+	FormatID    string            `json:"format_id"`
+	FormatNote  string            `json:"format_note"`
+	VCodec      string            `json:"vcodec"`
+	ACodec      string            `json:"acodec"`
+	Height      *float64          `json:"height"`
+	Width       *float64          `json:"width"`
+	TBR         *float64          `json:"tbr"`
+	ABR         *float64          `json:"abr"`
+	Protocol    string            `json:"protocol"`
+	Ext         string            `json:"ext"`
+	HTTPHeaders map[string]string `json:"http_headers"`
+}
+
+// ParseDump maps one yt-dlp --dump-json line. sourceURL is the URL the user
+// submitted; it wins over webpage_url when the extractor rewrites the address.
+func ParseDump(data []byte, sourceURL string) (*Result, error) {
+	var d dump
+	if err := json.Unmarshal(data, &d); err != nil {
+		// A noisy extractor may print a warning line before the JSON object.
+		// Take the last line that parses instead of giving up.
+		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+		ok := false
+		for i := len(lines) - 1; i >= 0; i-- {
+			if err := json.Unmarshal([]byte(lines[i]), &d); err == nil {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return nil, ErrBadPayload
+		}
+	}
+
+	switch d.Type {
+	case "playlist", "multi_video":
+		return nil, ErrPlaylist
+	}
+	if strings.TrimSpace(d.ID) == "" {
+		return nil, fmt.Errorf("%w: missing id", ErrBadPayload)
+	}
+
+	if sourceURL == "" {
+		sourceURL = d.WebpageURL
+	}
+	title := d.Title
+	if title == "" {
+		title = d.Fulltitle
+	}
+	if title == "" {
+		title = d.ID
+	}
+
+	streams := selectStreams(d.Formats)
+	if len(streams) == 0 {
+		return nil, ErrNoFormats
+	}
+
+	author := d.Uploader
+	if author == "" {
+		author = d.Channel
+	}
+	avatar := d.ChannelThumbnail
+	if avatar == "" {
+		avatar = d.UploaderThumbnail
+	}
+	bio := d.ChannelDescription
+	if bio == "" {
+		bio = d.UploaderDescription
+	}
+
+	return &Result{
+		Platform:        normalizePlatform(d.ExtractorKey, d.Extractor, d.WebpageURL),
+		VideoID:         d.ID,
+		SourceURL:       sourceURL,
+		Title:           title,
+		Description:     d.Description,
+		CoverURL:        d.Thumbnail,
+		AuthorName:      author,
+		AuthorAvatar:    avatar,
+		AuthorBio:       bio,
+		MusicURL:        d.MusicURL,
+		DurationSeconds: number(d.Duration),
+		Stats: Stats{
+			View:     intPtr(d.ViewCount),
+			Like:     intPtr(d.LikeCount),
+			Comment:  intPtr(d.CommentCount),
+			Share:    intPtr(d.RepostCount),
+			Favorite: firstInt(d.FavoriteCount, d.SaveCount),
+			Coin:     intPtr(d.CoinCount),
+		},
+		Streams: streams,
+	}, nil
+}
+
+func normalizePlatform(keys ...string) string {
+	for _, key := range keys {
+		k := strings.ToLower(strings.TrimSpace(key))
+		switch {
+		case k == "":
+			continue
+		case strings.Contains(k, "bilibili"):
+			return "bilibili"
+		case strings.Contains(k, "youtube"):
+			return "youtube"
+		case strings.Contains(k, "vimeo"):
+			return "vimeo"
+		}
+		if u, err := url.Parse(key); err == nil && u.Host != "" {
+			return strings.TrimPrefix(u.Host, "www.")
+		}
+		cleaned := strings.TrimSuffix(strings.TrimSuffix(k, "ie"), ":")
+		cleaned = strings.ReplaceAll(cleaned, " ", "-")
+		if cleaned != "" {
+			return cleaned
+		}
+	}
+	return "unknown"
+}
+
+func selectStreams(formats []rawFormat) []Stream {
+	var videos, muxed, audios []rawFormat
+	for _, f := range formats {
+		if strings.TrimSpace(f.URL) == "" {
+			continue
+		}
+		switch classify(f.VCodec, f.ACodec) {
+		case "video":
+			videos = append(videos, f)
+		case "audio":
+			audios = append(audios, f)
+		case "muxed":
+			muxed = append(muxed, f)
+		}
+	}
+
+	bestAudio := pickAudio(audios)
+	streams := make([]Stream, 0, 8)
+	seen := map[string]bool{}
+
+	add := func(s Stream) {
+		key := s.Quality + "|" + s.Mode
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		streams = append(streams, s)
+	}
+
+	if len(videos) > 0 && bestAudio != nil {
+		sort.SliceStable(videos, func(i, j int) bool {
+			return sortWeight(videos[i]) > sortWeight(videos[j])
+		})
+		for _, v := range videos {
+			add(Stream{
+				Quality:      qualityLabel(v),
+				Mode:         "dash",
+				URL:          v.URL,
+				Headers:      safeHeaders(v.HTTPHeaders),
+				AudioURL:     bestAudio.URL,
+				AudioHeaders: safeHeaders(bestAudio.HTTPHeaders),
+				Height:       int(number(v.Height)),
+				Width:        int(number(v.Width)),
+				Bandwidth:    bitrate(v.TBR),
+			})
+		}
+	}
+
+	if len(muxed) > 0 {
+		sort.SliceStable(muxed, func(i, j int) bool {
+			return sortWeight(muxed[i]) > sortWeight(muxed[j])
+		})
+		for _, m := range muxed {
+			add(Stream{
+				Quality:   qualityLabel(m),
+				Mode:      "direct",
+				URL:       m.URL,
+				Headers:   safeHeaders(m.HTTPHeaders),
+				Height:    int(number(m.Height)),
+				Width:     int(number(m.Width)),
+				Bandwidth: bitrate(m.TBR),
+			})
+		}
+	}
+
+	sort.SliceStable(streams, func(i, j int) bool {
+		if streams[i].Height != streams[j].Height {
+			return streams[i].Height > streams[j].Height
+		}
+		if streams[i].Mode != streams[j].Mode {
+			return streams[i].Mode == "dash"
+		}
+		return streams[i].Bandwidth > streams[j].Bandwidth
+	})
+
+	if len(streams) > 10 {
+		streams = streams[:10]
+	}
+	return streams
+}
+
+func classify(vcodec, acodec string) string {
+	v := strings.ToLower(strings.TrimSpace(vcodec))
+	a := strings.ToLower(strings.TrimSpace(acodec))
+	vMissing := v == "" || v == "none"
+	aMissing := a == "" || a == "none"
+	switch {
+	case !vMissing && aMissing:
+		return "video"
+	case vMissing && !aMissing:
+		return "audio"
+	case !vMissing && !aMissing:
+		return "muxed"
+	default:
+		return "none"
+	}
+}
+
+func pickAudio(audios []rawFormat) *rawFormat {
+	if len(audios) == 0 {
+		return nil
+	}
+	best := 0
+	for i := 1; i < len(audios); i++ {
+		if audioWeight(audios[i]) > audioWeight(audios[best]) {
+			best = i
+		}
+	}
+	return &audios[best]
+}
+
+func audioWeight(f rawFormat) float64 {
+	if f.ABR != nil {
+		return *f.ABR
+	}
+	return number(f.TBR)
+}
+
+func sortWeight(f rawFormat) float64 {
+	return number(f.Height)*100000 + number(f.TBR)
+}
+
+func qualityLabel(f rawFormat) string {
+	if f.Height != nil && *f.Height > 0 {
+		return strconv.Itoa(int(*f.Height)) + "p"
+	}
+	if note := strings.TrimSpace(f.FormatNote); note != "" {
+		return note
+	}
+	if id := strings.TrimSpace(f.FormatID); id != "" {
+		return id
+	}
+	return "auto"
+}
+
+func safeHeaders(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	allowed := map[string]string{
+		"user-agent":      "User-Agent",
+		"referer":         "Referer",
+		"origin":          "Origin",
+		"accept":          "Accept",
+		"accept-language": "Accept-Language",
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		if canonical, ok := allowed[strings.ToLower(k)]; ok && v != "" {
+			out[canonical] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func intPtr(v *float64) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := int64(*v + 0.5)
+	if n < 0 {
+		n = 0
+	}
+	return &n
+}
+
+func firstInt(values ...*float64) *int64 {
+	for _, v := range values {
+		if v != nil {
+			return intPtr(v)
+		}
+	}
+	return nil
+}
+
+func number(v *float64) float64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+func bitrate(tbr *float64) int64 {
+	if tbr == nil || *tbr <= 0 {
+		return 0
+	}
+	return int64(*tbr * 1000)
+}
+
+// Exported for the adapter and tests.
+func ClassifyFormat(vcodec, acodec string) string { return classify(vcodec, acodec) }
