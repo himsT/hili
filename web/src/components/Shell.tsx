@@ -9,6 +9,7 @@ import {
   Search,
   Settings as SettingsIcon,
   UserRound,
+  X,
 } from "lucide-react";
 import { useSession } from "../lib/session";
 import { Avatar } from "./ui";
@@ -22,6 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [query, setQuery] = useState(new URLSearchParams(location.search).get("q") ?? "");
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -114,6 +116,13 @@ export function Shell({ children }: { children: ReactNode }) {
             <kbd>⌘K</kbd>
           </form>
           <div className="topbar-actions">
+            <button
+              className="icon-btn mobile-search-btn"
+              onClick={() => setMobileSearchOpen((v) => !v)}
+              aria-label="搜索"
+            >
+              <Search size={18} strokeWidth={1.7} />
+            </button>
             <Link to="/publish" className="btn btn-primary topbar-publish">
               <Plus size={15} strokeWidth={1.8} />
               投稿
@@ -198,6 +207,29 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+        {mobileSearchOpen && (
+          <form
+            className="mobile-search-bar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = query.trim();
+              navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
+              setMobileSearchOpen(false);
+            }}
+          >
+            <Search size={16} strokeWidth={1.7} />
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索视频、作者"
+              aria-label="搜索"
+            />
+            <button type="button" className="icon-btn" onClick={() => setMobileSearchOpen(false)}>
+              <X size={16} strokeWidth={1.7} />
+            </button>
+          </form>
+        )}
         <main className="content">{children}</main>
       </div>
     </div>

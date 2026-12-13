@@ -30,11 +30,13 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
     SELECT
-        (SELECT count(*) FROM follows WHERE target_uid = p_uid),
+        (SELECT count(*) FROM follows f
+           JOIN profiles p ON p.id = f.follower_profile_id
+          WHERE f.target_uid = p_uid AND p.deleted_at IS NULL),
         (SELECT count(*) FROM follows f
            JOIN profiles p ON p.id = f.follower_profile_id
            JOIN accounts a ON a.id = p.account_id
-          WHERE a.uid = p_uid);
+          WHERE a.uid = p_uid AND p.deleted_at IS NULL);
 $$;
 
 REVOKE ALL ON FUNCTION user_follow_stats(BIGINT) FROM PUBLIC;

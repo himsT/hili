@@ -1944,9 +1944,6 @@
     display: none;
   }
 
-  .account-btn span {
-    display: none;
-  }
 
   .admin-savebar {
     bottom: 70px;
@@ -2534,4 +2531,61 @@
 
 .space-name-row .btn {
   height: 32px;
+}
+
+.mobile-search-btn,
+.mobile-search-bar {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .mobile-search-btn {
+    display: grid;
+  }
+
+  .mobile-search-bar {
+    position: sticky;
+    top: 56px;
+    z-index: 19;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+  }
+
+  .mobile-search-bar input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg-soft);
+    outline: none;
+    font-size: 14px;
+  }
+
+  .mobile-search-bar input:focus {
+    border-color: var(--accent);
+    background: #fff;
+  }
+
+  .topbar-brand {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 640px) {
+  .account-btn {
+    flex: none;
+  }
+
+  .account-btn > span:not(.avatar) {
+    display: none;
+  }
 }
