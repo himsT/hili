@@ -228,10 +228,7 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 	if parentID != nil {
 		var recipient int64
 		if err := tx.QueryRow(ctx,
-			`SELECT a.id FROM profile_comments c
-			 JOIN profiles p ON p.id = c.profile_id
-			 JOIN accounts a ON a.id = p.account_id
-			 WHERE c.id = $1`, *parentID).Scan(&recipient); err == nil {
+			`SELECT comment_author_account($1)`, *parentID).Scan(&recipient); err == nil {
 			videoRef := videoID
 			_ = a.NotifyTx(ctx, tx, recipient, uid, "reply", &videoRef, parentID)
 		}

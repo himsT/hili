@@ -66,7 +66,7 @@ func TestVideoStats(t *testing.T) {
 	} {
 		if _, err := db.Admin.Exec(ctx,
 			`INSERT INTO profile_events (profile_id, video_id, event_type, created_at)
-			 VALUES ($1, $2, $3, now() - ($4 || ' days')::interval)`,
+			 VALUES ($1, $2, $3, now() - make_interval(days => $4))`,
 			ownerProfile, post.ID, event.kind, event.ago); err != nil {
 			t.Fatalf("insert %s event: %v", event.kind, err)
 		}
