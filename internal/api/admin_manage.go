@@ -56,6 +56,19 @@ func (s *Server) adminSetUserBan(disabled bool) gin.HandlerFunc {
 	}
 }
 
+func (s *Server) adminBlocked(c *gin.Context) {
+	items, err := s.App.AdminBlocked(c.Request.Context(), 50)
+	if err != nil {
+		internal(c, err)
+		return
+	}
+	var total int64
+	for _, item := range items {
+		total += item.Blocked
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total})
+}
+
 func (s *Server) adminVideos(c *gin.Context) {
 	page := queryInt(c, "page", 1)
 	limit := queryInt(c, "page_size", 30)

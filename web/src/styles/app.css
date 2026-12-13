@@ -4103,3 +4103,63 @@
   border-radius: 50%;
   background: var(--accent);
 }
+
+/* Admin blocked stats */
+.blocked-list {
+  padding: 4px 0 8px;
+}
+
+.blocked-head,
+.blocked-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 90px;
+  gap: 12px;
+  align-items: center;
+}
+
+.blocked-head {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.blocked-head span:last-child,
+.blocked-count {
+  text-align: right;
+}
+
+.blocked-row {
+  position: relative;
+  overflow: hidden;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.blocked-count {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.blocked-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.35;
+}
+
+@media (max-width: 640px) {
+  .blocked-head,
+  .blocked-row {
+    grid-template-columns: minmax(0, 1fr) 70px;
+  }
+
+  .blocked-head span:nth-child(2),
+  .blocked-row .muted {
+    display: none;
+  }
+}

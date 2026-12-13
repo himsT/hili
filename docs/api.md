@@ -813,6 +813,19 @@ X-Api-Key2: hk1_...
 
 `action` 为 `hide`、`restore`、`delete`，单次最多 100 条，单事务。
 
+### `GET /api/admin/blocked`
+
+返回有受阻记录的稿件，按受阻次数倒序。只统计代理请求源站返回 403/410 的次数。
+
+```json
+{
+  "items": [
+    { "video_id": 4, "title": "标题", "uploader_uid": 1, "source_platform": "bilibili", "blocked": 5, "streams": 2, "last_refreshed": "..." }
+  ],
+  "total": 5
+}
+```
+
 ### `GET /api/admin/comments?page=1&page_size=30&q=`
 
 ### `DELETE /api/admin/comments/:id`

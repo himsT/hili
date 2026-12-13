@@ -116,6 +116,49 @@ func (a *App) AdminSetUserDisabled(ctx context.Context, adminAccountID int64, pr
 		map[string]any{"uid": targetUID, "username": targetUsername}, ip)
 }
 
+type AdminBlocked struct {
+	VideoID        int64      `json:"video_id"`
+	Title          string     `json:"title"`
+	UploaderUID    int64      `json:"uploader_uid"`
+	SourcePlatform string     `json:"source_platform"`
+	Blocked        int64      `json:"blocked"`
+	Streams        int64      `json:"streams"`
+	LastRefreshed  *time.Time `json:"last_refreshed"`
+}
+
+// AdminBlocked lists videos whose streams hit 403/410 most often.
+func (a *App) AdminBlocked(ctx context.Context, limit int) ([]AdminBlocked, error) {
+	if limit < 1 || limit > 100 {
+		limit = 50
+	}
+	rows, err := a.DB.Admin.Query(ctx,
+		`SELECT v.id, v.title, v.uploader_uid, coalesce(v.source_platform, ''),
+		        sum(s.blocked_count)::bigint,
+		        count(*) FILTER (WHERE s.blocked_count > 0),
+		        max(s.last_refreshed)
+		 FROM video_streams s
+		 JOIN videos v ON v.id = s.video_id
+		 WHERE v.deleted_at IS NULL AND s.blocked_count > 0
+		 GROUP BY v.id, v.title, v.uploader_uid, v.source_platform
+		 ORDER BY sum(s.blocked_count) DESC
+		 LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]AdminBlocked, 0, limit)
+	for rows.Next() {
+		var item AdminBlocked
+		if err := rows.Scan(&item.VideoID, &item.Title, &item.UploaderUID, &item.SourcePlatform,
+			&item.Blocked, &item.Streams, &item.LastRefreshed); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (a *App) AdminVideos(ctx context.Context, query string, limit, offset int) ([]AdminVideo, int, error) {
 	query = strings.TrimSpace(query)
 	rows, err := a.DB.Admin.Query(ctx,

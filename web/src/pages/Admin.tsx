@@ -4,6 +4,7 @@ import { ArrowLeft, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react"
 import {
   ApiError,
   request,
+  type AdminBlocked,
   type AdminComment,
   type AdminUser,
   type AdminVideo,
@@ -12,7 +13,7 @@ import { useSession } from "../lib/session";
 import { useToast } from "../components/ui";
 import { formatCount, formatDate } from "../lib/format";
 
-type Tab = "users" | "videos" | "comments";
+type Tab = "users" | "videos" | "comments" | "blocked";
 
 export default function Admin() {
   const { current, profileId } = useSession();
@@ -26,6 +27,8 @@ export default function Admin() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [videos, setVideos] = useState<AdminVideo[]>([]);
   const [comments, setComments] = useState<AdminComment[]>([]);
+  const [blocked, setBlocked] = useState<AdminBlocked[]>([]);
+  const [blockedTotal, setBlockedTotal] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
 
@@ -53,13 +56,20 @@ export default function Admin() {
         );
         setVideos(data.items ?? []);
         setTotal(data.total ?? 0);
-      } else {
+      } else if (tab === "comments") {
         const data = await request<{ items: AdminComment[]; total: number }>(
           `/api/admin/comments?${params}`,
           { token: current!.token, profileId },
         );
         setComments(data.items ?? []);
         setTotal(data.total ?? 0);
+      } else {
+        const data = await request<{ items: AdminBlocked[]; total: number }>(
+          "/api/admin/blocked",
+          { token: current!.token, profileId },
+        );
+        setBlocked(data.items ?? []);
+        setBlockedTotal(data.total ?? 0);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "读取后台数据失败");
@@ -178,8 +188,8 @@ export default function Admin() {
       <div className="page-head">
         <div>
           <span className="kicker">后台 / 管理</span>
-          <h1>用户、稿件、评论</h1>
-          <p className="sub">封禁账号、隐藏或删除稿件、处理评论。批量操作在一个事务里完成。</p>
+          <h1>后台</h1>
+          <p className="sub">用户、稿件、评论和源站受阻记录。</p>
         </div>
         <div className="head-meta">
           <Link to="/admin/settings" className="btn">
@@ -195,17 +205,18 @@ export default function Admin() {
 
       <div className="admin-toolbar">
         <div className="admin-tabs" role="tablist">
-          {(["users", "videos", "comments"] as Tab[]).map((t) => (
+          {(["users", "videos", "comments", "blocked"] as Tab[]).map((t) => (
             <button
               key={t}
               className="admin-tab"
               data-active={tab === t}
               onClick={() => switchTab(t)}
             >
-              {t === "users" ? "用户" : t === "videos" ? "稿件" : "评论"}
+              {t === "users" ? "用户" : t === "videos" ? "稿件" : t === "comments" ? "评论" : "受阻"}
             </button>
           ))}
         </div>
+        {tab !== "blocked" && (
         <form className="admin-search" onSubmit={submitSearch}>
           <Search size={15} strokeWidth={1.6} />
           <input
@@ -215,6 +226,7 @@ export default function Admin() {
           />
           <button className="btn btn-quiet">搜索</button>
         </form>
+        )}
         <button className="btn btn-quiet" onClick={load} disabled={loading}>
           <RefreshCw size={13} strokeWidth={1.7} className={loading ? "spin" : ""} />
           刷新
@@ -389,6 +401,37 @@ export default function Admin() {
           </table>
         )}
 
+        {tab === "blocked" && (
+          <div className="blocked-list">
+            <div className="blocked-head">
+              <span>稿件</span>
+              <span>来源</span>
+              <span>受阻次数</span>
+            </div>
+            {blocked.map((item) => (
+              <div className="blocked-row" key={item.video_id}>
+                <Link to={`/v/${item.video_id}`} className="admin-video-link">
+                  {item.title}
+                </Link>
+                <span className="muted">{item.source_platform || "--"}</span>
+                <span className="blocked-count num">{item.blocked}</span>
+                <span
+                  className="blocked-bar"
+                  aria-hidden="true"
+                  style={{
+                    width: `${Math.max(2, (item.blocked / Math.max(1, blockedTotal)) * 100)}%`,
+                  }}
+                />
+              </div>
+            ))}
+            {!loading && blocked.length === 0 && (
+              <p className="hint" style={{ padding: "24px 0" }}>
+                还没有受阻记录。
+              </p>
+            )}
+          </div>
+        )}
+
         {!loading &&
           ((tab === "users" && users.length === 0) ||
             (tab === "videos" && videos.length === 0) ||
@@ -399,6 +442,7 @@ export default function Admin() {
           )}
       </div>
 
+      {tab !== "blocked" && (
       <div className="pagination">
         <span>
           共 {total} 条 · 第 {page} / {pages} 页
@@ -412,6 +456,7 @@ export default function Admin() {
           </button>
         </span>
       </div>
+      )}
     </div>
   );
 }

@@ -352,3 +352,13 @@ export type AppNotification = {
     cover_url: string | null;
   } | null;
 };
+
+export type AdminBlocked = {
+  video_id: number;
+  title: string;
+  uploader_uid: number;
+  source_platform: string;
+  blocked: number;
+  streams: number;
+  last_refreshed: string | null;
+};
