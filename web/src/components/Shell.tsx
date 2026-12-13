@@ -44,6 +44,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const nav = [
     { to: "/", label: "首页", icon: Home },
     { to: "/discover", label: "发现", icon: Compass },
+    { to: "/publish", label: "投稿", icon: Plus },
     { to: "/settings", label: "设置", icon: SettingsIcon },
   ];
 
@@ -91,9 +92,9 @@ export function Shell({ children }: { children: ReactNode }) {
             <div style={{ position: "relative" }} ref={menuRef}>
               <button
                 className="account-btn"
-                onClick={() => setMenuOpen((v) => !v)}
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
+                onClick={() => (current ? setMenuOpen((v) => !v) : navigate("/login"))}
+                aria-expanded={current ? menuOpen : undefined}
+                aria-haspopup={current ? "menu" : undefined}
               >
                 {current && <Avatar name={current.account.username} size={26} />}
                 <span>{current?.account.username ?? "未登录"}</span>

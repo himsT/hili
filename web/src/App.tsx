@@ -8,6 +8,8 @@ import Home from "./pages/Home";
 import Settings from "./pages/Settings";
 import AdminSettings from "./pages/AdminSettings";
 import Discover from "./pages/Discover";
+import Publish from "./pages/Publish";
+import Watch from "./pages/Watch";
 
 function Boot() {
   return (
@@ -33,7 +35,8 @@ export default function App() {
   }
 
   const publicPaths = ["/login", "/register"];
-  const isPublic = publicPaths.includes(location.pathname);
+  const isWatch = location.pathname.startsWith("/v/");
+  const isPublic = publicPaths.includes(location.pathname) || isWatch;
   const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   if (!current && !isPublic) {
@@ -62,6 +65,22 @@ export default function App() {
         element={
           <Shell>
             <Discover />
+          </Shell>
+        }
+      />
+      <Route
+        path="/publish"
+        element={
+          <Shell>
+            <Publish />
+          </Shell>
+        }
+      />
+      <Route
+        path="/v/:id"
+        element={
+          <Shell>
+            <Watch />
           </Shell>
         }
       />

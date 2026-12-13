@@ -65,14 +65,26 @@ export default function Home() {
               <span className="kicker">暂无稿件</span>
               <h2 style={{ marginTop: 10 }}>还没有画面</h2>
               <p>
-                解析层和稿件接口已经接上，发布页还没做。现在可以用
-                <code style={{ margin: "0 4px" }}>POST /api/videos</code>
-                提交链接，或先把账号、画像和 API 配好。
+                解析层、发布页和详情页已经接上。放一条源链接进来，平台解析、入库，
+                播放走本站代理。播放器还在做，DASH 稿件先能看清单和统计。
               </p>
-              <Link to="/settings#api" className="btn btn-primary">
-                配置 API
-                <ArrowRight size={15} strokeWidth={1.8} />
-              </Link>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  justifyContent: "center",
+                  flexWrap: "wrap",
+                  marginTop: 22,
+                }}
+              >
+                <Link to="/publish" className="btn btn-primary">
+                  发布第一条稿件
+                  <ArrowRight size={15} strokeWidth={1.8} />
+                </Link>
+                <Link to="/settings#api" className="btn">
+                  配置 API
+                </Link>
+              </div>
             </div>
           </div>
         </section>
@@ -145,6 +157,12 @@ export default function Home() {
               <span className="kicker">快捷入口</span>
             </div>
             <nav>
+              <Link to="/publish" className="side-link">
+                <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                  <ArrowUpRight size={15} strokeWidth={1.6} /> 发布新稿件
+                </span>
+                <ArrowUpRight size={14} strokeWidth={1.6} />
+              </Link>
               <Link to="/settings#api" className="side-link">
                 <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
                   <KeyRound size={15} strokeWidth={1.6} /> 双密钥与调用

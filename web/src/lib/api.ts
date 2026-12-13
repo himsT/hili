@@ -107,3 +107,57 @@ export const storage = {
   currentUid: "hili.current_uid.v1",
   profiles: "hili.profiles.v1",
 };
+
+export type Video = {
+  id: number;
+  uploader_uid: number;
+  content_type: "video" | "text" | "image_text";
+  title: string;
+  cover_url: string | null;
+  description: string | null;
+  author_name: string | null;
+  source_platform: string | null;
+  source_video_id: string | null;
+  source_url: string | null;
+  source_title: string | null;
+  source_cover_url: string | null;
+  source_author_name: string | null;
+  source_description: string | null;
+  duration_seconds: number;
+  publish_at: string | null;
+  created_at: string;
+};
+
+export type SourceStats = {
+  view: number | null;
+  like: number | null;
+  comment: number | null;
+  share: number | null;
+  favorite: number | null;
+  coin: number | null;
+};
+
+export type LocalStats = {
+  likes: number;
+  comments: number;
+  favorites: number;
+  coins: number;
+  shares: number;
+  views: number;
+};
+
+export type VideoDetail = {
+  video: Video;
+  source: { stats: SourceStats; fetched_at: string; status: string };
+  local: LocalStats;
+  combined: LocalStats;
+  streams: {
+    quality: string;
+    mode: "dash" | "direct";
+    available: boolean;
+    has_audio: boolean;
+    height?: number;
+    width?: number;
+    bandwidth?: number;
+  }[];
+};

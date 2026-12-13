@@ -100,8 +100,10 @@ CREATE POLICY ... TO hili_app
 - 并发信号量 5，解析总超时 20 秒，socket 超时 15 秒。
 - 解析失败不重试，避免放大请求。
 - 代理只允许 `video_streams` 里登记过的目标，不接收任意 URL。
-- 注入的请求头只来自 `video_streams.headers`，不让用户直接控制。
-- 直链刷新有节流：5 分钟内至少 2 次受阻，且距上次刷新超过 20 分钟。
+- 注入的请求头只来自 `video_streams.headers`，并且只放行 `User-Agent`、`Referer`、`Origin`、`Accept`、`Accept-Language`。Cookie 和 Authorization 一律丢弃。
+- 建连时先解析、校验、再拨号到已校验的 IP，避免第二次 DNS 解析换入内网地址。回环、私有、链路本地、组播地址全部拒绝。
+- 重定向最多 3 次，每一次都重新校验目标。
+- 源站 403/410 计一次 `blocked_count`，返回 503。直链刷新节流还没做。
 
 这些还没写代码，验收时要逐条对照。
 
