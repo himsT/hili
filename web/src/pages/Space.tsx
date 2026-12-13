@@ -33,6 +33,7 @@ export default function Space() {
   const [followList, setFollowList] = useState<FollowUser[]>([]);
   const [followTotal, setFollowTotal] = useState(0);
   const [listLoading, setListLoading] = useState(false);
+  const [followPage, setFollowPage] = useState(1);
   const [rowBusy, setRowBusy] = useState<number | null>(null);
   const [view, setView] = useState<"default" | "custom">("default");
 
@@ -65,6 +66,7 @@ export default function Space() {
         if (!alive) return;
         setFollowList(data.items ?? []);
         setFollowTotal(data.total ?? 0);
+        setFollowPage(1);
       })
       .catch(() => {
         if (alive) setFollowList([]);
@@ -170,6 +172,25 @@ export default function Space() {
       // keep the previous state
     } finally {
       setRowBusy(null);
+    }
+  }
+
+  async function loadMoreFollows() {
+    if (listLoading) return;
+    const next = followPage + 1;
+    setListLoading(true);
+    try {
+      const data = await request<{ items: FollowUser[]; total: number }>(
+        `/api/users/${uid}/${tab}?page=${next}&page_size=30`,
+        current ? { token: current.token, profileId } : {},
+      );
+      setFollowList((prev) => [...prev, ...(data.items ?? [])]);
+      setFollowTotal(data.total ?? 0);
+      setFollowPage(next);
+    } catch {
+      // keep the current page on failure
+    } finally {
+      setListLoading(false);
     }
   }
 
@@ -317,7 +338,9 @@ export default function Space() {
                     ))}
                   </div>
                   {followTotal > followList.length && (
-                    <p className="hint">还有 {followTotal - followList.length} 个，后续接分页。</p>
+                    <button className="btn btn-quiet" disabled={listLoading} onClick={loadMoreFollows}>
+                      {listLoading ? "正在读取" : "加载更多"}
+                    </button>
                   )}
                 </>
               )}

@@ -5,11 +5,9 @@ import {
   CalendarClock,
   Check,
   FileText,
-  Info,
   Link2,
   Loader2,
   RotateCcw,
-  ShieldCheck,
 } from "lucide-react";
 import {
   ApiError,
@@ -131,14 +129,11 @@ export default function Publish() {
     <div>
       <div className="page-head">
         <div>
-          <span className="kicker">投稿 / 解析后再发</span>
-          <h1>放一条链接进来</h1>
-          <p className="sub">
-            先解析源站，把拿到的标题、封面、简介、作者填进下面的字段。你改完再发布，源值仍然保留在快照里。
-          </p>
+          <span className="kicker">投稿</span>
+          <h1>发布视频</h1>
+          <p className="sub">粘贴源站链接，解析后确认信息再发布。</p>
         </div>
         <div className="head-meta">
-          <span className="tag tag-source">源平台只读</span>
           <Link to="/publish/post" className="btn btn-quiet">
             <FileText size={14} strokeWidth={1.7} />
             写文字或图文
@@ -146,12 +141,11 @@ export default function Publish() {
         </div>
       </div>
 
-      <div className="publish-grid">
+      <div className="publish-grid single">
         <form className="publish-form" onSubmit={submit}>
           <section className="publish-block">
             <div className="publish-block-head">
-              <span className="kicker">01 / 解析链接</span>
-              <span className="hint">支持 yt-dlp 覆盖的站点</span>
+              <span className="kicker">源链接</span>
             </div>
             <div className="field">
               <label htmlFor="source-url">视频地址</label>
@@ -189,9 +183,6 @@ export default function Publish() {
                   {parsing ? "正在解析" : preview ? "重新解析" : "解析"}
                 </button>
               </div>
-              <span className="hint">
-                只接受 http/https 公网地址。解析结果 10 分钟内有效，过期后重新解析。
-              </span>
             </div>
 
             {parseError && <p className="error-text">{parseError}</p>}
@@ -239,10 +230,8 @@ export default function Publish() {
 
           <section className="publish-block">
             <div className="publish-block-head">
-              <span className="kicker">02 / 覆盖字段</span>
-              <span className="hint">
-                {preview ? "已用源站信息填好，直接改" : "先解析链接"}
-              </span>
+              <span className="kicker">稿件信息</span>
+              {preview && <span className="hint">已自动填入，可修改</span>}
             </div>
             <div className="publish-fields">
               <div className="field">
@@ -295,7 +284,7 @@ export default function Publish() {
 
           <section className="publish-block">
             <div className="publish-block-head">
-              <span className="kicker">03 / 发布时间</span>
+              <span className="kicker">发布时间</span>
               <span className="hint">留空立即发布</span>
             </div>
             <div className="field" style={{ maxWidth: 300 }}>
@@ -310,7 +299,6 @@ export default function Publish() {
                 />
                 <CalendarClock size={16} strokeWidth={1.6} />
               </div>
-              <span className="hint">到期前公开详情返回 404，稿件不会提前露出来。</span>
             </div>
           </section>
 
@@ -338,9 +326,6 @@ export default function Publish() {
           )}
 
           <div className="publish-actions">
-            <span className="hint">
-              {preview ? "确认字段后发布，源值会保留在快照里。" : "解析完才能发布。"}
-            </span>
             <button className="btn btn-primary" disabled={!preview || publishing || parsing}>
               {publishing ? "正在发布" : "发布"}
               {!publishing && <ArrowRight size={15} strokeWidth={1.8} />}
@@ -348,29 +333,6 @@ export default function Publish() {
           </div>
         </form>
 
-        <aside className="publish-aside">
-          <div className="aside-note">
-            <ShieldCheck size={16} strokeWidth={1.6} />
-            <div>
-              <strong>源站不会被写入</strong>
-              <p>收藏、点赞、评论只记在本站，不回写源平台，也不需要源平台账号。</p>
-            </div>
-          </div>
-          <div className="aside-note">
-            <Info size={16} strokeWidth={1.6} />
-            <div>
-              <strong>覆盖不改源值</strong>
-              <p>标题、封面这些改的是本站展示值；详情页仍然能对照源站原来的信息。</p>
-            </div>
-          </div>
-          <div className="aside-note">
-            <Link2 size={16} strokeWidth={1.6} />
-            <div>
-              <strong>播放走本站代理</strong>
-              <p>清单与流地址指向本站，源站直链不会出现在页面里。</p>
-            </div>
-          </div>
-        </aside>
       </div>
     </div>
   );

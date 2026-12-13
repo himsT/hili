@@ -6,7 +6,6 @@ import {
   CalendarClock,
   FileText,
   Image,
-  ShieldCheck,
 } from "lucide-react";
 import { ApiError, request, type Video } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -82,26 +81,23 @@ export default function PublishPost() {
     <div>
       <div className="page-head">
         <div>
-          <span className="kicker">投稿 / 文字与图文</span>
-          <h1>写一篇，直接发</h1>
-          <p className="sub">
-            正文用 Markdown 写。发布后由服务器渲染并过滤，原始 HTML 不会进页面，脚本和危险链接会被丢掉。
-          </p>
+          <span className="kicker">投稿</span>
+          <h1>发布文字或图文</h1>
+          <p className="sub">正文用 Markdown 写，发布后自动渲染。</p>
         </div>
         <div className="head-meta">
           <Link to="/publish" className="btn btn-quiet">
             <ArrowLeft size={14} strokeWidth={1.7} />
-            发视频链接
+            发视频
           </Link>
         </div>
       </div>
 
-      <div className="publish-grid">
+      <div className="publish-grid single">
         <form className="publish-form" onSubmit={submit}>
           <section className="publish-block">
             <div className="publish-block-head">
-              <span className="kicker">01 / 稿件类型</span>
-              <span className="hint">文字稿只有正文，图文稿带封面</span>
+              <span className="kicker">类型</span>
             </div>
             <div className="type-switch" role="radiogroup" aria-label="稿件类型">
               <button
@@ -131,8 +127,7 @@ export default function PublishPost() {
 
           <section className="publish-block">
             <div className="publish-block-head">
-              <span className="kicker">02 / 内容</span>
-              <span className="hint">标题最多 120 字，正文最多 100KB</span>
+              <span className="kicker">内容</span>
             </div>
             <div className="publish-fields">
               <div className="field">
@@ -157,7 +152,6 @@ export default function PublishPost() {
                     onChange={(e) => setCover(e.target.value)}
                     placeholder="https://..."
                   />
-                  <span className="hint">卡片和详情页顶部用这张图，必须是 http/https 外链。</span>
                 </div>
               )}
               <div className="field">
@@ -182,16 +176,14 @@ export default function PublishPost() {
                   placeholder={"## 小标题\n\n正文段落。\n\n- 列表项\n- 列表项\n\n> 引用\n\n```\n代码块\n```"}
                   rows={16}
                 />
-                <span className="hint">
-                  支持标题、列表、引用、代码、表格和图片。图片也用外链，例如 `![说明](https://...)`。
-                </span>
+                <span className="hint">支持 Markdown 和外部图片。</span>
               </div>
             </div>
           </section>
 
           <section className="publish-block">
             <div className="publish-block-head">
-              <span className="kicker">03 / 发布时间</span>
+              <span className="kicker">发布时间</span>
               <span className="hint">留空立即发布</span>
             </div>
             <div className="field" style={{ maxWidth: 300 }}>
@@ -233,9 +225,6 @@ export default function PublishPost() {
           )}
 
           <div className="publish-actions">
-            <span className="hint">
-              {type === "text" ? "文字稿发布后出现在首页和你的空间。" : "图文稿会带封面卡片。"}
-            </span>
             <button className="btn btn-primary" disabled={busy}>
               {busy ? "正在发布" : "发布"}
               {!busy && <ArrowRight size={15} strokeWidth={1.8} />}
@@ -243,29 +232,6 @@ export default function PublishPost() {
           </div>
         </form>
 
-        <aside className="publish-aside">
-          <div className="aside-note">
-            <ShieldCheck size={16} strokeWidth={1.6} />
-            <div>
-              <strong>渲染在服务端</strong>
-              <p>Markdown 先转成 HTML，再按白名单过滤。脚本、内联事件和 javascript: 链接都不会留下。</p>
-            </div>
-          </div>
-          <div className="aside-note">
-            <FileText size={16} strokeWidth={1.6} />
-            <div>
-              <strong>原文不动</strong>
-              <p>正文按你写的原样存起来，详情页每次读取时渲染，改样式不影响内容。</p>
-            </div>
-          </div>
-          <div className="aside-note">
-            <Image size={16} strokeWidth={1.6} />
-            <div>
-              <strong>图片走外链</strong>
-              <p>本站不储存媒体文件。封面和正文图片都指向外部地址，失效时只剩文字。</p>
-            </div>
-          </div>
-        </aside>
       </div>
     </div>
   );

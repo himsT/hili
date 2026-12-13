@@ -473,10 +473,8 @@ export default function Settings() {
       <div className="page-head">
         <div>
           <span className="kicker">设置</span>
-          <h1>管好这一摊</h1>
-          <p className="sub">
-            账号、画像、密钥、播放偏好、隐私和日志，全部在这一页。没有折叠菜单，也没有第三层。
-          </p>
+          <h1>设置</h1>
+          <p className="sub">账号、画像、密钥、播放和隐私。</p>
         </div>
         <div className="head-meta">
           <span className="tag tag-local">UID {account.uid}</span>
@@ -501,13 +499,13 @@ export default function Settings() {
           <section className="setting-section" id="account">
             <header>
               <h2>账号</h2>
-              <p>账号名、密码和身份信息。UID 由注册顺序生成，任何人都不能改。</p>
+              <p>账号名、密码和 UID。</p>
             </header>
 
             <div className="setting-row">
               <div>
                 <div className="label">UID</div>
-                <p className="desc">第一个注册的人是 1，第二个是 2。它出现在 API 调用里。</p>
+                <p className="desc">注册顺序，不可改。</p>
               </div>
               <div className="readonly-value num">{account.uid}</div>
             </div>
@@ -515,7 +513,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">账号名</div>
-                <p className="desc">每 7 天可以改一次。旧名字立刻释放，不保留历史。</p>
+                <p className="desc">每 7 天可改一次。</p>
               </div>
               <form className="control" onSubmit={saveUsername}>
                 <input
@@ -547,9 +545,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">密码</div>
-                <p className="desc">
-                  修改后其他设备上的登录会失效。当前设备会拿到一张新令牌，不用重新登录。
-                </p>
+                <p className="desc">修改后其他设备退出登录。</p>
               </div>
               <div className="control inline">
                 <button className="btn" onClick={() => setPasswordOpen(true)}>
@@ -562,23 +558,15 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">邮箱</div>
-                <p className="desc">只在找回密码时使用。站内不发营销邮件。</p>
+                <p className="desc">用于找回密码。</p>
               </div>
               <div className="readonly-value">{account.email ?? "未绑定"}</div>
             </div>
 
             <div className="setting-row">
               <div>
-                <div className="label">位置</div>
-                <p className="desc">记录到城市一级，展示在主页和评论区。具体城市数据源在后续阶段接入。</p>
-              </div>
-              <div className="readonly-value">{account.location_city ?? "未记录"}</div>
-            </div>
-
-            <div className="setting-row">
-              <div>
                 <div className="label">本机账号</div>
-                <p className="desc">这个浏览器里存了 {sessions.length} 个账号，切换时只是换一张令牌。</p>
+                <p className="desc">这个浏览器里存了 {sessions.length} 个账号。</p>
               </div>
               <div className="control">
                 <div className="profile-list">
@@ -616,14 +604,14 @@ export default function Settings() {
           <section className="setting-section" id="space">
             <header>
               <h2>空间</h2>
-              <p>别人点进你的名字时看到的页面。上部放头像和简介，下部放投稿；整体背景会盖住上下背景。</p>
+              <p>别人看到的你的主页。</p>
             </header>
 
             <form onSubmit={saveSpace}>
               <div className="setting-row">
                 <div>
                   <div className="label">头像地址</div>
-                  <p className="desc">http/https 外链。留空就显示账号名首字。</p>
+                  <p className="desc">http/https 外链，留空显示首字。</p>
                 </div>
                 <div className="control">
                   <input
@@ -638,7 +626,7 @@ export default function Settings() {
               <div className="setting-row">
                 <div>
                   <div className="label">简介</div>
-                  <p className="desc">最多 200 字，展示在空间用户名下面。</p>
+                  <p className="desc">最多 200 字。</p>
                 </div>
                 <div className="control">
                   <textarea
@@ -655,7 +643,7 @@ export default function Settings() {
               <div className="setting-row">
                 <div>
                   <div className="label">上部背景</div>
-                  <p className="desc">头像和用户名所在的背景。支持颜色值或图片地址。</p>
+                  <p className="desc">颜色或图片地址。</p>
                 </div>
                 <div className="control">
                   <input
@@ -670,7 +658,7 @@ export default function Settings() {
               <div className="setting-row">
                 <div>
                   <div className="label">下部背景</div>
-                  <p className="desc">投稿列表所在的背景。留空用默认白色。</p>
+                  <p className="desc">留空为白色。</p>
                 </div>
                 <div className="control">
                   <input
@@ -685,7 +673,7 @@ export default function Settings() {
               <div className="setting-row">
                 <div>
                   <div className="label">整体背景</div>
-                  <p className="desc">覆盖上部与下部。上下背景留空时，整体背景会透出来。</p>
+                  <p className="desc">覆盖上下背景。</p>
                 </div>
                 <div className="control">
                   <input
@@ -700,12 +688,7 @@ export default function Settings() {
               <div className="setting-row">
                 <div>
                   <div className="label">自定义样式</div>
-                  <p className="desc">
-                    最多 8KB。只写 CSS，不用写 HTML。保存后空间默认显示自定义版，访问者可以切回默认界面。
-                  </p>
-                  <p className="desc">
-                    页面在隔离的 iframe 里渲染，不加 allow-same-origin；脚本、表单和顶层跳转都被禁用。@import 会拒绝。
-                  </p>
+                  <p className="desc">最多 8KB，只写 CSS。</p>
                 </div>
                 <div className="control">
                   <textarea
@@ -723,7 +706,7 @@ export default function Settings() {
               <div className="setting-row">
                 <div>
                   <div className="label">预览</div>
-                  <p className="desc">保存后打开自己的空间看效果。</p>
+                  <p className="desc">保存后到空间查看。</p>
                 </div>
                 <div className="control">
                   <ErrorLine>{spaceError}</ErrorLine>
@@ -743,15 +726,13 @@ export default function Settings() {
           <section className="setting-section" id="profiles">
             <header>
               <h2>画像</h2>
-              <p>画像同时是推荐线和数据隔离单位。一个账号最多 20 个，默认画像不能删。</p>
+              <p>画像独立记录推荐和互动，最多 20 个。</p>
             </header>
 
             <div className="setting-row">
               <div>
                 <div className="label">画像列表</div>
-                <p className="desc">
-                  点击“切换到”只影响当前浏览器。数据仍按画像分开记录，互不混用。
-                </p>
+                <p className="desc">切换只影响当前浏览器。</p>
               </div>
               <div className="control">
                 <div className="profile-list">
@@ -813,7 +794,7 @@ export default function Settings() {
           <section className="setting-section" id="api">
             <header>
               <h2>API</h2>
-              <p>两把密钥同时校验。生成后只显示一次，数据库里只留哈希，不能编辑，只能删除或备注。</p>
+              <p>两把密钥同时校验，只显示一次。</p>
             </header>
 
             {keys.map((k) => (
@@ -827,8 +808,8 @@ export default function Settings() {
                   </div>
                   <p className="desc">
                     {k.present
-                      ? `已生成${k.created_at ? ` · ${new Date(k.created_at).toLocaleDateString("zh-CN")}` : ""}。删除会立刻断开所有用这把密钥的调用。`
-                      : "尚未生成。两把都存在时，账号级 API 才可以调用。"}
+                      ? `已生成${k.created_at ? ` · ${new Date(k.created_at).toLocaleDateString("zh-CN")}` : ""}，删除后立即失效。`
+                      : "尚未生成。"}
                   </p>
                 </div>
                 <div className="control">
@@ -882,9 +863,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">调用方式</div>
-                <p className="desc">
-                  账号级接口需要 UID 和两把密钥。公开接口不需要账号，按 IP 限流。
-                </p>
+                <p className="desc">账号级接口需要 UID 和两把密钥。</p>
               </div>
               <div className="control">
                 <pre className="api-snippet">{`curl ${window.location.origin}/api/v1/me \\
@@ -905,13 +884,13 @@ export default function Settings() {
           <section className="setting-section" id="playback">
             <header>
               <h2>播放</h2>
-              <p>这些偏好存在账号里，播放器接上后直接读取。清晰度只影响观看端，不下发给发布者。</p>
+              <p>播放器偏好。</p>
             </header>
 
             <div className="setting-row">
               <div>
                 <div className="label">默认清晰度</div>
-                <p className="desc">自动会跟随网络状况。锁定某一档后，播放器不会再自己切。</p>
+                <p className="desc">自动跟随网络，锁定后不再切换。</p>
               </div>
               <div className="control">
                 <select
@@ -930,7 +909,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">自动播放</div>
-                <p className="desc">打开播放页后直接开始。浏览器可能仍要求先有一次点击。</p>
+                <p className="desc">进入播放页自动开始。</p>
               </div>
               <div className="control inline">
                 <button
@@ -947,7 +926,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">显示弹幕</div>
-                <p className="desc">关闭只是不画在画面上，弹幕仍然会收到，重新打开不会丢。</p>
+                <p className="desc">关闭后不显示，弹幕仍会接收。</p>
               </div>
               <div className="control inline">
                 <button
@@ -964,7 +943,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">弹幕透明度</div>
-                <p className="desc">当前 {Math.round(opacityDraft * 100)}%。调低以后弹幕更淡，画面更清楚。</p>
+                <p className="desc">当前 {Math.round(opacityDraft * 100)}%。</p>
               </div>
               <div className="control">
                 <input
@@ -992,15 +971,13 @@ export default function Settings() {
           <section className="setting-section" id="privacy">
             <header>
               <h2>隐私</h2>
-              <p>关掉个性化只影响推荐流，不影响点赞、评论和收藏的归属。</p>
+              <p>关闭个性化后退回全站热门。</p>
             </header>
 
             <div className="setting-row">
               <div>
                 <div className="label">个性化推荐</div>
-                <p className="desc">
-                  关闭后退回全站热门。“不感兴趣”仍然会记录，但不再改变排序。
-                </p>
+                <p className="desc">“不感兴趣”仍会记录，但不再影响排序。</p>
               </div>
               <div className="control inline">
                 <button
@@ -1017,7 +994,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">屏蔽用户</div>
-                <p className="desc">一行一个账号名。推荐、搜索、评论区都会过滤掉他们的内容。</p>
+                <p className="desc">一行一个账号名。</p>
               </div>
               <div className="control">
                 <textarea
@@ -1033,7 +1010,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">关键词过滤</div>
-                <p className="desc">只过滤评论区和稿件标题、描述。一行一个词。</p>
+                <p className="desc">一行一个词。</p>
               </div>
               <div className="control">
                 <textarea
@@ -1056,13 +1033,13 @@ export default function Settings() {
           <section className="setting-section" id="logs">
             <header>
               <h2>日志</h2>
-              <p>记录这个画像下发生过的动作。默认永久保存，保留天数由管理员配置。</p>
+              <p>当前画像的操作记录。</p>
             </header>
 
             <div className="setting-row">
               <div>
                 <div className="label">筛选</div>
-                <p className="desc">按动作类型看，或者拉全部。日志只显示当前画像，不跨画像。</p>
+                <p className="desc">按动作筛选。</p>
               </div>
               <div className="control">
                 <select

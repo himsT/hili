@@ -3605,3 +3605,20 @@
 .comment-reply-item .comment-body > p {
   font-size: 13px;
 }
+
+/* Lean publishing layout */
+.feed-bar-end {
+  justify-content: flex-end;
+}
+
+.publish-grid.single {
+  grid-template-columns: minmax(0, 820px);
+}
+
+.publish-actions {
+  justify-content: flex-end;
+}
+
+.platform-row {
+  grid-template-columns: 40px minmax(130px, 200px) minmax(0, 1fr) 20px;
+}

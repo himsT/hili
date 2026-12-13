@@ -74,7 +74,6 @@ export default function Home() {
         <section className="continue-section">
           <div className="continue-head">
             <h2>继续观看</h2>
-            <span className="hint">从上次停下的位置接着放</span>
           </div>
           <div className="continue-row">
             {continueItems.map((item) => (
@@ -101,18 +100,7 @@ export default function Home() {
         </section>
       )}
 
-      <div className="feed-bar">
-        <div className="chips" role="tablist" aria-label="稿件排序">
-          <span className="chip" data-active="true">
-            最新
-          </span>
-          <span className="chip" aria-disabled="true" title="画像推荐接入后开放">
-            推荐
-          </span>
-          <span className="chip" aria-disabled="true" title="热度榜接入后开放">
-            排行
-          </span>
-        </div>
+      <div className="feed-bar feed-bar-end">
         <div className="feed-right">
           {q && (
             <span className="feed-query">
@@ -120,7 +108,7 @@ export default function Home() {
               <Link to="/">清除</Link>
             </span>
           )}
-          <span className="feed-count">{loading ? "正在读取" : `${items.length} 条稿件`}</span>
+          <span className="feed-count">{loading ? "正在读取" : `${items.length} 条`}</span>
         </div>
       </div>
 
@@ -143,7 +131,7 @@ export default function Home() {
         <div className="empty-block">
           <Play size={26} strokeWidth={1.5} />
           <h2>{q ? "没有找到相关视频" : "这里还没有视频"}</h2>
-          <p>{q ? "换个关键词试试。" : "放一条源站链接进来，解析之后会排在这里。"}</p>
+          {q && <p>换个关键词试试。</p>}
           {current && (
             <Link to="/publish" className="btn btn-primary">
               发布第一条稿件

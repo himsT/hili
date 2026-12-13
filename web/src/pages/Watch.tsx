@@ -717,9 +717,7 @@ export default function Watch() {
           </section>
 
           <p className="hint" style={{ marginTop: 10 }}>
-            {isVideo
-              ? "源平台数字只读，本站互动单独记账。缺失的源站字段显示 --，不按 0 处理。"
-              : "文字稿没有源平台数字，这里只记本站互动。"}
+            {isVideo ? "源平台数字只读，缺失字段显示 --。" : "只统计本站互动。"}
           </p>
 
           <section className="comments">
