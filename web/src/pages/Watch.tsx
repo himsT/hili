@@ -70,6 +70,7 @@ export default function Watch() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const startTime = Math.max(0, Number(searchParams.get("t") ?? 0) || 0);
+  const targetComment = Math.max(0, Number(searchParams.get("comment") ?? 0) || 0);
   const { current, profileId } = useSession();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<VideoDetail | null>(null);
@@ -136,6 +137,17 @@ export default function Watch() {
       alive = false;
     };
   }, [id, current]);
+
+  useEffect(() => {
+    if (!targetComment) return;
+    const el = document.getElementById(`comment-${targetComment}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    const timer = window.setTimeout(() => {
+      el.removeAttribute("data-target");
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [targetComment, comments]);
 
   useEffect(() => {
     lastSaved.current = 0;
@@ -484,7 +496,12 @@ export default function Watch() {
 
   function renderComment(c: Comment, reply = false) {
     return (
-      <article key={c.id} className={reply ? "comment-item comment-reply-item" : "comment-item"}>
+      <article
+        key={c.id}
+        id={`comment-${c.id}`}
+        className={reply ? "comment-item comment-reply-item" : "comment-item"}
+        data-target={c.id === targetComment ? "true" : undefined}
+      >
         <Avatar name={c.author_name} size={reply ? 26 : 32} />
         <div className="comment-body">
           <div className="comment-meta">

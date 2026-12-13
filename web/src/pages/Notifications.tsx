@@ -67,8 +67,12 @@ export default function Notifications() {
         // opening the target still works
       }
     }
-    if (n.video) navigate(`/v/${n.video.id}`);
-    else navigate(`/u/${n.actor.uid}`);
+    if (n.video) {
+      const anchor = n.comment_id ? `?comment=${n.comment_id}` : "";
+      navigate(`/v/${n.video.id}${anchor}`);
+    } else {
+      navigate(`/u/${n.actor.uid}`);
+    }
   }
 
   async function readAll() {

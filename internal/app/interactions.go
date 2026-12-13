@@ -230,7 +230,7 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 		if err := tx.QueryRow(ctx,
 			`SELECT comment_author_account($1)`, *parentID).Scan(&recipient); err == nil {
 			videoRef := videoID
-			_ = a.NotifyTx(ctx, tx, recipient, uid, "reply", &videoRef, parentID)
+			_ = a.NotifyTx(ctx, tx, recipient, uid, "reply", &videoRef, &c.ID)
 		}
 	} else {
 		var recipient int64
@@ -238,7 +238,7 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 			`SELECT a.id FROM videos v JOIN accounts a ON a.uid = v.uploader_uid
 			 WHERE v.id = $1`, videoID).Scan(&recipient); err == nil {
 			videoRef := videoID
-			_ = a.NotifyTx(ctx, tx, recipient, uid, "comment", &videoRef, nil)
+			_ = a.NotifyTx(ctx, tx, recipient, uid, "comment", &videoRef, &c.ID)
 		}
 	}
 

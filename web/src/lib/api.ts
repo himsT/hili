@@ -341,6 +341,7 @@ export type AppNotification = {
   kind: "reply" | "comment" | "follow" | "like";
   read: boolean;
   created_at: string;
+  comment_id: number | null;
   actor: {
     uid: number;
     username: string;

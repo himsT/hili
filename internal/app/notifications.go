@@ -24,6 +24,7 @@ type Notification struct {
 	Kind      string             `json:"kind"`
 	Read      bool               `json:"read"`
 	CreatedAt time.Time          `json:"created_at"`
+	CommentID *int64             `json:"comment_id"`
 	Actor     NotificationActor  `json:"actor"`
 	Video     *NotificationVideo `json:"video"`
 }
@@ -51,7 +52,7 @@ func (a *App) Notifications(ctx context.Context, limit, offset int) ([]Notificat
 	}
 	q := a.q(ctx)
 	rows, err := q.Query(ctx,
-		`SELECT n.id, n.kind, n.read_at IS NOT NULL, n.created_at,
+		`SELECT n.id, n.kind, n.read_at IS NOT NULL, n.created_at, n.comment_id,
 		        a.uid, a.username, a.avatar_url,
 		        v.id, v.title, v.cover_url
 		 FROM notifications n
@@ -70,7 +71,7 @@ func (a *App) Notifications(ctx context.Context, limit, offset int) ([]Notificat
 		var n Notification
 		var videoID *int64
 		var videoTitle, videoCover *string
-		if err := rows.Scan(&n.ID, &n.Kind, &n.Read, &n.CreatedAt,
+		if err := rows.Scan(&n.ID, &n.Kind, &n.Read, &n.CreatedAt, &n.CommentID,
 			&n.Actor.UID, &n.Actor.Username, &n.Actor.AvatarURL,
 			&videoID, &videoTitle, &videoCover); err != nil {
 			return nil, 0, err

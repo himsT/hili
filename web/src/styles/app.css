@@ -4233,3 +4233,17 @@
     display: none;
   }
 }
+
+.comment-item[data-target="true"] {
+  border-radius: 8px;
+  animation: comment-hit 2.2s ease;
+}
+
+@keyframes comment-hit {
+  0% {
+    background: rgba(229, 72, 77, 0.14);
+  }
+  100% {
+    background: transparent;
+  }
+}
