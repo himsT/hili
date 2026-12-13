@@ -4169,3 +4169,68 @@
   align-items: center;
   gap: 5px;
 }
+
+/* Search history */
+.search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 520px;
+}
+
+.search-wrap .search {
+  width: 100%;
+}
+
+.search-recent {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 14px 36px rgba(15, 15, 16, 0.12);
+}
+
+.search-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 6px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.search-recent-head button {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.search-recent-head button:hover {
+  color: var(--ink);
+}
+
+.search-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.search-recent-item:hover {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .search-wrap {
+    display: none;
+  }
+}

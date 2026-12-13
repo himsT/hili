@@ -31,6 +31,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState(new URLSearchParams(location.search).get("q") ?? "");
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const [recent, setRecent] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem("hili.recent_searches.v1");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string").slice(0, 8) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [searchOpen, setSearchOpen] = useState(false);
   const name = site?.site_name ?? "";
 
   useEffect(() => {
@@ -47,6 +58,43 @@ export function Shell({ children }: { children: ReactNode }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSearchOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [searchOpen]);
+
+  function rememberSearch(value: string) {
+    const next = [value, ...recent.filter((item) => item !== value)].slice(0, 8);
+    setRecent(next);
+    try {
+      localStorage.setItem("hili.recent_searches.v1", JSON.stringify(next));
+    } catch {
+      // private mode may block storage
+    }
+  }
+
+  function clearRecent() {
+    setRecent([]);
+    try {
+      localStorage.removeItem("hili.recent_searches.v1");
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -118,25 +166,56 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link to="/" className="topbar-brand">
             {name}
           </Link>
-          <form
-            className="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = query.trim();
-              navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
-            }}
-            role="search"
-          >
-            <Search size={15} strokeWidth={1.6} />
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索视频、作者"
-              aria-label="搜索"
-            />
-            <kbd>⌘K</kbd>
-          </form>
+          <div className="search-wrap" ref={searchWrapRef}>
+            <form
+              className="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = query.trim();
+                if (q) rememberSearch(q);
+                navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
+                setSearchOpen(false);
+              }}
+              role="search"
+            >
+              <Search size={15} strokeWidth={1.6} />
+              <input
+                ref={searchRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => setSearchOpen(true)}
+                placeholder="搜索视频、作者"
+                aria-label="搜索"
+              />
+              <kbd>⌘K</kbd>
+            </form>
+            {searchOpen && recent.length > 0 && (
+              <div className="search-recent">
+                <div className="search-recent-head">
+                  <span>最近搜索</span>
+                  <button type="button" onClick={clearRecent}>
+                    清除
+                  </button>
+                </div>
+                {recent.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className="search-recent-item"
+                    onClick={() => {
+                      setQuery(item);
+                      rememberSearch(item);
+                      navigate(`/?q=${encodeURIComponent(item)}`);
+                      setSearchOpen(false);
+                    }}
+                  >
+                    <Search size={12} strokeWidth={1.7} />
+                    {item}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="topbar-actions">
             <button
               className="icon-btn mobile-search-btn"
