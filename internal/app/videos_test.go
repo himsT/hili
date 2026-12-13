@@ -75,6 +75,7 @@ func TestPublishVideoFlow(t *testing.T) {
 		Streams: []source.Stream{{
 			Quality: "720p", Mode: "direct", URL: "https://cdn.example/720.mp4",
 			Height: 720, Width: 1280, Bandwidth: 1000000,
+			VideoCodec: "avc1.4d401f", AudioCodec: "mp4a.40.2", MimeType: "video/mp4",
 		}},
 	}}
 
@@ -125,6 +126,9 @@ func TestPublishVideoFlow(t *testing.T) {
 	}
 	if parts[0].VideoPath != "/api/stream/"+strconv.FormatInt(video.ID, 10)+"/720p/video" {
 		t.Fatalf("video path = %q", parts[0].VideoPath)
+	}
+	if parts[0].VideoCodec != "avc1.4d401f" || parts[0].MimeType != "video/mp4" {
+		t.Fatalf("codecs = %+v", parts[0])
 	}
 
 	target, err := a.StreamSource(ctx, video.ID, "720p", "video")

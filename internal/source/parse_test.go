@@ -111,6 +111,12 @@ func TestParseDump(t *testing.T) {
 	if first.Headers["User-Agent"] != "UA" {
 		t.Fatalf("user agent missing: %+v", first.Headers)
 	}
+	if first.VideoCodec != "avc1.640028" || first.AudioCodec != "mp4a.40.2" {
+		t.Fatalf("codecs = %q / %q", first.VideoCodec, first.AudioCodec)
+	}
+	if first.MimeType != "video/mp4" {
+		t.Fatalf("mime = %q", first.MimeType)
+	}
 	if r.Streams[2].Mode != "direct" {
 		t.Fatalf("muxed format should be direct: %+v", r.Streams[2])
 	}
@@ -157,7 +163,7 @@ func TestClassifyFormat(t *testing.T) {
 
 func TestBuildMPD(t *testing.T) {
 	data, err := BuildMPD(123.5, []MPDPart{
-		{Quality: "1080p", VideoPath: "/api/stream/1/1080p/video?a=1&b=2", AudioPath: "/api/stream/1/1080p/audio", Width: 1920, Height: 1080, Bandwidth: 3000000},
+		{Quality: "1080p", VideoPath: "/api/stream/1/1080p/video?a=1&b=2", AudioPath: "/api/stream/1/1080p/audio", Width: 1920, Height: 1080, Bandwidth: 3000000, VideoCodec: "avc1.640028", AudioCodec: "mp4a.40.2"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +180,9 @@ func TestBuildMPD(t *testing.T) {
 	}
 	if !strings.Contains(text, "/api/stream/1/1080p/audio") {
 		t.Fatalf("audio base missing: %s", text)
+	}
+	if !strings.Contains(text, `codecs="avc1.640028"`) || !strings.Contains(text, `codecs="mp4a.40.2"`) {
+		t.Fatalf("codecs missing: %s", text)
 	}
 
 	var doc struct {

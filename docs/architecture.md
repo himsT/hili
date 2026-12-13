@@ -129,7 +129,7 @@
 - `/api/stream/...` 代理与头部注入。
 - 403 或过期计数，5 分钟内至少 2 次且距上次刷新 20 分钟才刷新，避免把源站打成筛子。
 
-播放器用 Video.js 10 的 React 封装与 `@videojs/dash-video`，清晰度走 renditions API。弹幕是兄弟组件 Canvas，不写成播放器插件，避免版本升级时被插件 API 绑死。
+播放器已经接到 Video.js 10 的 React preset：直链用 `<Video>`，DASH 用 `<DashVideo>`，两者共用 Neutral 皮肤。MPD 里的 Representation 带 `codecs`，dash.js 才能建 SourceBuffer。清晰度菜单由 preset 的 quality 功能提供。弹幕还没做；计划是播放器的兄弟组件 Canvas，不写成播放器插件，避免版本升级时被插件 API 绑死。
 
 ## 已知取舍
 

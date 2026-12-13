@@ -41,6 +41,9 @@ type Stream struct {
 	Height       int               `json:"height,omitempty"`
 	Width        int               `json:"width,omitempty"`
 	Bandwidth    int64             `json:"bandwidth,omitempty"`
+	VideoCodec   string            `json:"video_codec,omitempty"`
+	AudioCodec   string            `json:"audio_codec,omitempty"`
+	MimeType     string            `json:"mime_type,omitempty"`
 }
 
 type Result struct {
@@ -255,6 +258,9 @@ func selectStreams(formats []rawFormat) []Stream {
 				Height:       int(number(v.Height)),
 				Width:        int(number(v.Width)),
 				Bandwidth:    bitrate(v.TBR),
+				VideoCodec:   v.VCodec,
+				AudioCodec:   bestAudio.ACodec,
+				MimeType:     mimeFor(v.Ext),
 			})
 		}
 	}
@@ -265,13 +271,16 @@ func selectStreams(formats []rawFormat) []Stream {
 		})
 		for _, m := range muxed {
 			add(Stream{
-				Quality:   qualityLabel(m),
-				Mode:      "direct",
-				URL:       m.URL,
-				Headers:   safeHeaders(m.HTTPHeaders),
-				Height:    int(number(m.Height)),
-				Width:     int(number(m.Width)),
-				Bandwidth: bitrate(m.TBR),
+				Quality:    qualityLabel(m),
+				Mode:       "direct",
+				URL:        m.URL,
+				Headers:    safeHeaders(m.HTTPHeaders),
+				Height:     int(number(m.Height)),
+				Width:      int(number(m.Width)),
+				Bandwidth:  bitrate(m.TBR),
+				VideoCodec: m.VCodec,
+				AudioCodec: m.ACodec,
+				MimeType:   mimeFor(m.Ext),
 			})
 		}
 	}
@@ -331,6 +340,17 @@ func audioWeight(f rawFormat) float64 {
 
 func sortWeight(f rawFormat) float64 {
 	return number(f.Height)*100000 + number(f.TBR)
+}
+
+func mimeFor(ext string) string {
+	switch strings.ToLower(strings.TrimSpace(ext)) {
+	case "webm":
+		return "video/webm"
+	case "mkv":
+		return "video/x-matroska"
+	default:
+		return "video/mp4"
+	}
 }
 
 func qualityLabel(f rawFormat) string {

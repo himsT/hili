@@ -11,12 +11,15 @@ import (
 // MPDPart is one video representation. Paths point at this server's stream
 // proxy, never at the source CDN.
 type MPDPart struct {
-	Quality   string
-	VideoPath string
-	AudioPath string
-	Width     int
-	Height    int
-	Bandwidth int64
+	Quality    string
+	VideoPath  string
+	AudioPath  string
+	Width      int
+	Height     int
+	Bandwidth  int64
+	VideoCodec string
+	AudioCodec string
+	MimeType   string
 }
 
 var ErrNoRepresentations = errors.New("no video representations for manifest")
@@ -26,13 +29,17 @@ var ErrNoRepresentations = errors.New("no video representations for manifest")
 // never exposes a source URL.
 func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 	usable := make([]MPDPart, 0, len(parts))
-	var audioPath string
+	var audioPath, audioCodec, mimeType string
 	for _, p := range parts {
 		if strings.TrimSpace(p.VideoPath) == "" {
 			continue
 		}
 		if audioPath == "" {
 			audioPath = p.AudioPath
+			audioCodec = p.AudioCodec
+		}
+		if mimeType == "" && p.MimeType != "" {
+			mimeType = p.MimeType
 		}
 		usable = append(usable, p)
 	}
@@ -47,7 +54,12 @@ func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 	b.WriteString(isoDuration(durationSeconds))
 	b.WriteString(`" minBufferTime="PT1.5S">`)
 	b.WriteString(`<Period>`)
-	b.WriteString(`<AdaptationSet contentType="video" mimeType="video/mp4" segmentAlignment="true" startWithSAP="1">`)
+	if mimeType == "" {
+		mimeType = "video/mp4"
+	}
+	b.WriteString(`<AdaptationSet contentType="video" mimeType="`)
+	escape(&b, mimeType)
+	b.WriteString(`" segmentAlignment="true" startWithSAP="1">`)
 
 	for _, p := range usable {
 		b.WriteString(`<Representation id="`)
@@ -55,6 +67,11 @@ func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 		b.WriteString(`" bandwidth="`)
 		b.WriteString(strconv.FormatInt(maxInt64(p.Bandwidth, 1), 10))
 		b.WriteString(`"`)
+		if p.VideoCodec != "" {
+			b.WriteString(` codecs="`)
+			escape(&b, p.VideoCodec)
+			b.WriteString(`"`)
+		}
 		if p.Width > 0 {
 			b.WriteString(` width="`)
 			b.WriteString(strconv.Itoa(p.Width))
@@ -76,7 +93,13 @@ func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 
 	if audioPath != "" {
 		b.WriteString(`<AdaptationSet contentType="audio" mimeType="audio/mp4" lang="und">`)
-		b.WriteString(`<Representation id="audio" bandwidth="128000">`)
+		b.WriteString(`<Representation id="audio" bandwidth="128000"`)
+		if audioCodec != "" {
+			b.WriteString(` codecs="`)
+			escape(&b, audioCodec)
+			b.WriteString(`"`)
+		}
+		b.WriteString(`>`)
 		b.WriteString(`<BaseURL>`)
 		escape(&b, audioPath)
 		b.WriteString(`</BaseURL>`)

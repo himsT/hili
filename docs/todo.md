@@ -98,7 +98,11 @@
 - [x] 发布页 `/publish`：链接、覆盖字段、定时发布、重复稿件提示。
 - [x] 详情页 `/v/:id`：源统计、本站统计、合计，源链接，清晰度列表。
 - [x] 直链稿件用原生播放器试播。
-- [ ] DASH 播放器与弹幕层。
+- [x] Video.js 10 + `@videojs/dash-video`，DASH 与直链两种引擎。
+- [x] MPD 写入视频/音频 codec，避免 dash.js 建 SourceBuffer 失败。
+- [x] 播放器内置倍速、音量、全屏、清晰度菜单（由 Video.js preset 提供）。
+- [ ] 用真实 B 站源完整播放一次，确认 MPD、Range、音频轨都对。
+- [ ] 弹幕层与透明度。
 - [ ] Video.js 10 + `@videojs/dash-video`，清晰度用 renditions API。
 - [ ] Canvas 弹幕层，作为播放器兄弟组件。
 - [ ] 倍速、清晰度、弹幕开关、透明度。

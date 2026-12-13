@@ -193,10 +193,12 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO video_streams (
 			    video_id, quality_label, manifest_mode, stream_url, headers,
-			    audio_url, audio_headers, height, width, bandwidth, last_refreshed
-			 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())`,
+			    audio_url, audio_headers, height, width, bandwidth,
+			    video_codec, audio_codec, mime_type, last_refreshed
+			 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())`,
 			video.ID, stream.Quality, mode, stream.URL, headers,
 			audioURL, audioHeaders, nullInt(stream.Height), nullInt(stream.Width), nullInt64(stream.Bandwidth),
+			nullable(stream.VideoCodec), nullable(stream.AudioCodec), nullable(stream.MimeType),
 		); err != nil {
 			return nil, err
 		}
@@ -313,7 +315,8 @@ func (a *App) ManifestParts(ctx context.Context, id int64) (float64, []source.MP
 	}
 
 	rows, err := a.DB.App.Query(ctx,
-		`SELECT quality_label, audio_url IS NOT NULL, coalesce(height,0), coalesce(width,0), coalesce(bandwidth,0)
+		`SELECT quality_label, audio_url IS NOT NULL, coalesce(height,0), coalesce(width,0), coalesce(bandwidth,0),
+		        coalesce(video_codec,''), coalesce(audio_codec,''), coalesce(mime_type,'')
 		 FROM video_streams WHERE video_id = $1 AND is_available
 		 ORDER BY height DESC NULLS LAST, bandwidth DESC NULLS LAST`, id)
 	if err != nil {
@@ -327,15 +330,19 @@ func (a *App) ManifestParts(ctx context.Context, id int64) (float64, []source.MP
 		var hasAudio bool
 		var height, width int
 		var bandwidth int64
-		if err := rows.Scan(&quality, &hasAudio, &height, &width, &bandwidth); err != nil {
+		var videoCodec, audioCodec, mimeType string
+		if err := rows.Scan(&quality, &hasAudio, &height, &width, &bandwidth, &videoCodec, &audioCodec, &mimeType); err != nil {
 			return 0, nil, err
 		}
 		part := source.MPDPart{
-			Quality:   quality,
-			VideoPath: media.StreamPath(id, quality, "video"),
-			Width:     width,
-			Height:    height,
-			Bandwidth: bandwidth,
+			Quality:    quality,
+			VideoPath:  media.StreamPath(id, quality, "video"),
+			Width:      width,
+			Height:     height,
+			Bandwidth:  bandwidth,
+			VideoCodec: videoCodec,
+			AudioCodec: audioCodec,
+			MimeType:   mimeType,
 		}
 		if hasAudio {
 			part.AudioPath = media.StreamPath(id, quality, "audio")
