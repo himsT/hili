@@ -16,28 +16,44 @@ export default function Home() {
   const [error, setError] = useState("");
   const [feedVersion, setFeedVersion] = useState(0);
   const [note, setNote] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    setOffset(0);
+    setItems([]);
+    setHasMore(false);
+  }, [q, current, profileId, feedVersion]);
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    const url = `/api/videos?limit=24${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+    const first = offset === 0;
+    if (first) setLoading(true);
+    else setLoadingMore(true);
+    const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
     request<{ items: FeedVideo[] }>(url, current ? { token: current.token, profileId } : {})
       .then((data) => {
         if (!alive) return;
-        setItems(data.items ?? []);
+        const batch = data.items ?? [];
+        setItems((prev) => (first ? batch : [...prev, ...batch]));
+        setHasMore(batch.length === 24);
         setError("");
       })
       .catch((err) => {
         if (!alive) return;
         setError(err instanceof ApiError ? err.message : "读取稿件失败");
+        setHasMore(false);
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (!alive) return;
+        if (first) setLoading(false);
+        else setLoadingMore(false);
       });
     return () => {
       alive = false;
     };
-  }, [q, current, profileId, feedVersion]);
+  }, [q, current, profileId, feedVersion, offset]);
 
   useEffect(() => {
     if (!current) return;
@@ -154,15 +170,28 @@ export default function Home() {
           )}
         </div>
       ) : (
-        <div className="video-grid">
-          {items.map((v) => (
-            <VideoCard
-              key={v.id}
-              video={v}
-              onNotInterested={current ? notInterested : undefined}
-            />
-          ))}
-        </div>
+        <>
+          <div className="video-grid">
+            {items.map((v) => (
+              <VideoCard
+                key={v.id}
+                video={v}
+                onNotInterested={current ? notInterested : undefined}
+              />
+            ))}
+          </div>
+          {hasMore && (
+            <div className="feed-more">
+              <button
+                className="btn"
+                disabled={loadingMore}
+                onClick={() => setOffset((v) => v + 24)}
+              >
+                {loadingMore ? "正在读取" : "加载更多"}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

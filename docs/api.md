@@ -473,9 +473,9 @@ X-Api-Key2: hk1_...
 { "following": true, "followers": 1, "following_count": 0 }
 ```
 
-### `GET /api/videos?limit=24&q=关键词`
+### `GET /api/videos?limit=24&offset=0&q=关键词`
 
-公开列表，按发布时间倒序。`q` 为空时是首页流；有值时匹配标题、作者名、简介。返回 `{ "items": [...] }`。
+公开列表。`q` 为空时是首页流，按发布时间倒序；有值时匹配标题、作者名、简介，标题完全匹配、前缀匹配、包含匹配依次靠前，然后按时间倒序。`offset` 用于翻页，单次最多 48 条。返回 `{ "items": [...] }`。
 
 带有效令牌时按账号的 `blacklist_users` 和 `blacklist_keywords` 过滤：屏蔽账号的稿件不出现，标题或简介命中关键词的稿件也不出现。匿名请求不过滤。空间页不套这层过滤，作者自己的投稿始终可见。
 

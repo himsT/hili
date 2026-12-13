@@ -155,6 +155,7 @@ func (s *Server) publishPost(c *gin.Context) {
 
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
+	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
 	var bl app.Blacklist
 	var profileID *uuid.UUID
 	if acc := currentAccount(c); acc != nil {
@@ -174,7 +175,8 @@ func (s *Server) publicFeed(c *gin.Context) {
 			}
 		}
 	}
-	items, err := s.App.PublicFeedFor(c.Request.Context(), limit, strings.TrimSpace(c.Query("q")), bl, profileID)
+	items, err := s.App.PublicFeedPage(c.Request.Context(), limit, offset,
+		strings.TrimSpace(c.Query("q")), bl, profileID)
 	if err != nil {
 		handleErr(c, err)
 		return

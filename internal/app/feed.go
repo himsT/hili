@@ -21,13 +21,13 @@ type FeedVideo struct {
 }
 
 func (a *App) PublicFeed(ctx context.Context, limit int, query string) ([]FeedVideo, error) {
-	return a.PublicFeedFor(ctx, limit, query, Blacklist{}, nil)
+	return a.PublicFeedPage(ctx, limit, 0, query, Blacklist{}, nil)
 }
 
 // PublicFeedFiltered applies the viewer's blacklist to the home feed and
 // search results. Spaces stay unfiltered: they show what the owner published.
 func (a *App) PublicFeedFiltered(ctx context.Context, limit int, query string, bl Blacklist) ([]FeedVideo, error) {
-	return a.PublicFeedFor(ctx, limit, query, bl, nil)
+	return a.PublicFeedPage(ctx, limit, 0, query, bl, nil)
 }
 
 // PublicFeedFor lowers videos the profile marked as not interested: the exact
@@ -35,12 +35,20 @@ func (a *App) PublicFeedFiltered(ctx context.Context, limit int, query string, b
 // hidden; the caller passes nil when personalization is off or the visitor is
 // not signed in.
 func (a *App) PublicFeedFor(ctx context.Context, limit int, query string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
-	return a.publicVideos(ctx, limit, query, 0, bl, profileID)
+	return a.PublicFeedPage(ctx, limit, 0, query, bl, profileID)
 }
 
-func (a *App) publicVideos(ctx context.Context, limit int, query string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
+// PublicFeedPage adds an offset for the home feed and search results.
+func (a *App) PublicFeedPage(ctx context.Context, limit, offset int, query string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
+	return a.publicVideos(ctx, limit, offset, query, 0, bl, profileID)
+}
+
+func (a *App) publicVideos(ctx context.Context, limit, offset int, query string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
 	if limit < 1 || limit > 48 {
 		limit = 24
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	users, keywords := bl.lists()
 	rows, err := a.q(ctx).Query(ctx,
@@ -74,13 +82,20 @@ func (a *App) publicVideos(ctx context.Context, limit int, query string, uploade
 		        OR coalesce(v.author_name,'') ILIKE '%' || $2 || '%'
 		        OR coalesce(v.description,'') ILIKE '%' || $2 || '%')
 		 ORDER BY
+		   CASE WHEN $2 <> '' THEN
+		     CASE WHEN lower(v.title) = lower($2) THEN 0
+		          WHEN v.title ILIKE $2 || '%' THEN 1
+		          WHEN v.title ILIKE '%' || $2 || '%' THEN 2
+		          WHEN coalesce(v.author_name, '') ILIKE '%' || $2 || '%' THEN 3
+		          ELSE 4 END
+		   ELSE 0 END ASC,
 		   CASE WHEN $2 = '' THEN
 		     coalesce(ni.exact_hits, 0) * 50
 		       + coalesce(ni.author_hits, 0) * 10
 		       + coalesce(ni.platform_hits, 0) * 2
 		   ELSE 0 END ASC,
 		   v.created_at DESC
-		 LIMIT $1`, limit, query, uploaderUID, users, keywords, profileID)
+		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset)
 	if err != nil {
 		return nil, err
 	}

@@ -49,7 +49,7 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	}
 	out.User.SpaceSettings = settings
 
-	videos, err := a.publicVideos(ctx, 24, "", uid, Blacklist{}, nil)
+	videos, err := a.publicVideos(ctx, 24, 0, "", uid, Blacklist{}, nil)
 	if err != nil {
 		return nil, err
 	}
