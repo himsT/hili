@@ -284,3 +284,13 @@ export type ContinueItem = FeedVideo & {
   progress: number;
   updated_at: string;
 };
+
+
+export type FollowUser = {
+  uid: number;
+  username: string;
+  avatar_url: string | null;
+  bio: string | null;
+  is_following: boolean;
+  followed_at: string;
+};

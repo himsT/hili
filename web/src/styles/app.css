@@ -2881,3 +2881,101 @@
   color: var(--ink-3);
   font-size: 11px;
 }
+
+.space-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.space-tabs button {
+  position: relative;
+  padding: 8px 12px 10px;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+
+.space-tabs button:hover {
+  color: var(--ink);
+}
+
+.space-tabs button[data-active="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.space-tabs button[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.space-tabs .num {
+  margin-left: 3px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.follow-list {
+  display: grid;
+}
+
+.follow-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.follow-row:last-child {
+  border-bottom: 0;
+}
+
+.follow-avatar {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #edeef1;
+}
+
+.follow-avatar-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.follow-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.follow-copy a {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.follow-copy a:hover {
+  color: var(--accent);
+}
+
+.follow-copy p {
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

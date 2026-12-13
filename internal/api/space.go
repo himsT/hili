@@ -24,6 +24,24 @@ func (s *Server) userSpace(c *gin.Context) {
 	c.JSON(http.StatusOK, space)
 }
 
+func (s *Server) followList(kind string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
+		if err != nil || uid <= 0 {
+			fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+			return
+		}
+		page := queryInt(c, "page", 1)
+		limit := queryInt(c, "page_size", 30)
+		items, total, err := s.App.FollowList(c.Request.Context(), uid, kind, limit, (page-1)*limit)
+		if err != nil {
+			handleErr(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page})
+	}
+}
+
 func (s *Server) toggleFollow(c *gin.Context) {
 	targetUID, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || targetUID <= 0 {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -65,4 +66,63 @@ func (a *App) ToggleFollow(ctx context.Context, accountID, uid, targetUID int64,
 		return nil, err
 	}
 	return state, nil
+}
+
+type FollowUser struct {
+	UID         int64     `json:"uid"`
+	Username    string    `json:"username"`
+	AvatarURL   *string   `json:"avatar_url"`
+	Bio         *string   `json:"bio"`
+	IsFollowing bool      `json:"is_following"`
+	FollowedAt  time.Time `json:"followed_at"`
+}
+
+func (a *App) FollowList(ctx context.Context, uid int64, kind string, limit, offset int) ([]FollowUser, int, error) {
+	if limit < 1 || limit > 100 {
+		limit = 30
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	var query string
+	switch kind {
+	case "following":
+		query = `SELECT uid, username, avatar_url, bio, is_following, followed_at
+		         FROM user_following_public($1, $2, $3)`
+	case "followers":
+		query = `SELECT uid, username, avatar_url, bio, is_following, followed_at
+		         FROM user_followers_public($1, $2, $3)`
+	default:
+		return nil, 0, Invalid("unknown follow list")
+	}
+
+	q := a.q(ctx)
+	rows, err := q.Query(ctx, query, uid, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	out := make([]FollowUser, 0, limit)
+	for rows.Next() {
+		var u FollowUser
+		if err := rows.Scan(&u.UID, &u.Username, &u.AvatarURL, &u.Bio, &u.IsFollowing, &u.FollowedAt); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	var followers, following int64
+	if err := q.QueryRow(ctx,
+		`SELECT followers, following FROM user_follow_stats($1)`, uid).Scan(&followers, &following); err != nil {
+		return nil, 0, err
+	}
+	total := followers
+	if kind == "following" {
+		total = following
+	}
+	return out, int(total), nil
 }

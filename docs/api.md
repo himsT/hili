@@ -403,6 +403,14 @@ X-Api-Key2: hk1_...
 }
 ```
 
+### `GET /api/users/:uid/following?page=1&page_size=30`
+
+公开。返回该用户关注的人；带令牌时返回 `is_following`。
+
+### `GET /api/users/:uid/followers?page=1&page_size=30`
+
+公开。返回关注该用户的人。
+
 ### `POST /api/users/:uid/follow`
 
 需要 Bearer 令牌。切换关注状态，不能关注自己。

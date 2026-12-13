@@ -66,6 +66,26 @@ func TestFollowFlow(t *testing.T) {
 		t.Fatalf("space follow state = %+v", space)
 	}
 
+	tx, err = db.BeginScoped(ctx, accA, profileA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, total, err := a.FollowList(database.WithTx(ctx, tx), uidA, "following", 30, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || total != 1 || len(list) != 1 || list[0].UID != uidB || !list[0].IsFollowing {
+		t.Fatalf("following list=%+v total=%d err=%v", list, total, err)
+	}
+
+	tx, err = db.BeginScoped(ctx, accA, profileA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	followers, total, err := a.FollowList(database.WithTx(ctx, tx), uidB, "followers", 30, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || total != 1 || len(followers) != 1 || followers[0].UID != uidA {
+		t.Fatalf("followers list=%+v total=%d err=%v", followers, total, err)
+	}
+
 	state, err = a.ToggleFollow(ctx, accA, uidA, uidB, profileA, "127.0.0.1")
 	if err != nil {
 		t.Fatalf("unfollow: %v", err)

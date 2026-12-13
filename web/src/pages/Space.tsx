@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MapPin, Pencil, UserCheck, UserPlus } from "lucide-react";
-import { ApiError, request, type UserSpace } from "../lib/api";
+import { ApiError, request, type FollowUser, type UserSpace } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 import { formatDate } from "../lib/format";
@@ -29,11 +29,44 @@ export default function Space() {
   const [following, setFollowing] = useState(false);
   const [followers, setFollowers] = useState(0);
   const [followBusy, setFollowBusy] = useState(false);
+  const [tab, setTab] = useState<"posts" | "following" | "followers">("posts");
+  const [followList, setFollowList] = useState<FollowUser[]>([]);
+  const [followTotal, setFollowTotal] = useState(0);
+  const [listLoading, setListLoading] = useState(false);
+  const [rowBusy, setRowBusy] = useState<number | null>(null);
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
     setFollowers(space?.followers ?? 0);
   }, [space?.is_following, space?.followers]);
+
+  useEffect(() => {
+    setTab("posts");
+  }, [uid]);
+
+  useEffect(() => {
+    if (tab === "posts") return;
+    let alive = true;
+    setListLoading(true);
+    request<{ items: FollowUser[]; total: number }>(
+      `/api/users/${uid}/${tab}?page=1&page_size=30`,
+      current ? { token: current.token, profileId } : {},
+    )
+      .then((data) => {
+        if (!alive) return;
+        setFollowList(data.items ?? []);
+        setFollowTotal(data.total ?? 0);
+      })
+      .catch(() => {
+        if (alive) setFollowList([]);
+      })
+      .finally(() => {
+        if (alive) setListLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, uid, current, profileId]);
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -112,6 +145,24 @@ export default function Space() {
     }
   }
 
+  async function toggleRow(item: FollowUser) {
+    if (!current || item.uid === user.uid) return;
+    setRowBusy(item.uid);
+    try {
+      const data = await request<{ following: boolean; followers: number }>(
+        `/api/users/${item.uid}/follow`,
+        { method: "POST", token: current.token, profileId },
+      );
+      setFollowList((prev) =>
+        prev.map((u) => (u.uid === item.uid ? { ...u, is_following: data.following } : u)),
+      );
+    } catch {
+      // keep the previous state
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
   return (
     <div className="space-page">
       <div className="space-hero" style={overallStyle}>
@@ -177,21 +228,67 @@ export default function Space() {
         </section>
 
         <section className="space-lower" style={lower}>
-          <div className="space-section-head">
-            <h2>投稿</h2>
-            <span className="hint">{video_count} 条公开稿件</span>
+          <div className="space-tabs" role="tablist">
+            <button data-active={tab === "posts"} onClick={() => setTab("posts")}>
+              投稿 <span className="num">{video_count}</span>
+            </button>
+            <button data-active={tab === "following"} onClick={() => setTab("following")}>
+              关注 <span className="num">{followingCount}</span>
+            </button>
+            <button data-active={tab === "followers"} onClick={() => setTab("followers")}>
+              粉丝 <span className="num">{followers}</span>
+            </button>
           </div>
-          {videos.length === 0 ? (
-            <div className="empty-block">
-              <h2>还没有投稿</h2>
-              <p>这个空间暂时是空的。</p>
-            </div>
+
+          {tab === "posts" ? (
+            videos.length === 0 ? (
+              <div className="empty-block">
+                <h2>还没有投稿</h2>
+                <p>这个空间暂时是空的。</p>
+              </div>
+            ) : (
+              <div className="video-grid">
+                {videos.map((v) => (
+                  <VideoCard key={v.id} video={v} />
+                ))}
+              </div>
+            )
           ) : (
-            <div className="video-grid">
-              {videos.map((v) => (
-                <VideoCard key={v.id} video={v} />
-              ))}
-            </div>
+            <>
+              {listLoading && <p className="hint">正在读取</p>}
+              {!listLoading && followList.length === 0 && (
+                <p className="hint">{tab === "following" ? "还没有关注任何人。" : "还没有粉丝。"}</p>
+              )}
+              <div className="follow-list">
+                {followList.map((item) => (
+                  <div className="follow-row" key={item.uid}>
+                    {item.avatar_url ? (
+                      <img className="follow-avatar" src={item.avatar_url} alt="" referrerPolicy="no-referrer" />
+                    ) : (
+                      <span className="follow-avatar follow-avatar-fallback">
+                        {[...item.username][0]?.toUpperCase() ?? "?"}
+                      </span>
+                    )}
+                    <div className="follow-copy">
+                      <Link to={`/u/${item.uid}`}>{item.username}</Link>
+                      <p>{item.bio || `UID ${item.uid}`}</p>
+                    </div>
+                    {current && item.uid !== current.account.uid && (
+                      <button
+                        className={item.is_following ? "btn btn-quiet" : "btn"}
+                        disabled={rowBusy === item.uid}
+                        onClick={() => toggleRow(item)}
+                      >
+                        {item.is_following ? "已关注" : "关注"}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {followTotal > followList.length && (
+                <p className="hint">还有 {followTotal - followList.length} 个，后续接分页。</p>
+              )}
+            </>
           )}
         </section>
       </div>
