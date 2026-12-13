@@ -86,6 +86,14 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	admin.GET("/stats", s.adminStats)
 	admin.GET("/settings", s.adminSettings)
 	admin.PATCH("/settings", s.adminUpdateSettings)
+	admin.GET("/users", s.adminUsers)
+	admin.POST("/users/:uid/ban", s.adminSetUserBan(true))
+	admin.POST("/users/:uid/unban", s.adminSetUserBan(false))
+	admin.GET("/videos", s.adminVideos)
+	admin.PATCH("/videos/:id", s.adminSetVideoVisibility)
+	admin.POST("/videos/bulk", s.adminBulkVideos)
+	admin.GET("/comments", s.adminComments)
+	admin.DELETE("/comments/:id", s.adminDeleteComment)
 
 	// Account API. Both keys are checked; these requests skip the IP limiter.
 	v1 := r.Group("/api/v1", s.apiKeyScope(), s.profileScope())

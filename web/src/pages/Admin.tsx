@@ -1,0 +1,417 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  ApiError,
+  request,
+  type AdminComment,
+  type AdminUser,
+  type AdminVideo,
+} from "../lib/api";
+import { useSession } from "../lib/session";
+import { useToast } from "../components/ui";
+import { formatCount, formatDate } from "../lib/format";
+
+type Tab = "users" | "videos" | "comments";
+
+export default function Admin() {
+  const { current, profileId } = useSession();
+  const toast = useToast();
+  const [tab, setTab] = useState<Tab>("users");
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [videos, setVideos] = useState<AdminVideo[]>([]);
+  const [comments, setComments] = useState<AdminComment[]>([]);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!current) return;
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        page_size: "30",
+        q: query,
+      });
+      if (tab === "users") {
+        const data = await request<{ items: AdminUser[]; total: number }>(
+          `/api/admin/users?${params}`,
+          { token: current!.token, profileId },
+        );
+        setUsers(data.items ?? []);
+        setTotal(data.total ?? 0);
+      } else if (tab === "videos") {
+        const data = await request<{ items: AdminVideo[]; total: number }>(
+          `/api/admin/videos?${params}`,
+          { token: current!.token, profileId },
+        );
+        setVideos(data.items ?? []);
+        setTotal(data.total ?? 0);
+      } else {
+        const data = await request<{ items: AdminComment[]; total: number }>(
+          `/api/admin/comments?${params}`,
+          { token: current!.token, profileId },
+        );
+        setComments(data.items ?? []);
+        setTotal(data.total ?? 0);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "读取后台数据失败");
+    } finally {
+      setLoading(false);
+    }
+  }, [current, profileId, tab, page, query]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    setSelected(new Set());
+  }, [tab, page, query]);
+
+  if (!current) return null;
+  if (!current.account.is_admin) {
+    return (
+      <div className="empty-page">
+        <div>
+          <h1>这里不对外开放</h1>
+          <p>后台只对管理员可见。</p>
+          <Link to="/" className="btn" style={{ marginTop: 16 }}>
+            <ArrowLeft size={14} strokeWidth={1.7} />
+            回首页
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const pages = Math.max(1, Math.ceil(total / 30));
+
+  function submitSearch(e: FormEvent) {
+    e.preventDefault();
+    setPage(1);
+    setQuery(q.trim());
+  }
+
+  function switchTab(next: Tab) {
+    setTab(next);
+    setPage(1);
+    setQ("");
+    setQuery("");
+    setSelected(new Set());
+  }
+
+  async function ban(user: AdminUser, disabled: boolean) {
+    const action = disabled ? "封禁" : "解封";
+    if (!window.confirm(`${action}账号 ${user.username}？`)) return;
+    try {
+      await request(`/api/admin/users/${user.uid}/${disabled ? "ban" : "unban"}`, {
+        method: "POST",
+        token: current!.token,
+        profileId,
+      });
+      toast.show(`已${action}`);
+      await load();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : `${action}失败`);
+    }
+  }
+
+  async function setVisibility(video: AdminVideo, visibility: AdminVideo["visibility"]) {
+    try {
+      await request(`/api/admin/videos/${video.id}`, {
+        method: "PATCH",
+        token: current!.token,
+        profileId,
+        body: { visibility },
+      });
+      toast.show(visibility === "public" ? "已恢复公开" : "已隐藏");
+      await load();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "操作失败");
+    }
+  }
+
+  async function bulk(action: "hide" | "restore" | "delete") {
+    if (selected.size === 0) return;
+    const labels = { hide: "隐藏", restore: "恢复", delete: "删除" };
+    if (!window.confirm(`${labels[action]}选中的 ${selected.size} 条稿件？`)) return;
+    try {
+      const data = await request<{ affected: number }>("/api/admin/videos/bulk", {
+        method: "POST",
+        token: current!.token,
+        profileId,
+        body: { ids: [...selected], action },
+      });
+      toast.show(`已处理 ${data.affected} 条`);
+      await load();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "批量操作失败");
+    }
+  }
+
+  async function deleteComment(comment: AdminComment) {
+    if (!window.confirm("删除这条评论？")) return;
+    try {
+      await request(`/api/admin/comments/${comment.id}`, {
+        method: "DELETE",
+        token: current!.token,
+        profileId,
+      });
+      toast.show("评论已删除");
+      await load();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+    }
+  }
+
+  return (
+    <div>
+      {toast.node}
+      <div className="page-head">
+        <div>
+          <span className="kicker">后台 / 管理</span>
+          <h1>用户、稿件、评论</h1>
+          <p className="sub">封禁账号、隐藏或删除稿件、处理评论。批量操作在一个事务里完成。</p>
+        </div>
+        <div className="head-meta">
+          <Link to="/admin/settings" className="btn">
+            <ShieldCheck size={14} strokeWidth={1.7} />
+            全站配置
+          </Link>
+          <Link to="/" className="btn btn-quiet">
+            <ArrowLeft size={14} strokeWidth={1.6} />
+            返回站点
+          </Link>
+        </div>
+      </div>
+
+      <div className="admin-toolbar">
+        <div className="admin-tabs" role="tablist">
+          {(["users", "videos", "comments"] as Tab[]).map((t) => (
+            <button
+              key={t}
+              className="admin-tab"
+              data-active={tab === t}
+              onClick={() => switchTab(t)}
+            >
+              {t === "users" ? "用户" : t === "videos" ? "稿件" : "评论"}
+            </button>
+          ))}
+        </div>
+        <form className="admin-search" onSubmit={submitSearch}>
+          <Search size={15} strokeWidth={1.6} />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={tab === "users" ? "账号名或 UID" : tab === "videos" ? "标题或稿件 ID" : "评论内容"}
+          />
+          <button className="btn btn-quiet">搜索</button>
+        </form>
+        <button className="btn btn-quiet" onClick={load} disabled={loading}>
+          <RefreshCw size={13} strokeWidth={1.7} className={loading ? "spin" : ""} />
+          刷新
+        </button>
+      </div>
+
+      {error && <p className="error-text">{error}</p>}
+
+      {tab === "videos" && selected.size > 0 && (
+        <div className="bulk-bar">
+          <span>已选 {selected.size} 条</span>
+          <div>
+            <button className="btn btn-quiet" onClick={() => bulk("hide")}>
+              隐藏
+            </button>
+            <button className="btn btn-quiet" onClick={() => bulk("restore")}>
+              恢复
+            </button>
+            <button className="btn btn-quiet" onClick={() => bulk("delete")}>
+              删除
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="admin-table-wrap">
+        {tab === "users" && (
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>UID</th>
+                <th>账号</th>
+                <th>邮箱</th>
+                <th>稿件</th>
+                <th>状态</th>
+                <th>注册</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.uid}>
+                  <td className="num">{u.uid}</td>
+                  <td>
+                    <strong>{u.username}</strong>
+                    {u.is_admin && <span className="tag tag-signal" style={{ marginLeft: 6 }}>管理员</span>}
+                  </td>
+                  <td className="muted">{u.email ?? "--"}</td>
+                  <td className="num">{u.video_count}</td>
+                  <td>
+                    <span className={u.disabled_at ? "tag tag-source" : "tag tag-local"}>
+                      {u.disabled_at ? "已封禁" : "正常"}
+                    </span>
+                  </td>
+                  <td className="num">{formatDate(u.created_at)}</td>
+                  <td>
+                    <button
+                      className="btn btn-quiet"
+                      disabled={u.uid === current.account.uid}
+                      onClick={() => ban(u, !u.disabled_at)}
+                    >
+                      {u.disabled_at ? "解封" : "封禁"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {tab === "videos" && (
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th style={{ width: 30 }}>
+                  <input
+                    type="checkbox"
+                    aria-label="全选"
+                    checked={videos.length > 0 && selected.size === videos.length}
+                    onChange={(e) => {
+                      setSelected(e.target.checked ? new Set(videos.map((v) => v.id)) : new Set());
+                    }}
+                  />
+                </th>
+                <th>ID</th>
+                <th>标题</th>
+                <th>作者</th>
+                <th>可见性</th>
+                <th>播放</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {videos.map((v) => (
+                <tr key={v.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`选择 ${v.title}`}
+                      checked={selected.has(v.id)}
+                      onChange={(e) => {
+                        setSelected((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(v.id);
+                          else next.delete(v.id);
+                          return next;
+                        });
+                      }}
+                    />
+                  </td>
+                  <td className="num">{v.id}</td>
+                  <td>
+                    <Link to={`/v/${v.id}`} className="admin-video-link">
+                      {v.title}
+                    </Link>
+                  </td>
+                  <td className="muted">{v.uploader_name}</td>
+                  <td>
+                    <span className="tag">{v.visibility}</span>
+                  </td>
+                  <td className="num">{formatCount(v.views)}</td>
+                  <td className="admin-row-actions">
+                    <button
+                      className="btn btn-quiet"
+                      onClick={() => setVisibility(v, v.visibility === "public" ? "private" : "public")}
+                    >
+                      {v.visibility === "public" ? "隐藏" : "恢复"}
+                    </button>
+                    <button className="btn btn-quiet" onClick={() => setVisibility(v, "private")}>
+                      私有
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {tab === "comments" && (
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>稿件</th>
+                <th>作者</th>
+                <th>内容</th>
+                <th>时间</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {comments.map((c) => (
+                <tr key={c.id}>
+                  <td className="num">{c.id}</td>
+                  <td>
+                    <Link to={`/v/${c.video_id}`} className="admin-video-link">
+                      {c.video_title}
+                    </Link>
+                  </td>
+                  <td className="muted">{c.author_name}</td>
+                  <td className="admin-comment-cell">{c.content}</td>
+                  <td className="num">{formatDate(c.created_at)}</td>
+                  <td>
+                    <button className="btn btn-quiet btn-danger" onClick={() => deleteComment(c)}>
+                      <Trash2 size={13} strokeWidth={1.7} />
+                      删除
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {!loading &&
+          ((tab === "users" && users.length === 0) ||
+            (tab === "videos" && videos.length === 0) ||
+            (tab === "comments" && comments.length === 0)) && (
+            <p className="hint" style={{ padding: "24px 0" }}>
+              没有记录。
+            </p>
+          )}
+      </div>
+
+      <div className="pagination">
+        <span>
+          共 {total} 条 · 第 {page} / {pages} 页
+        </span>
+        <span style={{ display: "flex", gap: 6 }}>
+          <button className="btn btn-quiet" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>
+            上一页
+          </button>
+          <button className="btn btn-quiet" disabled={page >= pages || loading} onClick={() => setPage(page + 1)}>
+            下一页
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}

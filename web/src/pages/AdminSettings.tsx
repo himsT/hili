@@ -229,6 +229,9 @@ export default function AdminSettings() {
           </p>
         </div>
         <div className="head-meta">
+          <Link to="/admin" className="btn">
+            用户 / 稿件 / 评论
+          </Link>
           <Link to="/" className="btn btn-quiet">
             <ArrowLeft size={14} strokeWidth={1.6} />
             返回站点

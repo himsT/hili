@@ -7,6 +7,7 @@ import Register from "./pages/Register";
 import Home from "./pages/Home";
 import Settings from "./pages/Settings";
 import AdminSettings from "./pages/AdminSettings";
+import Admin from "./pages/Admin";
 import Discover from "./pages/Discover";
 import Publish from "./pages/Publish";
 import Watch from "./pages/Watch";
@@ -100,6 +101,14 @@ export default function App() {
         element={
           <Shell>
             <Settings />
+          </Shell>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <Shell>
+            <Admin />
           </Shell>
         }
       />

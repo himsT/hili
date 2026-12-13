@@ -246,3 +246,35 @@ export type Danmaku = {
   mode: "scroll" | "top" | "bottom";
   created_at: string;
 };
+
+export type AdminUser = {
+  uid: number;
+  username: string;
+  email: string | null;
+  is_admin: boolean;
+  disabled_at: string | null;
+  video_count: number;
+  profile_count: number;
+  created_at: string;
+};
+
+export type AdminVideo = {
+  id: number;
+  title: string;
+  uploader_uid: number;
+  uploader_name: string;
+  visibility: "public" | "unlisted" | "private";
+  source_platform: string | null;
+  views: number;
+  created_at: string;
+};
+
+export type AdminComment = {
+  id: number;
+  video_id: number;
+  video_title: string;
+  author_uid: number;
+  author_name: string;
+  content: string;
+  created_at: string;
+};

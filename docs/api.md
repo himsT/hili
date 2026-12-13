@@ -552,6 +552,42 @@ X-Api-Key2: hk1_...
 
 需要 Bearer 令牌。只能删当前画像自己的评论。成功 `204`。
 
+## 后台管理
+
+以下接口需要 `is_admin=true`。
+
+### `GET /api/admin/users?page=1&page_size=30&q=`
+
+返回账号、邮箱、稿件数、画像数、封禁状态。
+
+### `POST /api/admin/users/:uid/ban` / `unban`
+
+封禁会同时递增 `token_version`，已登录的令牌立即失效。不能封禁自己。
+
+### `GET /api/admin/videos?page=1&page_size=30&q=`
+
+返回稿件 ID、标题、作者、可见性、播放量。只列未软删除的稿件。
+
+### `PATCH /api/admin/videos/:id`
+
+```json
+{ "visibility": "private" }
+```
+
+### `POST /api/admin/videos/bulk`
+
+```json
+{ "ids": [1, 2, 3], "action": "hide" }
+```
+
+`action` 为 `hide`、`restore`、`delete`，单次最多 100 条，单事务。
+
+### `GET /api/admin/comments?page=1&page_size=30&q=`
+
+### `DELETE /api/admin/comments/:id`
+
+软删除评论。
+
 ## 账号级 API
 
 ### `GET /api/v1/me`
