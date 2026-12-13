@@ -2589,3 +2589,66 @@
     display: none;
   }
 }
+
+/* Danmaku */
+.hili-player {
+  position: relative;
+}
+
+.danmaku-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.danmaku-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.danmaku-bar .btn[data-active="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.danmaku-form {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.danmaku-form input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  outline: none;
+  font-size: 13px;
+}
+
+.danmaku-form input:focus {
+  border-color: var(--accent);
+  background: #fff;
+}
+
+@media (max-width: 640px) {
+  .danmaku-bar {
+    flex-wrap: wrap;
+  }
+
+  .danmaku-form {
+    flex-basis: 100%;
+    order: 3;
+  }
+}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   ApiError,
   request,
   type Comment,
+  type Danmaku,
   type FeedVideo,
   type LocalStats,
   type SourceStats,
@@ -70,6 +71,12 @@ export default function Watch() {
   const [quality, setQuality] = useState("");
   const [viewer, setViewer] = useState<ViewerState | null>(null);
   const [related, setRelated] = useState<FeedVideo[]>([]);
+  const [danmaku, setDanmaku] = useState<Danmaku[]>([]);
+  const [danmakuOn, setDanmakuOn] = useState(true);
+  const [danmakuOpacity, setDanmakuOpacity] = useState(0.85);
+  const [danmakuText, setDanmakuText] = useState("");
+  const [danmakuBusy, setDanmakuBusy] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentTotal, setCommentTotal] = useState(0);
@@ -119,6 +126,24 @@ export default function Watch() {
       alive = false;
     };
   }, [id, current, profileId]);
+
+  useEffect(() => {
+    let alive = true;
+    request<{ items: Danmaku[] }>(`/api/videos/${id}/danmaku`)
+      .then((data) => {
+        if (alive) setDanmaku(data.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    const settings = current?.account.global_settings ?? {};
+    setDanmakuOn(settings.danmaku_enabled !== false);
+    setDanmakuOpacity(Number(settings.danmaku_opacity ?? 0.85));
+  }, [current]);
 
   useEffect(() => {
     if (!current) {
@@ -309,17 +334,84 @@ export default function Watch() {
               src={src}
               mode="direct"
               poster={video.cover_url ?? undefined}
+              videoRef={videoRef}
+              danmaku={danmaku}
+              danmakuEnabled={danmakuOn}
+              danmakuOpacity={danmakuOpacity}
             />
           ) : hasDash ? (
             <Player
               src={`/api/manifest/${video.id}.mpd`}
               mode="dash"
               poster={video.cover_url ?? undefined}
+              videoRef={videoRef}
+              danmaku={danmaku}
+              danmakuEnabled={danmakuOn}
+              danmakuOpacity={danmakuOpacity}
             />
           ) : (
             <div className="player-loading">没有可用的播放流</div>
           )}
         </Suspense>
+      </div>
+
+      <div className="danmaku-bar">
+        <button
+          type="button"
+          className="btn btn-quiet"
+          data-active={danmakuOn}
+          onClick={() => setDanmakuOn((v) => !v)}
+        >
+          {danmakuOn ? "弹幕开" : "弹幕关"}
+        </button>
+        <form
+          className="danmaku-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!current) {
+              navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+              return;
+            }
+            const content = danmakuText.trim();
+            if (!content) return;
+            setDanmakuBusy(true);
+            try {
+              const data = await request<{ danmaku: Danmaku }>(
+                `/api/videos/${video.id}/danmaku`,
+                {
+                  method: "POST",
+                  token: current.token,
+                  profileId,
+                  body: {
+                    time_seconds: videoRef.current?.currentTime ?? 0,
+                    content,
+                    color: "#ffffff",
+                    mode: "scroll",
+                  },
+                },
+              );
+              setDanmaku((prev) => [...prev, data.danmaku].sort((a, b) => a.time_seconds - b.time_seconds));
+              setDanmakuText("");
+            } catch (err) {
+              setActionNote(err instanceof ApiError ? err.message : "弹幕发送失败");
+            } finally {
+              setDanmakuBusy(false);
+            }
+          }}
+        >
+          <input
+            value={danmakuText}
+            onChange={(e) => setDanmakuText(e.target.value)}
+            placeholder={current ? "发一条弹幕，回车发送" : "登录后发弹幕"}
+            maxLength={100}
+            disabled={!current}
+          />
+          <button className="btn btn-quiet" disabled={!current || danmakuBusy || !danmakuText.trim()}>
+            <Send size={13} strokeWidth={1.8} />
+            发送
+          </button>
+        </form>
+        <span className="hint num">{danmaku.length} 条</span>
       </div>
 
       <div className="watch-grid">

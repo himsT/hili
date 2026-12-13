@@ -237,3 +237,12 @@ export type SourcePreview = {
   expires_at: string;
   parse_id: string;
 };
+
+export type Danmaku = {
+  id: number;
+  time_seconds: number;
+  content: string;
+  color: string;
+  mode: "scroll" | "top" | "bottom";
+  created_at: string;
+};

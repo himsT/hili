@@ -494,6 +494,28 @@ X-Api-Key2: hk1_...
 { "liked": true, "favorited": false, "coins": 0 }
 ```
 
+### `GET /api/videos/:id/danmaku`
+
+公开。返回按时间升序的弹幕，最多 3000 条。
+
+```json
+{
+  "items": [
+    { "id": 1, "time_seconds": 1.5, "content": "第一条弹幕", "color": "#ffffff", "mode": "scroll", "created_at": "..." }
+  ]
+}
+```
+
+### `POST /api/videos/:id/danmaku`
+
+需要 Bearer 令牌。正文 1 到 100 字，颜色 `#rrggbb`，模式 `scroll`、`top`、`bottom`。
+
+```json
+{ "time_seconds": 12.4, "content": "好", "color": "#ffffff", "mode": "scroll" }
+```
+
+成功 `201`，返回 `{ "danmaku": {...} }`。
+
 ### `GET /api/videos/:id/comments?page=1&page_size=20`
 
 公开。`is_mine` 只在带有效令牌和画像时可能为 true。按时间倒序。源平台评论首期不拉。
