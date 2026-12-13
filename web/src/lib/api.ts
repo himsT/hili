@@ -335,3 +335,20 @@ export type VideoStats = {
   totals: LocalStats;
   days: StatDay[];
 };
+
+export type AppNotification = {
+  id: number;
+  kind: "reply" | "comment" | "follow" | "like";
+  read: boolean;
+  created_at: string;
+  actor: {
+    uid: number;
+    username: string;
+    avatar_url: string | null;
+  };
+  video: {
+    id: number;
+    title: string;
+    cover_url: string | null;
+  } | null;
+};

@@ -45,6 +45,7 @@ func (a *App) ToggleFollow(ctx context.Context, accountID, uid, targetUID int64,
 			profileID, targetUID); err != nil {
 			return nil, err
 		}
+		_ = a.NotifyTx(ctx, tx, targetID, uid, "follow", nil, nil)
 	}
 
 	action := "user.follow"

@@ -10,6 +10,7 @@ import AdminSettings from "./pages/AdminSettings";
 import Admin from "./pages/Admin";
 import Rank from "./pages/Rank";
 import Stats from "./pages/Stats";
+import Notifications from "./pages/Notifications";
 import Publish from "./pages/Publish";
 import PublishPost from "./pages/PublishPost";
 import Watch from "./pages/Watch";
@@ -112,6 +113,14 @@ export default function App() {
         element={
           <Shell>
             <Space />
+          </Shell>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <Shell>
+            <Notifications />
           </Shell>
         }
       />

@@ -1,0 +1,140 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Bell, CheckCheck } from "lucide-react";
+import { ApiError, request, type AppNotification } from "../lib/api";
+import { useSession } from "../lib/session";
+import { Avatar } from "../components/ui";
+
+function actionText(n: AppNotification): string {
+  switch (n.kind) {
+    case "reply":
+      return "回复了你的评论";
+    case "comment":
+      return "评论了你的稿件";
+    case "follow":
+      return "关注了你";
+    case "like":
+      return "赞了你的稿件";
+    default:
+      return "有新动态";
+  }
+}
+
+export default function Notifications() {
+  const { current, profileId } = useSession();
+  const navigate = useNavigate();
+  const [items, setItems] = useState<AppNotification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!current) return;
+    let alive = true;
+    request<{ items: AppNotification[]; unread: number }>(
+      "/api/notifications?page_size=50",
+      { token: current.token, profileId },
+    )
+      .then((data) => {
+        if (!alive) return;
+        setItems(data.items ?? []);
+        setUnread(data.unread ?? 0);
+        setError("");
+      })
+      .catch((err) => {
+        if (alive) setError(err instanceof ApiError ? err.message : "读取通知失败");
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId]);
+
+  async function openItem(n: AppNotification) {
+    if (!current) return;
+    if (!n.read) {
+      try {
+        await request(`/api/notifications/${n.id}/read`, {
+          method: "POST",
+          token: current.token,
+          profileId,
+        });
+        setItems((prev) => prev.map((item) => (item.id === n.id ? { ...item, read: true } : item)));
+        setUnread((v) => Math.max(0, v - 1));
+      } catch {
+        // opening the target still works
+      }
+    }
+    if (n.video) navigate(`/v/${n.video.id}`);
+    else navigate(`/u/${n.actor.uid}`);
+  }
+
+  async function readAll() {
+    if (!current || unread === 0) return;
+    try {
+      await request("/api/notifications/read-all", {
+        method: "POST",
+        token: current.token,
+        profileId,
+      });
+      setItems((prev) => prev.map((item) => ({ ...item, read: true })));
+      setUnread(0);
+    } catch {
+      // keep the state
+    }
+  }
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <span className="kicker">通知</span>
+          <h1>通知</h1>
+          <p className="sub">{unread > 0 ? `${unread} 条未读` : "没有未读"}</p>
+        </div>
+        <div className="head-meta">
+          <button className="btn btn-quiet" onClick={readAll} disabled={unread === 0}>
+            <CheckCheck size={14} strokeWidth={1.7} />
+            全部已读
+          </button>
+        </div>
+      </div>
+
+      {loading && <p className="hint">正在读取</p>}
+      {!loading && error && <p className="error-text">{error}</p>}
+      {!loading && !error && items.length === 0 && (
+        <div className="empty-block">
+          <Bell size={24} strokeWidth={1.5} />
+          <h2>还没有通知</h2>
+          <p>有人回复、评论、关注或点赞时会出现在这里。</p>
+        </div>
+      )}
+
+      <div className="notice-list">
+        {items.map((n) => (
+          <button
+            key={n.id}
+            type="button"
+            className="notice-row"
+            data-unread={!n.read}
+            onClick={() => openItem(n)}
+          >
+            <Avatar name={n.actor.username} size={30} />
+            <span className="notice-copy">
+              <span>
+                <strong>{n.actor.username}</strong> {actionText(n)}
+              </span>
+              {n.video && <span className="notice-video">{n.video.title}</span>}
+            </span>
+            <time>
+              {new Date(n.created_at).toLocaleDateString("zh-CN")}
+            </time>
+            {!n.read && <i className="notice-dot" aria-label="未读" />}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}

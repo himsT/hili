@@ -129,6 +129,18 @@ func (a *App) ToggleReaction(ctx context.Context, accountID int64, profileID uui
 		}
 	}
 
+	if kind == "like" && active {
+		var recipient, actorUID int64
+		if err := tx.QueryRow(ctx,
+			`SELECT a.id FROM videos v JOIN accounts a ON a.uid = v.uploader_uid
+			 WHERE v.id = $1`, videoID).Scan(&recipient); err == nil {
+			if err := tx.QueryRow(ctx, `SELECT uid FROM accounts WHERE id = $1`, accountID).Scan(&actorUID); err == nil {
+				videoRef := videoID
+				_ = a.NotifyTx(ctx, tx, recipient, actorUID, "like", &videoRef, nil)
+			}
+		}
+	}
+
 	if err := a.LogTx(ctx, tx, accountID, profileID, "video.reaction", "video", videoID,
 		map[string]any{"type": kind, "active": active}, ip); err != nil {
 		return nil, false, err
@@ -212,6 +224,26 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 		return nil, err
 	}
 	c.AuthorUID, c.AuthorName = uid, name
+
+	if parentID != nil {
+		var recipient int64
+		if err := tx.QueryRow(ctx,
+			`SELECT a.id FROM profile_comments c
+			 JOIN profiles p ON p.id = c.profile_id
+			 JOIN accounts a ON a.id = p.account_id
+			 WHERE c.id = $1`, *parentID).Scan(&recipient); err == nil {
+			videoRef := videoID
+			_ = a.NotifyTx(ctx, tx, recipient, uid, "reply", &videoRef, parentID)
+		}
+	} else {
+		var recipient int64
+		if err := tx.QueryRow(ctx,
+			`SELECT a.id FROM videos v JOIN accounts a ON a.uid = v.uploader_uid
+			 WHERE v.id = $1`, videoID).Scan(&recipient); err == nil {
+			videoRef := videoID
+			_ = a.NotifyTx(ctx, tx, recipient, uid, "comment", &videoRef, nil)
+		}
+	}
 
 	if err := a.LogTx(ctx, tx, accountID, profileID, "comment.create", "comment", c.ID,
 		map[string]any{"video_id": videoID, "parent_id": parentID}, ip); err != nil {

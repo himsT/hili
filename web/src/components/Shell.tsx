@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import {
+  Bell,
   ChevronDown,
   Home,
   LogOut,
@@ -11,6 +12,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { request } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "./ui";
 
@@ -23,6 +25,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [query, setQuery] = useState(new URLSearchParams(location.search).get("q") ?? "");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -59,6 +62,24 @@ export function Shell({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (!current) {
+      setUnread(0);
+      return;
+    }
+    let alive = true;
+    request<{ count: number }>("/api/notifications/unread", {
+      token: current.token,
+    })
+      .then((data) => {
+        if (alive) setUnread(data.count ?? 0);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, location.pathname]);
 
   const nav = [
     { to: "/", label: "首页", icon: Home },
@@ -123,6 +144,16 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               <Search size={18} strokeWidth={1.7} />
             </button>
+            {current && (
+              <button
+                className="icon-btn bell-btn"
+                onClick={() => navigate("/notifications")}
+                aria-label="通知"
+              >
+                <Bell size={18} strokeWidth={1.7} />
+                {unread > 0 && <span className="bell-dot">{unread > 99 ? "99+" : unread}</span>}
+              </button>
+            )}
             <Link to="/publish" className="btn btn-primary topbar-publish">
               <Plus size={15} strokeWidth={1.8} />
               投稿

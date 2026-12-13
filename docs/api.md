@@ -745,6 +745,44 @@ X-Api-Key2: hk1_...
 
 需要 Bearer 令牌。只能删当前画像自己的评论。成功 `204`。
 
+## 通知
+
+### `GET /api/notifications?page=1&page_size=20`
+
+需要 Bearer 令牌和画像。返回当前账号的通知，按时间倒序。
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "kind": "reply",
+      "read": false,
+      "created_at": "...",
+      "actor": { "uid": 2, "username": "fan", "avatar_url": null },
+      "video": { "id": 4, "title": "标题", "cover_url": "https://..." }
+    }
+  ],
+  "total": 1,
+  "unread": 1,
+  "page": 1
+}
+```
+
+`kind`：`reply`、`comment`、`follow`、`like`。自己对自己的操作不会产生通知。
+
+### `GET /api/notifications/unread`
+
+返回 `{ "count": 3 }`。
+
+### `POST /api/notifications/:id/read`
+
+标记一条已读，成功 `204`。
+
+### `POST /api/notifications/read-all`
+
+全部标记已读，成功 `204`。
+
 ## 后台管理
 
 以下接口需要 `is_admin=true`。
