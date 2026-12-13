@@ -278,3 +278,9 @@ export type AdminComment = {
   content: string;
   created_at: string;
 };
+
+export type ContinueItem = FeedVideo & {
+  position_seconds: number;
+  progress: number;
+  updated_at: string;
+};

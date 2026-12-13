@@ -42,8 +42,9 @@
 
 ## P1 播放与互动
 
-- [ ] 播放进度写入 `profile_events` 的 `watch`，带 `metadata.progress`。
-- [ ] 首页显示“继续观看”，读取最近 watch 事件。
+- [x] 播放进度写入 `watch_progress`；首次记录写一条 `watch` 事件。
+- [x] 首页显示“继续观看”，按画像读取最近进度。
+- [x] 继续观看链接带 `?t=`，播放器元数据加载后跳转。
 - [ ] 清晰度偏好从 `global_settings.player_quality` 读取并应用。
 - [ ] 自动播放设置应用到播放器。
 - [x] 弹幕发送、拉取、Canvas 渲染、显示开关、透明度。

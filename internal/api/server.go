@@ -58,6 +58,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	interactions.GET("/:id/viewer", s.viewerState)
 	interactions.POST("/:id/comments", s.postComment)
 	interactions.POST("/:id/danmaku", s.sendDanmaku)
+	interactions.POST("/:id/watch", s.saveWatch)
 
 	comments := r.Group("/api/comments", s.requireAuth(), s.profileScope())
 	comments.DELETE("/:id", s.deleteComment)
@@ -68,6 +69,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.POST("/me/password", s.changePassword)
 	me.PATCH("/me/settings", s.changeGlobalSettings)
 	me.PATCH("/me/space", s.updateSpace)
+	me.GET("/me/continue", s.continueWatching)
 	me.GET("/me/keys", s.listKeys)
 	me.POST("/me/keys/:slot", s.issueKey)
 	me.PATCH("/me/keys/:slot", s.noteKey)

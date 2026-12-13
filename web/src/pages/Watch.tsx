@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   CircleDollarSign,
@@ -63,6 +63,8 @@ function combine(local: LocalStats, sourceStats: SourceStats | undefined): Local
 
 export default function Watch() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const startTime = Math.max(0, Number(searchParams.get("t") ?? 0) || 0);
   const { current, profileId } = useSession();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<VideoDetail | null>(null);
@@ -77,6 +79,7 @@ export default function Watch() {
   const [danmakuText, setDanmakuText] = useState("");
   const [danmakuBusy, setDanmakuBusy] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const lastSaved = useRef(0);
 
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentTotal, setCommentTotal] = useState(0);
@@ -108,6 +111,41 @@ export default function Watch() {
       alive = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    lastSaved.current = 0;
+  }, [id]);
+
+  useEffect(() => {
+    if (!current || !detail) return;
+    const send = (force: boolean) => {
+      const video = videoRef.current;
+      if (!video) return;
+      const position = video.currentTime;
+      if (!Number.isFinite(position) || position < 1) return;
+      if (!force && position - lastSaved.current < 5) return;
+      lastSaved.current = position;
+      request(`/api/videos/${detail.video.id}/watch`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: {
+          position_seconds: position,
+          duration_seconds: video.duration || detail.video.duration_seconds || 0,
+        },
+      }).catch(() => undefined);
+    };
+    const timer = window.setInterval(() => send(false), 10000);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") send(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      send(true);
+    };
+  }, [current, profileId, detail]);
 
   useEffect(() => {
     let alive = true;
@@ -338,6 +376,7 @@ export default function Watch() {
               danmaku={danmaku}
               danmakuEnabled={danmakuOn}
               danmakuOpacity={danmakuOpacity}
+              startTime={startTime}
             />
           ) : hasDash ? (
             <Player
@@ -348,6 +387,7 @@ export default function Watch() {
               danmaku={danmaku}
               danmakuEnabled={danmakuOn}
               danmakuOpacity={danmakuOpacity}
+              startTime={startTime}
             />
           ) : (
             <div className="player-loading">没有可用的播放流</div>

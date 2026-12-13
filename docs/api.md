@@ -516,6 +516,37 @@ X-Api-Key2: hk1_...
 
 成功 `201`，返回 `{ "danmaku": {...} }`。
 
+### `POST /api/videos/:id/watch`
+
+需要 Bearer 令牌。播放器每 10 秒左右上报一次，按当前画像保存。第一次记录会写入一条 `watch` 事件用于播放计数，之后只更新进度。
+
+```json
+{ "position_seconds": 30, "duration_seconds": 99 }
+```
+
+成功 `204`。
+
+### `GET /api/me/continue?limit=12`
+
+需要 Bearer 令牌。返回当前画像最近观看、未看完的稿件。
+
+```json
+{
+  "items": [
+    {
+      "id": 4,
+      "title": "标题",
+      "cover_url": "https://...",
+      "author_name": "作者",
+      "position_seconds": 31,
+      "duration_seconds": 99,
+      "progress": 0.31,
+      "updated_at": "..."
+    }
+  ]
+}
+```
+
 ### `GET /api/videos/:id/comments?page=1&page_size=20`
 
 公开。`is_mine` 只在带有效令牌和画像时可能为 true。按时间倒序。源平台评论首期不拉。

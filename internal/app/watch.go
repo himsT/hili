@@ -1,0 +1,108 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type ContinueItem struct {
+	FeedVideo
+	PositionSeconds float64   `json:"position_seconds"`
+	Progress        float64   `json:"progress"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+func (a *App) SaveWatchProgress(ctx context.Context, accountID int64, profileID uuid.UUID, videoID int64, position, duration float64) error {
+	if position < 0 {
+		position = 0
+	}
+	if duration > 0 && position > duration {
+		position = duration
+	}
+	if duration < 0 {
+		duration = 0
+	}
+	if position > 86400*12 {
+		position = 86400 * 12
+	}
+
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := a.ensurePublicVideo(ctx, tx, videoID); err != nil {
+		return err
+	}
+
+	tag, err := tx.Exec(ctx,
+		`INSERT INTO watch_progress (profile_id, video_id, position_seconds, duration_seconds)
+		 VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (profile_id, video_id) DO NOTHING`,
+		profileID, videoID, position, duration)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() > 0 {
+		// One view event per profile and video keeps the count meaningful even
+		// though the player reports progress every few seconds.
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO profile_events (profile_id, video_id, event_type, metadata)
+			 VALUES ($1, $2, 'watch', jsonb_build_object('duration', $3::float8))`,
+			profileID, videoID, duration); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Exec(ctx,
+			`UPDATE watch_progress
+			 SET position_seconds = $3, duration_seconds = GREATEST(duration_seconds, $4), updated_at = now()
+			 WHERE profile_id = $1 AND video_id = $2`,
+			profileID, videoID, position, duration); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (a *App) ContinueWatching(ctx context.Context, profileID uuid.UUID, limit int) ([]ContinueItem, error) {
+	if limit < 1 || limit > 24 {
+		limit = 12
+	}
+	rows, err := a.q(ctx).Query(ctx,
+		`SELECT v.id, v.title, v.cover_url, v.author_name, v.source_platform,
+		        coalesce(v.duration_seconds, 0),
+		        coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0),
+		        w.position_seconds, w.updated_at
+		 FROM watch_progress w
+		 JOIN videos v ON v.id = w.video_id
+		 LEFT JOIN source_snapshots s ON s.video_id = v.id
+		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
+		 WHERE w.profile_id = $1
+		   AND v.deleted_at IS NULL AND v.visibility = 'public'
+		   AND (v.publish_at IS NULL OR v.publish_at <= now())
+		   AND w.position_seconds > 5
+		   AND (w.duration_seconds = 0 OR w.position_seconds < w.duration_seconds * 0.95)
+		 ORDER BY w.updated_at DESC
+		 LIMIT $2`, profileID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]ContinueItem, 0, limit)
+	for rows.Next() {
+		var it ContinueItem
+		if err := rows.Scan(&it.ID, &it.Title, &it.CoverURL, &it.AuthorName, &it.SourcePlatform,
+			&it.DurationSeconds, &it.Views, &it.PositionSeconds, &it.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if it.DurationSeconds > 0 {
+			it.Progress = it.PositionSeconds / it.DurationSeconds
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}

@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Play } from "lucide-react";
-import { ApiError, request, type FeedVideo } from "../lib/api";
+import { ApiError, request, type ContinueItem, type FeedVideo } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
+import { formatDuration } from "../lib/format";
 
 export default function Home() {
-  const { current } = useSession();
+  const { current, profileId } = useSession();
   const [params] = useSearchParams();
   const q = params.get("q")?.trim() ?? "";
   const [items, setItems] = useState<FeedVideo[]>([]);
+  const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -35,8 +37,55 @@ export default function Home() {
     };
   }, [q]);
 
+  useEffect(() => {
+    if (!current) return;
+    let alive = true;
+    request<{ items: ContinueItem[] }>("/api/me/continue?limit=8", {
+      token: current.token,
+      profileId,
+    })
+      .then((data) => {
+        if (alive) setContinueItems(data.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId]);
+
   return (
     <div className="feed-page">
+      {!q && continueItems.length > 0 && (
+        <section className="continue-section">
+          <div className="continue-head">
+            <h2>继续观看</h2>
+            <span className="hint">从上次停下的位置接着放</span>
+          </div>
+          <div className="continue-row">
+            {continueItems.map((item) => (
+              <Link
+                key={item.id}
+                to={`/v/${item.id}?t=${Math.floor(item.position_seconds)}`}
+                className="continue-card"
+              >
+                <div className="continue-thumb">
+                  {item.cover_url ? (
+                    <img src={item.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  ) : (
+                    <Play size={18} strokeWidth={1.4} />
+                  )}
+                  <span className="continue-progress">
+                    <i style={{ width: `${Math.min(100, Math.max(0, item.progress * 100))}%` }} />
+                  </span>
+                </div>
+                <strong>{item.title}</strong>
+                <span>看到 {formatDuration(item.position_seconds)}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="feed-bar">
         <div className="chips" role="tablist" aria-label="稿件排序">
           <span className="chip" data-active="true">
