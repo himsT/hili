@@ -306,7 +306,7 @@ export default function Publish() {
 
           {result && (
             <div className="publish-result">
-              <span className="kicker">已入库</span>
+              <span className="kicker">已发布</span>
               <strong>{result.title}</strong>
               <span className="num">稿件 #{result.id}</span>
               <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
