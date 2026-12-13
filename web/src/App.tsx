@@ -34,16 +34,17 @@ export default function App() {
     );
   }
 
-  const publicPaths = ["/login", "/register"];
+  const authPaths = ["/login", "/register"];
+  const isAuthPage = authPaths.includes(location.pathname);
   const isWatch = location.pathname.startsWith("/v/");
-  const isPublic = publicPaths.includes(location.pathname) || isWatch;
+  const isPublic = isAuthPage || isWatch;
   const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   if (!current && !isPublic) {
     return <Navigate to={`/login${location.pathname === "/" ? "" : `?next=${encodeURIComponent(location.pathname)}`}`} replace />;
   }
 
-  if (current && isPublic && !addingAccount) {
+  if (current && isAuthPage && !addingAccount) {
     return <Navigate to="/" replace />;
   }
 
