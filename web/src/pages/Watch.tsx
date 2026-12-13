@@ -106,6 +106,7 @@ export default function Watch() {
     let alive = true;
     request<{ comments: Comment[]; total: number }>(
       `/api/videos/${id}/comments?page=1&page_size=20`,
+      current ? { token: current.token, profileId } : {},
     )
       .then((data) => {
         if (!alive) return;
@@ -117,7 +118,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, current, profileId]);
 
   useEffect(() => {
     if (!current) {
@@ -288,6 +289,7 @@ export default function Watch() {
     try {
       const data = await request<{ comments: Comment[]; total: number }>(
         `/api/videos/${video.id}/comments?page=${next}&page_size=20`,
+        current ? { token: current.token, profileId } : {},
       );
       setComments((prev) => [...prev, ...(data.comments ?? [])]);
       setCommentTotal(data.total ?? commentTotal);
