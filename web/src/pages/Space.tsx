@@ -25,6 +25,11 @@ export default function Space() {
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [space?.user.avatar_url]);
 
   useEffect(() => {
     let alive = true;
@@ -83,12 +88,13 @@ export default function Space() {
       <div className="space-hero" style={overallStyle}>
         <section className="space-upper" style={upper}>
           <div className="space-identity">
-            {user.avatar_url ? (
+            {user.avatar_url && !avatarFailed ? (
               <img
                 className="space-avatar"
                 src={user.avatar_url}
                 alt=""
                 referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
               />
             ) : (
               <span className="space-avatar space-avatar-fallback">{initial}</span>

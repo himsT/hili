@@ -21,6 +21,7 @@
 - 解析层：yt-dlp JSON 映射、视频/音频轨分类、direct 与 DASH 流选择、MPD 生成、危险 URL 拦截。
 - 稿件接口：提交链接、源快照、流地址入库、公开详情、公开列表、标题/作者/简介搜索、MPD 清单、受控流代理。
 - 互动：点赞、收藏、投币、转发、观看者状态、本平台评论、相关推荐。
+- 用户空间：头像、简介、三层背景、投稿列表，登录后可编辑。
 - 白色极简前端：左侧导航、搜索、视频卡片流、播放页、发布页、设置页。
 - 发布页 `/publish` 与详情页 `/v/:id`。播放器用 Video.js 10，直链走原生引擎，DASH 走 dash.js 适配器。
 - MPD 带视频/音频 codec 与 SegmentBase 范围，dash.js 才能正确建 SourceBuffer。
@@ -169,7 +170,8 @@ scripts             本地数据库与启动辅助
 - [安全](docs/security.md)
 - [设计决定](docs/design-notes.md)
 - [合规声明](docs/compliance.md)
-- [开发进度](docs/todo.md)
+- [开发进度与 TODO](docs/todo.md)
+- [审计记录](docs/audit.md)
 - [开发与部署](docs/development.md)
 
 ## 开源项目
