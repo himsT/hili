@@ -106,10 +106,10 @@
 - [x] Markdown 渲染：goldmark 渲染 + bluemonday 白名单过滤，原始 HTML 丢弃，外链加 nofollow。
 - [x] 空间 CSS 沙盒。
 - [ ] `accounts` 列级 GRANT，缩小 UPDATE 权限。
-- [ ] `package-lock.json` 提交，CI 改 `npm ci`。
+- [x] `package-lock.json` 提交，CI 改 `npm ci`。
 - [ ] `govulncheck` 与 `npm audit` 进 CI。
 - [ ] 依赖许可证清单。
-- [ ] LICENSE 文件。
+- [x] LICENSE（MIT）。
 
 ## P2 数据与统计
 
