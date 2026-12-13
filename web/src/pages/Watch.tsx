@@ -18,6 +18,7 @@ import {
   request,
   type Comment,
   type Danmaku,
+  type Emoji,
   type FeedVideo,
   type LocalStats,
   type SourceStats,
@@ -26,6 +27,8 @@ import {
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "../components/ui";
+import { CommentText } from "../components/CommentText";
+import { EmojiPicker } from "../components/EmojiPicker";
 
 const Player = lazy(() => import("../components/Player"));
 
@@ -79,6 +82,7 @@ export default function Watch() {
   const [danmakuOpacity, setDanmakuOpacity] = useState(0.85);
   const [danmakuText, setDanmakuText] = useState("");
   const [danmakuBusy, setDanmakuBusy] = useState(false);
+  const [emojis, setEmojis] = useState<Emoji[]>([]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
 
@@ -224,6 +228,18 @@ export default function Watch() {
       alive = false;
     };
   }, [id, current, profileId]);
+
+  useEffect(() => {
+    let alive = true;
+    request<{ items: Emoji[] }>("/api/emojis", current ? { token: current.token, profileId } : {})
+      .then((data) => {
+        if (alive) setEmojis(data.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId]);
 
   useEffect(() => {
     let alive = true;
@@ -453,6 +469,15 @@ export default function Watch() {
     }
   }
 
+  function insertEmoji(target: "comment" | "reply", name: string) {
+    const token = `:${name}: `;
+    if (target === "comment") {
+      setCommentText((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${token}`);
+    } else {
+      setReplyText((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${token}`);
+    }
+  }
+
   const topComments = comments.filter((c) => c.parent_id === null);
   const repliesOf = (id: number) => comments.filter((c) => c.parent_id === id);
 
@@ -467,7 +492,7 @@ export default function Watch() {
             </Link>
             <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
           </div>
-          <p>{c.content}</p>
+          <CommentText content={c.content} emojis={emojis} />
           <div className="comment-actions">
             <button
               type="button"
@@ -515,7 +540,10 @@ export default function Watch() {
                 autoFocus
               />
               <div className="reply-foot">
-                <span className="hint">{replyText.length} / 1000</span>
+                <div className="comment-form-tools">
+                  <EmojiPicker emojis={emojis} onPick={(name) => insertEmoji("reply", name)} />
+                  <span className="hint">{replyText.length} / 1000</span>
+                </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button type="button" className="btn btn-quiet" onClick={() => setReplyTo(null)}>
                     取消
@@ -772,7 +800,10 @@ export default function Watch() {
                   rows={3}
                 />
                 <div className="comment-form-foot">
-                  <span className="hint">{commentText.length} / 1000</span>
+                  <div className="comment-form-tools">
+                    <EmojiPicker emojis={emojis} onPick={(name) => insertEmoji("comment", name)} />
+                    <span className="hint">{commentText.length} / 1000</span>
+                  </div>
                   <button className="btn btn-primary" disabled={commentBusy || !commentText.trim()}>
                     <Send size={14} strokeWidth={1.8} />
                     {commentBusy ? "发送中" : "发表评论"}

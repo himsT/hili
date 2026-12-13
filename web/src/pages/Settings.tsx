@@ -14,6 +14,7 @@ import {
   request,
   type Account,
   type APIKeyInfo,
+  type Emoji,
   type LogEntry,
   type Profile,
 } from "../lib/api";
@@ -25,6 +26,7 @@ const sections = [
   ["space", "空间"],
   ["profiles", "画像"],
   ["api", "API"],
+  ["emoji", "表情"],
   ["playback", "播放"],
   ["privacy", "隐私"],
   ["logs", "日志"],
@@ -101,6 +103,12 @@ export default function Settings() {
   const [overallBg, setOverallBg] = useState("");
   const [customCss, setCustomCss] = useState("");
   const [savingSpace, setSavingSpace] = useState(false);
+  const [emojis, setEmojis] = useState<Emoji[]>([]);
+  const [emojiName, setEmojiName] = useState("");
+  const [emojiURL, setEmojiURL] = useState("");
+  const [emojiPublic, setEmojiPublic] = useState(true);
+  const [emojiBusy, setEmojiBusy] = useState(false);
+  const [emojiError, setEmojiError] = useState("");
   const [spaceError, setSpaceError] = useState("");
   const opacityTimer = useRef<number | null>(null);
   const spaceUid = useRef<number | null>(null);
@@ -144,6 +152,19 @@ export default function Settings() {
     setOverallBg(typeof s.overall_bg === "string" ? s.overall_bg : "");
     setCustomCss(typeof s.custom_css === "string" ? s.custom_css : "");
   }, [current]);
+
+  useEffect(() => {
+    if (!current) return;
+    let alive = true;
+    request<{ items: Emoji[] }>("/api/emojis", { token: current.token, profileId })
+      .then((data) => {
+        if (alive) setEmojis(data.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId]);
 
   useEffect(() => {
     if (!current || savedUid.current === current.account.uid) return;
@@ -444,6 +465,48 @@ export default function Settings() {
     }
   }
 
+  async function addEmoji(e: FormEvent) {
+    e.preventDefault();
+    if (!current) return;
+    setEmojiBusy(true);
+    setEmojiError("");
+    try {
+      const data = await request<{ emoji: Emoji }>("/api/emojis", {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: {
+          name: emojiName.trim(),
+          url: emojiURL.trim(),
+          is_public: emojiPublic,
+        },
+      });
+      setEmojis((prev) => [data.emoji, ...prev]);
+      setEmojiName("");
+      setEmojiURL("");
+      toast.show("表情已添加");
+    } catch (err) {
+      setEmojiError(err instanceof ApiError ? err.message : "添加失败");
+    } finally {
+      setEmojiBusy(false);
+    }
+  }
+
+  async function removeEmoji(id: number) {
+    if (!current) return;
+    try {
+      await request(`/api/emojis/${id}`, {
+        method: "DELETE",
+        token: current.token,
+        profileId,
+      });
+      setEmojis((prev) => prev.filter((item) => item.id !== id));
+      toast.show("表情已删除");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+    }
+  }
+
   async function saveBlacklist() {
     setSavingBlacklist(true);
     const ok = await patchGlobal({
@@ -721,6 +784,110 @@ export default function Settings() {
                 </div>
               </div>
             </form>
+          </section>
+
+          <section className="setting-section" id="emoji">
+            <header>
+              <h2>表情</h2>
+              <p>评论里用 :名字: 调用，最多 100 个。</p>
+            </header>
+
+            <form onSubmit={addEmoji}>
+              <div className="setting-row">
+                <div>
+                  <div className="label">名字</div>
+                  <p className="desc">字母、数字、下划线或中文。</p>
+                </div>
+                <div className="control">
+                  <input
+                    className="input"
+                    value={emojiName}
+                    onChange={(e) => setEmojiName(e.target.value)}
+                    maxLength={32}
+                    placeholder="比如 wave"
+                    aria-label="表情名字"
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">图片地址</div>
+                  <p className="desc">http/https 外链。</p>
+                </div>
+                <div className="control">
+                  <input
+                    className="input"
+                    value={emojiURL}
+                    onChange={(e) => setEmojiURL(e.target.value)}
+                    placeholder="https://..."
+                    aria-label="表情图片地址"
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">公开</div>
+                  <p className="desc">公开后其他人也能用。</p>
+                </div>
+                <div className="control inline">
+                  <button
+                    type="button"
+                    className="switch"
+                    data-on={emojiPublic}
+                    role="switch"
+                    aria-checked={emojiPublic}
+                    aria-label="公开表情"
+                    onClick={() => setEmojiPublic((v) => !v)}
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">添加</div>
+                  <ErrorLine>{emojiError}</ErrorLine>
+                </div>
+                <div className="control">
+                  <button
+                    className="btn btn-primary"
+                    disabled={emojiBusy || !emojiName.trim() || !emojiURL.trim()}
+                  >
+                    {emojiBusy ? "添加中" : "添加表情"}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {emojis.some((item) => item.is_mine) && (
+              <div className="emoji-manage">
+                {emojis
+                  .filter((item) => item.is_mine)
+                  .map((item) => (
+                    <div className="emoji-manage-row" key={item.id}>
+                      <img
+                        src={item.url}
+                        alt={item.name}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div>
+                        <strong>:{item.name}:</strong>
+                        <span>{item.is_public ? "公开" : "私有"}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        aria-label={`删除 ${item.name}`}
+                        onClick={() => removeEmoji(item.id)}
+                      >
+                        <Trash2 size={14} strokeWidth={1.6} />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
           </section>
 
           <section className="setting-section" id="profiles">

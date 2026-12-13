@@ -305,3 +305,12 @@ export type RankItem = FeedVideo & {
   local_heat: number;
   total_heat: number;
 };
+
+export type Emoji = {
+  id: number;
+  name: string;
+  url: string;
+  is_public: boolean;
+  is_mine: boolean;
+  created_at: string;
+};

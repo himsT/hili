@@ -679,6 +679,32 @@ X-Api-Key2: hk1_...
 
 `total` 是过滤后的全部评论数（含回复）。回复项的 `parent_id` 指向顶层评论。
 
+### `GET /api/emojis`
+
+公开。返回公开表情和当前画像的私有表情。带令牌和 `X-Profile-Id` 时 `is_mine` 才可能为 true。
+
+```json
+{
+  "items": [
+    { "id": 1, "name": "wave", "url": "https://...", "is_public": true, "is_mine": false }
+  ]
+}
+```
+
+### `POST /api/emojis`
+
+需要 Bearer 令牌和画像。名字限字母、数字、下划线、中文，1 到 32 字；图片必须是 http/https 外链；单画像最多 100 个。
+
+```json
+{ "name": "wave", "url": "https://...", "is_public": true }
+```
+
+### `DELETE /api/emojis/:id`
+
+只能删自己添加的表情。成功 `204`。
+
+评论正文用 `:名字:` 引用表情，例如 `:wave:`。前端按表情表替换成图片，未知名字保持原文。
+
 ### `POST /api/videos/:id/comments`
 
 需要 Bearer 令牌。正文 1 到 1000 字。带 `parent_id` 时是回复，只允许回复顶层评论，二层回复返回 `400`。
