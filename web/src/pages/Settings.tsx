@@ -22,6 +22,7 @@ import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
 
 const sections = [
   ["account", "账号"],
+  ["space", "空间"],
   ["profiles", "画像"],
   ["api", "API"],
   ["playback", "播放"],
@@ -93,7 +94,15 @@ export default function Settings() {
   const [blacklistUsers, setBlacklistUsers] = useState("");
   const [blacklistKeywords, setBlacklistKeywords] = useState("");
   const [savingBlacklist, setSavingBlacklist] = useState(false);
+  const [avatar, setAvatar] = useState("");
+  const [bio, setBio] = useState("");
+  const [upperBg, setUpperBg] = useState("");
+  const [lowerBg, setLowerBg] = useState("");
+  const [overallBg, setOverallBg] = useState("");
+  const [savingSpace, setSavingSpace] = useState(false);
+  const [spaceError, setSpaceError] = useState("");
   const opacityTimer = useRef<number | null>(null);
+  const spaceUid = useRef<number | null>(null);
 
   const global = useMemo(
     () => (current?.account.global_settings ?? {}) as Record<string, unknown>,
@@ -121,6 +130,17 @@ export default function Settings() {
   useEffect(() => {
     if (!current) return;
     setUsername(current.account.username);
+  }, [current]);
+
+  useEffect(() => {
+    if (!current || spaceUid.current === current.account.uid) return;
+    spaceUid.current = current.account.uid;
+    setAvatar(current.account.avatar_url ?? "");
+    setBio(current.account.bio ?? "");
+    const s = (current.account.space_settings ?? {}) as Record<string, unknown>;
+    setUpperBg(typeof s.upper_bg === "string" ? s.upper_bg : "");
+    setLowerBg(typeof s.lower_bg === "string" ? s.lower_bg : "");
+    setOverallBg(typeof s.overall_bg === "string" ? s.overall_bg : "");
   }, [current]);
 
   useEffect(() => {
@@ -392,6 +412,35 @@ export default function Settings() {
     }
   }
 
+
+  async function saveSpace(e: FormEvent) {
+    e.preventDefault();
+    setSpaceError("");
+    setSavingSpace(true);
+    try {
+      const data = await request<{ account: Account }>("/api/me/space", {
+        method: "PATCH",
+        token: authToken,
+        profileId,
+        body: {
+          avatar_url: avatar.trim(),
+          bio: bio.trim(),
+          space_settings: {
+            upper_bg: upperBg.trim(),
+            lower_bg: lowerBg.trim(),
+            overall_bg: overallBg.trim(),
+          },
+        },
+      });
+      setAccount(data.account);
+      toast.show("空间已保存");
+    } catch (err) {
+      setSpaceError(err instanceof ApiError ? err.message : "保存空间失败");
+    } finally {
+      setSavingSpace(false);
+    }
+  }
+
   async function saveBlacklist() {
     setSavingBlacklist(true);
     const ok = await patchGlobal({
@@ -560,6 +609,111 @@ export default function Settings() {
           </section>
 
           {/* ---------------------------------------------------------- */}
+
+          <section className="setting-section" id="space">
+            <header>
+              <h2>空间</h2>
+              <p>别人点进你的名字时看到的页面。上部放头像和简介，下部放投稿；整体背景会盖住上下背景。</p>
+            </header>
+
+            <form onSubmit={saveSpace}>
+              <div className="setting-row">
+                <div>
+                  <div className="label">头像地址</div>
+                  <p className="desc">http/https 外链。留空就显示账号名首字。</p>
+                </div>
+                <div className="control">
+                  <input
+                    className="input"
+                    value={avatar}
+                    onChange={(e) => setAvatar(e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">简介</div>
+                  <p className="desc">最多 200 字，展示在空间用户名下面。</p>
+                </div>
+                <div className="control">
+                  <textarea
+                    className="textarea"
+                    rows={3}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    maxLength={200}
+                    placeholder="写一句介绍"
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">上部背景</div>
+                  <p className="desc">头像和用户名所在的背景。支持颜色值或图片地址。</p>
+                </div>
+                <div className="control">
+                  <input
+                    className="input"
+                    value={upperBg}
+                    onChange={(e) => setUpperBg(e.target.value)}
+                    placeholder="#f6f6f7 或 https://..."
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">下部背景</div>
+                  <p className="desc">投稿列表所在的背景。留空用默认白色。</p>
+                </div>
+                <div className="control">
+                  <input
+                    className="input"
+                    value={lowerBg}
+                    onChange={(e) => setLowerBg(e.target.value)}
+                    placeholder="#ffffff 或 https://..."
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">整体背景</div>
+                  <p className="desc">覆盖上部与下部。上下背景留空时，整体背景会透出来。</p>
+                </div>
+                <div className="control">
+                  <input
+                    className="input"
+                    value={overallBg}
+                    onChange={(e) => setOverallBg(e.target.value)}
+                    placeholder="#fafafa 或 https://..."
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">预览</div>
+                  <p className="desc">保存后打开自己的空间看效果。</p>
+                </div>
+                <div className="control">
+                  <ErrorLine>{spaceError}</ErrorLine>
+                  <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                    <Link to={`/u/${account.uid}`} className="btn btn-quiet">
+                      查看空间
+                    </Link>
+                    <button className="btn btn-primary" disabled={savingSpace}>
+                      {savingSpace ? "保存中" : "保存空间"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          </section>
+
           <section className="setting-section" id="profiles">
             <header>
               <h2>画像</h2>

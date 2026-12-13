@@ -166,6 +166,14 @@ export function Shell({ children }: { children: ReactNode }) {
                       <span>登录另一个账号</span>
                     </Link>
                     <Link
+                      to={`/u/${current.account.uid}`}
+                      className="account-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <UserRound size={15} strokeWidth={1.7} />
+                      <span>我的空间</span>
+                    </Link>
+                    <Link
                       to="/settings"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}

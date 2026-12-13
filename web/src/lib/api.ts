@@ -5,6 +5,9 @@ export type Account = {
   is_admin: boolean;
   global_settings: Record<string, unknown>;
   location_city: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  space_settings: Record<string, unknown>;
   created_at: string;
 };
 
@@ -187,4 +190,21 @@ export type Comment = {
   author_name: string;
   is_mine: boolean;
   created_at: string;
+};
+
+
+export type PublicUser = {
+  uid: number;
+  username: string;
+  avatar_url: string | null;
+  bio: string | null;
+  space_settings: Record<string, unknown>;
+  location_city: string | null;
+  created_at: string;
+};
+
+export type UserSpace = {
+  user: PublicUser;
+  videos: FeedVideo[];
+  video_count: number;
 };

@@ -33,6 +33,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/setup/status", s.setupStatus)
 	r.POST("/api/setup", s.rateLimit("setup", 5), s.setupComplete)
 
+	r.GET("/api/users/:uid", s.userSpace)
 	r.GET("/api/videos", s.publicFeed)
 	r.GET("/api/videos/:id", s.publicVideo)
 	r.GET("/api/videos/:id/comments", s.optionalAuth(), s.optionalProfileScope(), s.comments)
@@ -60,6 +61,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.PATCH("/me/username", s.changeUsername)
 	me.POST("/me/password", s.changePassword)
 	me.PATCH("/me/settings", s.changeGlobalSettings)
+	me.PATCH("/me/space", s.updateSpace)
 	me.GET("/me/keys", s.listKeys)
 	me.POST("/me/keys/:slot", s.issueKey)
 	me.PATCH("/me/keys/:slot", s.noteKey)

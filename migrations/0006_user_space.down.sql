@@ -1,0 +1,3 @@
+ALTER TABLE accounts DROP COLUMN IF EXISTS avatar_url;
+ALTER TABLE accounts DROP COLUMN IF EXISTS bio;
+ALTER TABLE accounts DROP COLUMN IF EXISTS space_settings;

@@ -3,22 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Play } from "lucide-react";
 import { ApiError, request, type FeedVideo } from "../lib/api";
 import { useSession } from "../lib/session";
-
-function duration(seconds: number): string {
-  if (!seconds) return "";
-  const total = Math.round(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
-function views(n: number): string {
-  if (n >= 100000000) return `${(n / 100000000).toFixed(1)} 亿`;
-  if (n >= 10000) return `${(n / 10000).toFixed(1)} 万`;
-  return String(n);
-}
+import { VideoCard } from "../components/VideoCard";
 
 export default function Home() {
   const { current } = useSession();
@@ -104,29 +89,7 @@ export default function Home() {
       ) : (
         <div className="video-grid">
           {items.map((v) => (
-            <Link key={v.id} to={`/v/${v.id}`} className="video-card">
-              <div className="thumb">
-                {v.cover_url ? (
-                  <img
-                    src={v.cover_url}
-                    alt=""
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className="thumb-empty">
-                    <Play size={22} strokeWidth={1.4} />
-                  </div>
-                )}
-                {v.source_platform && <span className="thumb-source">{v.source_platform}</span>}
-                {v.duration_seconds > 0 && <span className="thumb-time">{duration(v.duration_seconds)}</span>}
-              </div>
-              <h3>{v.title}</h3>
-              <div className="video-meta">
-                <span>{v.author_name ?? "未知作者"}</span>
-                <span>{views(v.views)} 次播放</span>
-              </div>
-            </Link>
+            <VideoCard key={v.id} video={v} />
           ))}
         </div>
       )}

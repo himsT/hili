@@ -1,0 +1,173 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type PublicUser struct {
+	UID           int64           `json:"uid"`
+	Username      string          `json:"username"`
+	AvatarURL     *string         `json:"avatar_url"`
+	Bio           *string         `json:"bio"`
+	SpaceSettings json.RawMessage `json:"space_settings"`
+	LocationCity  *string         `json:"location_city"`
+	CreatedAt     time.Time       `json:"created_at"`
+}
+
+type UserSpace struct {
+	User       PublicUser  `json:"user"`
+	Videos     []FeedVideo `json:"videos"`
+	VideoCount int         `json:"video_count"`
+}
+
+func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
+	var out UserSpace
+	var settings []byte
+	err := a.DB.App.QueryRow(ctx,
+		`SELECT uid, username, avatar_url, bio, space_settings, location_city, created_at
+		 FROM accounts WHERE uid = $1 AND disabled_at IS NULL`, uid).
+		Scan(&out.User.UID, &out.User.Username, &out.User.AvatarURL, &out.User.Bio,
+			&settings, &out.User.LocationCity, &out.User.CreatedAt)
+	if isNoRows(err) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(settings) == 0 {
+		settings = []byte("{}")
+	}
+	out.User.SpaceSettings = settings
+
+	videos, err := a.publicVideos(ctx, 24, "", uid)
+	if err != nil {
+		return nil, err
+	}
+	out.Videos = videos
+
+	if err := a.DB.App.QueryRow(ctx,
+		`SELECT count(*) FROM videos
+		 WHERE uploader_uid = $1 AND deleted_at IS NULL AND visibility = 'public'
+		   AND content_type IN ('video', 'image_text')
+		   AND (publish_at IS NULL OR publish_at <= now())`, uid).Scan(&out.VideoCount); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+type SpaceInput struct {
+	AvatarURL     *string
+	Bio           *string
+	SpaceSettings map[string]any
+}
+
+var backgroundPattern = regexp.MustCompile(
+	`^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,% /]+\)|hsla?\([0-9.,% /]+\)|https?://[^\s"'()]+)$`)
+
+func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.UUID, in SpaceInput, ip string) (*Account, error) {
+	if in.Bio != nil {
+		bio := strings.TrimSpace(*in.Bio)
+		if len([]rune(bio)) > 200 {
+			return nil, Invalid("bio must be 200 characters or fewer")
+		}
+		in.Bio = &bio
+	}
+	if in.AvatarURL != nil {
+		avatar := strings.TrimSpace(*in.AvatarURL)
+		if avatar != "" && !validHTTPURL(avatar, 500) {
+			return nil, Invalid("avatar must be an http/https URL")
+		}
+		in.AvatarURL = &avatar
+	}
+
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var current []byte
+	if err := tx.QueryRow(ctx,
+		`SELECT space_settings FROM accounts WHERE id = $1 FOR UPDATE`, accountID).Scan(&current); err != nil {
+		return nil, err
+	}
+	merged := map[string]any{}
+	if len(current) > 0 {
+		_ = json.Unmarshal(current, &merged)
+	}
+	if in.SpaceSettings != nil {
+		for key, value := range in.SpaceSettings {
+			switch key {
+			case "upper_bg", "lower_bg", "overall_bg":
+			default:
+				return nil, Invalid("unknown space setting: " + key)
+			}
+			text, ok := value.(string)
+			if !ok {
+				return nil, Invalid("background must be a string")
+			}
+			text = strings.TrimSpace(text)
+			if text == "" {
+				delete(merged, key)
+				continue
+			}
+			if len(text) > 500 || !backgroundPattern.MatchString(text) {
+				return nil, Invalid("background must be a color or http/https image URL")
+			}
+			merged[key] = text
+		}
+	}
+	encoded, err := json.Marshal(merged)
+	if err != nil {
+		return nil, err
+	}
+	if len(encoded) > 8*1024 {
+		return nil, Invalid("space settings are too large")
+	}
+
+	acc, err := scanAccount(tx.QueryRow(ctx,
+		`UPDATE accounts SET
+		    avatar_url = CASE WHEN $2::boolean THEN NULLIF($3,'') ELSE avatar_url END,
+		    bio = CASE WHEN $4::boolean THEN NULLIF($5,'') ELSE bio END,
+		    space_settings = $6, updated_at = now()
+		 WHERE id = $1
+		 RETURNING `+accountColumns,
+		accountID, in.AvatarURL != nil, deref(in.AvatarURL), in.Bio != nil, deref(in.Bio), string(encoded)))
+	if err != nil {
+		return nil, err
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "account.space_change", "account", accountID,
+		map[string]any{"keys": keysOf(in.SpaceSettings)}, ip); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	acc.PasswordHash = ""
+	return acc, nil
+}
+
+func deref(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
+func validHTTPURL(raw string, max int) bool {
+	if len(raw) > max {
+		return false
+	}
+	if !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Host != "" && u.User == nil
+}

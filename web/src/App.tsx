@@ -10,6 +10,7 @@ import AdminSettings from "./pages/AdminSettings";
 import Discover from "./pages/Discover";
 import Publish from "./pages/Publish";
 import Watch from "./pages/Watch";
+import Space from "./pages/Space";
 
 function Boot() {
   return (
@@ -37,7 +38,8 @@ export default function App() {
   const authPaths = ["/login", "/register"];
   const isAuthPage = authPaths.includes(location.pathname);
   const isWatch = location.pathname.startsWith("/v/");
-  const isPublic = isAuthPage || isWatch;
+  const isSpace = location.pathname.startsWith("/u/");
+  const isPublic = isAuthPage || isWatch || isSpace;
   const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   if (!current && !isPublic) {
@@ -82,6 +84,14 @@ export default function App() {
         element={
           <Shell>
             <Watch />
+          </Shell>
+        }
+      />
+      <Route
+        path="/u/:uid"
+        element={
+          <Shell>
+            <Space />
           </Shell>
         }
       />

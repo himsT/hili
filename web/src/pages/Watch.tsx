@@ -334,7 +334,9 @@ export default function Watch() {
           </div>
           <h1>{video.title}</h1>
           <div className="watch-byline">
-            <span>{video.author_name ?? "未知作者"}</span>
+            <Link to={`/u/${video.uploader_uid}`} className="author-link">
+              {video.author_name ?? "未知作者"}
+            </Link>
             {video.source_url && (
               <a href={video.source_url} target="_blank" rel="noreferrer noopener">
                 源站页面
@@ -436,7 +438,9 @@ export default function Watch() {
                   <Avatar name={c.author_name} size={32} />
                   <div className="comment-body">
                     <div className="comment-meta">
-                      <strong>{c.author_name}</strong>
+                      <Link to={`/u/${c.author_uid}`} className="comment-author">
+                        {c.author_name}
+                      </Link>
                       <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
                       {c.is_mine && (
                         <button
