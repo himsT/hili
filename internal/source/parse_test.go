@@ -54,6 +54,15 @@ const fixture = `{
       "abr": 128
     },
     {
+      "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1",
+      "format_id": "hls-2160",
+      "vcodec": "avc1.640033",
+      "acodec": "none",
+      "height": 2160,
+      "tbr": 9000,
+      "protocol": "https"
+    },
+    {
       "url": "https://cdn.example/360.mp4",
       "format_id": "18",
       "vcodec": "avc1.42001e",
@@ -97,6 +106,9 @@ func TestParseDump(t *testing.T) {
 
 	if len(r.Streams) != 3 {
 		t.Fatalf("streams = %d, want 3", len(r.Streams))
+	}
+	if strings.HasPrefix(r.Streams[0].Quality, "2160") {
+		t.Fatalf("HLS manifest was selected as a direct stream: %+v", r.Streams[0])
 	}
 	first := r.Streams[0]
 	if first.Quality != "1080p" || first.Mode != "dash" {
@@ -163,7 +175,7 @@ func TestClassifyFormat(t *testing.T) {
 
 func TestBuildMPD(t *testing.T) {
 	data, err := BuildMPD(123.5, []MPDPart{
-		{Quality: "1080p", VideoPath: "/api/stream/1/1080p/video?a=1&b=2", AudioPath: "/api/stream/1/1080p/audio", Width: 1920, Height: 1080, Bandwidth: 3000000, VideoCodec: "avc1.640028", AudioCodec: "mp4a.40.2"},
+		{Quality: "1080p", VideoPath: "/api/stream/1/1080p/video?a=1&b=2", AudioPath: "/api/stream/1/1080p/audio", Width: 1920, Height: 1080, Bandwidth: 3000000, VideoCodec: "avc1.640028", AudioCodec: "mp4a.40.2", InitRange: "0-935", IndexRange: "936-1215", AudioInitRange: "0-800", AudioIndexRange: "801-900"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -183,6 +195,9 @@ func TestBuildMPD(t *testing.T) {
 	}
 	if !strings.Contains(text, `codecs="avc1.640028"`) || !strings.Contains(text, `codecs="mp4a.40.2"`) {
 		t.Fatalf("codecs missing: %s", text)
+	}
+	if !strings.Contains(text, `<SegmentBase indexRange="936-1215">`) || !strings.Contains(text, `<Initialization range="0-935"/>`) {
+		t.Fatalf("segment base missing: %s", text)
 	}
 
 	var doc struct {

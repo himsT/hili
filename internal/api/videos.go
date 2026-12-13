@@ -82,6 +82,17 @@ func (s *Server) publishVideo(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"video": video})
 }
 
+func (s *Server) publicFeed(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
+	items, err := s.App.PublicFeed(c.Request.Context(), limit, strings.TrimSpace(c.Query("q")))
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=10")
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func (s *Server) publicVideo(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

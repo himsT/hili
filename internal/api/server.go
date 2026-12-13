@@ -33,6 +33,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/setup/status", s.setupStatus)
 	r.POST("/api/setup", s.rateLimit("setup", 5), s.setupComplete)
 
+	r.GET("/api/videos", s.publicFeed)
 	r.GET("/api/videos/:id", s.publicVideo)
 	r.GET("/api/manifest/:file", s.manifest)
 	r.GET("/api/stream/:id/:quality/:kind", s.stream)

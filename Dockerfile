@@ -14,7 +14,7 @@ COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hili ./cmd/hili
 
 FROM alpine:3.22
-RUN adduser -D -u 10001 hili && apk add --no-cache ca-certificates tzdata
+RUN adduser -D -u 10001 hili && apk add --no-cache ca-certificates tzdata curl
 WORKDIR /app
 COPY --from=build /out/hili /app/hili
 COPY --from=web /app/web/dist /app/web/dist

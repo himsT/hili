@@ -32,18 +32,22 @@ type Stats struct {
 }
 
 type Stream struct {
-	Quality      string            `json:"quality"`
-	Mode         string            `json:"mode"` // dash or direct
-	URL          string            `json:"url"`
-	Headers      map[string]string `json:"headers,omitempty"`
-	AudioURL     string            `json:"audio_url,omitempty"`
-	AudioHeaders map[string]string `json:"audio_headers,omitempty"`
-	Height       int               `json:"height,omitempty"`
-	Width        int               `json:"width,omitempty"`
-	Bandwidth    int64             `json:"bandwidth,omitempty"`
-	VideoCodec   string            `json:"video_codec,omitempty"`
-	AudioCodec   string            `json:"audio_codec,omitempty"`
-	MimeType     string            `json:"mime_type,omitempty"`
+	Quality         string            `json:"quality"`
+	Mode            string            `json:"mode"` // dash or direct
+	URL             string            `json:"url"`
+	Headers         map[string]string `json:"headers,omitempty"`
+	AudioURL        string            `json:"audio_url,omitempty"`
+	AudioHeaders    map[string]string `json:"audio_headers,omitempty"`
+	Height          int               `json:"height,omitempty"`
+	Width           int               `json:"width,omitempty"`
+	Bandwidth       int64             `json:"bandwidth,omitempty"`
+	VideoCodec      string            `json:"video_codec,omitempty"`
+	AudioCodec      string            `json:"audio_codec,omitempty"`
+	MimeType        string            `json:"mime_type,omitempty"`
+	InitRange       string            `json:"init_range,omitempty"`
+	IndexRange      string            `json:"index_range,omitempty"`
+	AudioInitRange  string            `json:"audio_init_range,omitempty"`
+	AudioIndexRange string            `json:"audio_index_range,omitempty"`
 }
 
 type Result struct {
@@ -217,7 +221,7 @@ func normalizePlatform(keys ...string) string {
 func selectStreams(formats []rawFormat) []Stream {
 	var videos, muxed, audios []rawFormat
 	for _, f := range formats {
-		if strings.TrimSpace(f.URL) == "" {
+		if !usableMediaURL(f) {
 			continue
 		}
 		switch classify(f.VCodec, f.ACodec) {
@@ -230,6 +234,8 @@ func selectStreams(formats []rawFormat) []Stream {
 		}
 	}
 
+	videos = preferVideo(videos)
+	audios = preferAudio(audios)
 	bestAudio := pickAudio(audios)
 	streams := make([]Stream, 0, 8)
 	seen := map[string]bool{}
@@ -299,6 +305,78 @@ func selectStreams(formats []rawFormat) []Stream {
 		streams = streams[:10]
 	}
 	return streams
+}
+
+// usableMediaURL keeps only single-file or fragmented MP4/WebM URLs. HLS
+// manifests, DASH manifests and storyboard images cannot be used as one
+// SegmentList entry in the manifest this server builds.
+func usableMediaURL(f rawFormat) bool {
+	u := strings.ToLower(strings.TrimSpace(f.URL))
+	if u == "" {
+		return false
+	}
+	p := strings.ToLower(f.Protocol)
+	if strings.Contains(p, "m3u8") || strings.Contains(p, "mhtml") || strings.Contains(p, "f4m") {
+		return false
+	}
+	for _, bad := range []string{"hls_playlist", "/manifest/", ".m3u8", ".mpd", "mhtml"} {
+		if strings.Contains(u, bad) {
+			return false
+		}
+	}
+	return true
+}
+
+func preferVideo(in []rawFormat) []rawFormat {
+	families := []func(rawFormat) bool{
+		func(f rawFormat) bool {
+			return strings.HasPrefix(strings.ToLower(f.VCodec), "avc") &&
+				(strings.EqualFold(f.Ext, "mp4") || strings.EqualFold(f.Ext, "m4s"))
+		},
+		func(f rawFormat) bool {
+			v := strings.ToLower(f.VCodec)
+			return (strings.HasPrefix(v, "vp9") || strings.HasPrefix(v, "vp09")) &&
+				strings.EqualFold(f.Ext, "webm")
+		},
+		func(f rawFormat) bool {
+			return strings.HasPrefix(strings.ToLower(f.VCodec), "av01")
+		},
+	}
+	for _, keep := range families {
+		out := make([]rawFormat, 0, len(in))
+		for _, f := range in {
+			if keep(f) {
+				out = append(out, f)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return in
+}
+
+func preferAudio(in []rawFormat) []rawFormat {
+	for _, keep := range []func(rawFormat) bool{
+		func(f rawFormat) bool {
+			return strings.HasPrefix(strings.ToLower(f.ACodec), "mp4a") &&
+				(strings.EqualFold(f.Ext, "m4a") || strings.EqualFold(f.Ext, "mp4") || strings.EqualFold(f.Ext, "m4s"))
+		},
+		func(f rawFormat) bool {
+			return strings.HasPrefix(strings.ToLower(f.ACodec), "opus")
+		},
+	} {
+		out := make([]rawFormat, 0, len(in))
+		for _, f := range in {
+			if keep(f) {
+				out = append(out, f)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return in
 }
 
 func classify(vcodec, acodec string) string {

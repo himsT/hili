@@ -194,11 +194,14 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 			`INSERT INTO video_streams (
 			    video_id, quality_label, manifest_mode, stream_url, headers,
 			    audio_url, audio_headers, height, width, bandwidth,
-			    video_codec, audio_codec, mime_type, last_refreshed
-			 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())`,
+			    video_codec, audio_codec, mime_type,
+			    init_range, index_range, audio_init_range, audio_index_range, last_refreshed
+			 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,now())`,
 			video.ID, stream.Quality, mode, stream.URL, string(headers),
 			audioURL, string(audioHeaders), nullInt(stream.Height), nullInt(stream.Width), nullInt64(stream.Bandwidth),
 			nullable(stream.VideoCodec), nullable(stream.AudioCodec), nullable(stream.MimeType),
+			nullable(stream.InitRange), nullable(stream.IndexRange),
+			nullable(stream.AudioInitRange), nullable(stream.AudioIndexRange),
 		); err != nil {
 			return nil, err
 		}
@@ -316,7 +319,9 @@ func (a *App) ManifestParts(ctx context.Context, id int64) (float64, []source.MP
 
 	rows, err := a.DB.App.Query(ctx,
 		`SELECT quality_label, audio_url IS NOT NULL, coalesce(height,0), coalesce(width,0), coalesce(bandwidth,0),
-		        coalesce(video_codec,''), coalesce(audio_codec,''), coalesce(mime_type,'')
+		        coalesce(video_codec,''), coalesce(audio_codec,''), coalesce(mime_type,''),
+		        coalesce(init_range,''), coalesce(index_range,''),
+		        coalesce(audio_init_range,''), coalesce(audio_index_range,'')
 		 FROM video_streams WHERE video_id = $1 AND is_available
 		 ORDER BY height DESC NULLS LAST, bandwidth DESC NULLS LAST`, id)
 	if err != nil {
@@ -331,18 +336,25 @@ func (a *App) ManifestParts(ctx context.Context, id int64) (float64, []source.MP
 		var height, width int
 		var bandwidth int64
 		var videoCodec, audioCodec, mimeType string
-		if err := rows.Scan(&quality, &hasAudio, &height, &width, &bandwidth, &videoCodec, &audioCodec, &mimeType); err != nil {
+		var initRange, indexRange, audioInitRange, audioIndexRange string
+		if err := rows.Scan(&quality, &hasAudio, &height, &width, &bandwidth,
+			&videoCodec, &audioCodec, &mimeType,
+			&initRange, &indexRange, &audioInitRange, &audioIndexRange); err != nil {
 			return 0, nil, err
 		}
 		part := source.MPDPart{
-			Quality:    quality,
-			VideoPath:  media.StreamPath(id, quality, "video"),
-			Width:      width,
-			Height:     height,
-			Bandwidth:  bandwidth,
-			VideoCodec: videoCodec,
-			AudioCodec: audioCodec,
-			MimeType:   mimeType,
+			Quality:         quality,
+			VideoPath:       media.StreamPath(id, quality, "video"),
+			Width:           width,
+			Height:          height,
+			Bandwidth:       bandwidth,
+			VideoCodec:      videoCodec,
+			AudioCodec:      audioCodec,
+			MimeType:        mimeType,
+			InitRange:       initRange,
+			IndexRange:      indexRange,
+			AudioInitRange:  audioInitRange,
+			AudioIndexRange: audioIndexRange,
 		}
 		if hasAudio {
 			part.AudioPath = media.StreamPath(id, quality, "audio")

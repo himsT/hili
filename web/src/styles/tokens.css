@@ -1,38 +1,36 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --bg: #0b0a09;
-  --bg-raised: #12100e;
-  --bg-soft: #171411;
-  --bg-inset: #0e0c0b;
+  --bg: #ffffff;
+  --bg-soft: #f6f6f7;
+  --bg-raised: #ffffff;
+  --bg-inset: #f2f2f3;
 
-  --ink: #f3efe4;
-  --ink-2: #b6afa3;
-  --ink-3: #7c7569;
-  --ink-4: #514b43;
+  --ink: #0f0f10;
+  --ink-2: #5f5f68;
+  --ink-3: #8d8d95;
+  --ink-4: #b8b8bf;
 
-  --line: #26221d;
-  --line-strong: #3a332c;
+  --line: #e8e8ec;
+  --line-strong: #d8d8de;
 
-  --signal: #ff4d24;
-  --signal-ink: #1b0702;
-  --signal-soft: rgba(255, 77, 36, 0.12);
+  --accent: #e5484d;
+  --accent-ink: #ffffff;
+  --accent-soft: #fff0f0;
 
-  --local: #86e0b4;
-  --source: #e8b45f;
-  --danger: #ff7a6a;
-  --ok: #86e0b4;
+  --local: #12734e;
+  --source: #a86400;
+  --danger: #d93036;
+  --ok: #12734e;
 
-  --serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC",
-    "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC",
-    "Source Han Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", ui-monospace,
-    "Cascadia Mono", monospace;
+  --sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
 
-  --rail: 92px;
-  --topbar: 68px;
-  --measure: 1180px;
+  --rail: 216px;
+  --topbar: 64px;
+  --measure: 1480px;
+  --radius: 10px;
 
   --pad-1: 4px;
   --pad-2: 8px;
@@ -45,5 +43,5 @@
 
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --fast: 140ms var(--ease);
-  --slow: 320ms var(--ease);
+  --slow: 280ms var(--ease);
 }

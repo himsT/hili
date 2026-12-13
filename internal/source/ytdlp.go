@@ -45,15 +45,20 @@ func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (*Result, error) {
 	if err := ValidateSourceURL(ctx, rawURL); err != nil {
 		return nil, err
 	}
-	if err := y.install(ctx); err != nil {
-		return nil, fmt.Errorf("install yt-dlp: %w", err)
-	}
-
 	select {
 	case y.sem <- struct{}{}:
 		defer func() { <-y.sem }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+
+	// The Bilibili video page often returns 412 to server IPs, but its public
+	// API is reachable. Use it before touching yt-dlp.
+	if isBilibiliURL(rawURL) {
+		return ResolveBilibili(ctx, rawURL)
+	}
+	if err := y.install(ctx); err != nil {
+		return nil, fmt.Errorf("install yt-dlp: %w", err)
 	}
 
 	parseCtx, cancel := context.WithTimeout(ctx, y.timeout)

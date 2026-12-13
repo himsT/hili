@@ -11,15 +11,19 @@ import (
 // MPDPart is one video representation. Paths point at this server's stream
 // proxy, never at the source CDN.
 type MPDPart struct {
-	Quality    string
-	VideoPath  string
-	AudioPath  string
-	Width      int
-	Height     int
-	Bandwidth  int64
-	VideoCodec string
-	AudioCodec string
-	MimeType   string
+	Quality         string
+	VideoPath       string
+	AudioPath       string
+	Width           int
+	Height          int
+	Bandwidth       int64
+	VideoCodec      string
+	AudioCodec      string
+	MimeType        string
+	InitRange       string
+	IndexRange      string
+	AudioInitRange  string
+	AudioIndexRange string
 }
 
 var ErrNoRepresentations = errors.New("no video representations for manifest")
@@ -30,6 +34,7 @@ var ErrNoRepresentations = errors.New("no video representations for manifest")
 func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 	usable := make([]MPDPart, 0, len(parts))
 	var audioPath, audioCodec, mimeType string
+	var audioInitRange, audioIndexRange string
 	for _, p := range parts {
 		if strings.TrimSpace(p.VideoPath) == "" {
 			continue
@@ -37,6 +42,8 @@ func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 		if audioPath == "" {
 			audioPath = p.AudioPath
 			audioCodec = p.AudioCodec
+			audioInitRange = p.AudioInitRange
+			audioIndexRange = p.AudioIndexRange
 		}
 		if mimeType == "" && p.MimeType != "" {
 			mimeType = p.MimeType
@@ -86,7 +93,7 @@ func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 		b.WriteString(`<BaseURL>`)
 		escape(&b, p.VideoPath)
 		b.WriteString(`</BaseURL>`)
-		writeSegmentList(&b, durationSeconds)
+		writeSegmentBase(&b, p.InitRange, p.IndexRange, durationSeconds)
 		b.WriteString(`</Representation>`)
 	}
 	b.WriteString(`</AdaptationSet>`)
@@ -103,12 +110,32 @@ func BuildMPD(durationSeconds float64, parts []MPDPart) ([]byte, error) {
 		b.WriteString(`<BaseURL>`)
 		escape(&b, audioPath)
 		b.WriteString(`</BaseURL>`)
-		writeSegmentList(&b, durationSeconds)
+		writeSegmentBase(&b, audioInitRange, audioIndexRange, durationSeconds)
 		b.WriteString(`</Representation></AdaptationSet>`)
 	}
 
 	b.WriteString(`</Period></MPD>`)
 	return b.Bytes(), nil
+}
+
+func writeSegmentBase(b *bytes.Buffer, initRange, indexRange string, durationSeconds float64) {
+	if initRange == "" && indexRange == "" {
+		writeSegmentList(b, durationSeconds)
+		return
+	}
+	b.WriteString(`<SegmentBase`)
+	if indexRange != "" {
+		b.WriteString(` indexRange="`)
+		escape(b, indexRange)
+		b.WriteString(`"`)
+	}
+	b.WriteString(`>`)
+	if initRange != "" {
+		b.WriteString(`<Initialization range="`)
+		escape(b, initRange)
+		b.WriteString(`"/>`)
+	}
+	b.WriteString(`</SegmentBase>`)
 }
 
 func writeSegmentList(b *bytes.Buffer, durationSeconds float64) {

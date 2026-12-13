@@ -161,3 +161,14 @@ export type VideoDetail = {
     bandwidth?: number;
   }[];
 };
+
+export type FeedVideo = {
+  id: number;
+  title: string;
+  cover_url: string | null;
+  author_name: string | null;
+  source_platform: string | null;
+  duration_seconds: number;
+  views: number;
+  created_at: string;
+};

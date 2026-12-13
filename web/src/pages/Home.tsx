@@ -1,192 +1,135 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, KeyRound, Layers, ShieldCheck } from "lucide-react";
-import { request, type APIKeyInfo } from "../lib/api";
+import { Link, useSearchParams } from "react-router-dom";
+import { Play } from "lucide-react";
+import { ApiError, request, type FeedVideo } from "../lib/api";
 import { useSession } from "../lib/session";
 
+function duration(seconds: number): string {
+  if (!seconds) return "";
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function views(n: number): string {
+  if (n >= 100000000) return `${(n / 100000000).toFixed(1)} 亿`;
+  if (n >= 10000) return `${(n / 10000).toFixed(1)} 万`;
+  return String(n);
+}
+
 export default function Home() {
-  const { current, site, activeProfile, profileId, selectProfile } = useSession();
-  const [keys, setKeys] = useState<APIKeyInfo[]>([]);
+  const { current } = useSession();
+  const [params] = useSearchParams();
+  const q = params.get("q")?.trim() ?? "";
+  const [items, setItems] = useState<FeedVideo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!current) return;
     let alive = true;
-    request<{ keys: APIKeyInfo[] }>("/api/me/keys", {
-      token: current.token,
-      profileId,
-    })
+    setLoading(true);
+    const url = `/api/videos?limit=24${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+    request<{ items: FeedVideo[] }>(url)
       .then((data) => {
-        if (alive) setKeys(data.keys);
+        if (!alive) return;
+        setItems(data.items ?? []);
+        setError("");
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (!alive) return;
+        setError(err instanceof ApiError ? err.message : "读取稿件失败");
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
     return () => {
       alive = false;
     };
-  }, [current, profileId]);
-
-  if (!current) return null;
-  const readyKeys = keys.filter((k) => k.present).length;
-  const profiles = current.profiles;
+  }, [q]);
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <span className="kicker">首页 / 推荐</span>
-          <h1>今天看什么</h1>
-          <p className="sub">
-            {site?.personalized_feed_enabled
-              ? `推荐按“${activeProfile?.name ?? "默认"}”这个画像积累。换画像等于换一条推荐线。`
-              : "个性化推荐已关闭。首页会退回全站热门，不按画像排序。"}
-          </p>
+    <div className="feed-page">
+      <div className="feed-bar">
+        <div className="chips" role="tablist" aria-label="稿件排序">
+          <span className="chip" data-active="true">
+            最新
+          </span>
+          <span className="chip" aria-disabled="true" title="画像推荐接入后开放">
+            推荐
+          </span>
+          <span className="chip" aria-disabled="true" title="热度榜接入后开放">
+            排行
+          </span>
         </div>
-        <div className="head-meta">
-          <span className="tag tag-local">本地</span>
-          <span className="tag tag-source">源平台</span>
+        <div className="feed-right">
+          {q && (
+            <span className="feed-query">
+              “{q}” 的搜索结果
+              <Link to="/">清除</Link>
+            </span>
+          )}
+          <span className="feed-count">{loading ? "正在读取" : `${items.length} 条稿件`}</span>
         </div>
       </div>
 
-      <div className="home-grid">
-        <section>
-          <div className="feed-tabs">
-            <span className="feed-tab" data-active="true">
-              推荐
-            </span>
-            <span className="feed-tab" title="接入稿件后开放">
-              最新
-            </span>
-            <span className="feed-tab" title="接入稿件后开放">
-              排行
-            </span>
-          </div>
-
-          <div className="feed-empty">
-            <div className="feed-empty-inner">
-              <span className="kicker">暂无稿件</span>
-              <h2 style={{ marginTop: 10 }}>还没有画面</h2>
-              <p>
-                解析层、发布页和详情页已经接上。放一条源链接进来，平台解析、入库，
-                播放走本站代理。播放器还在做，DASH 稿件先能看清单和统计。
-              </p>
-              <div
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  justifyContent: "center",
-                  flexWrap: "wrap",
-                  marginTop: 22,
-                }}
-              >
-                <Link to="/publish" className="btn btn-primary">
-                  发布第一条稿件
-                  <ArrowRight size={15} strokeWidth={1.8} />
-                </Link>
-                <Link to="/settings#api" className="btn">
-                  配置 API
-                </Link>
+      {loading ? (
+        <div className="video-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <div className="video-card skeleton" key={i}>
+              <div className="thumb" />
+              <div className="sk-line" />
+              <div className="sk-line short" />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="empty-block">
+          <h2>没能读到稿件</h2>
+          <p>{error}</p>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="empty-block">
+          <Play size={26} strokeWidth={1.5} />
+          <h2>{q ? "没有找到相关视频" : "这里还没有视频"}</h2>
+          <p>{q ? "换个关键词试试。" : "放一条源站链接进来，解析之后会排在这里。"}</p>
+          {current && (
+            <Link to="/publish" className="btn btn-primary">
+              发布第一条稿件
+            </Link>
+          )}
+        </div>
+      ) : (
+        <div className="video-grid">
+          {items.map((v) => (
+            <Link key={v.id} to={`/v/${v.id}`} className="video-card">
+              <div className="thumb">
+                {v.cover_url ? (
+                  <img
+                    src={v.cover_url}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="thumb-empty">
+                    <Play size={22} strokeWidth={1.4} />
+                  </div>
+                )}
+                {v.source_platform && <span className="thumb-source">{v.source_platform}</span>}
+                {v.duration_seconds > 0 && <span className="thumb-time">{duration(v.duration_seconds)}</span>}
               </div>
-            </div>
-          </div>
-        </section>
-
-        <aside>
-          <div className="side-block">
-            <div className="side-title">
-              <span className="kicker">当前画像</span>
-              <Link to="/settings#profiles" className="kicker" style={{ color: "var(--ink-2)" }}>
-                管理
-              </Link>
-            </div>
-            <div className="profile-chip">
-              <span className="dot" />
-              <div>
-                <strong>{activeProfile?.name ?? "默认"}</strong>
-                <span>
-                  {activeProfile?.is_default ? "默认画像 · 不可删除" : "独立推荐线"}
-                </span>
+              <h3>{v.title}</h3>
+              <div className="video-meta">
+                <span>{v.author_name ?? "未知作者"}</span>
+                <span>{views(v.views)} 次播放</span>
               </div>
-            </div>
-            {profiles.length > 1 && (
-              <div style={{ marginTop: 12 }}>
-                <span className="kicker">切换</span>
-                <div className="profile-switch">
-                  {profiles.map((p) => (
-                    <button
-                      key={p.id}
-                      className="profile-switch-item"
-                      data-active={p.id === profileId}
-                      onClick={() => selectProfile(p.id)}
-                    >
-                      <span>{p.name}</span>
-                      <span className="num">{p.is_default ? "DEFAULT" : p.id.slice(0, 4)}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="side-block">
-            <div className="side-title">
-              <span className="kicker">账号</span>
-              <span className="num" style={{ fontSize: 11, color: "var(--ink-3)" }}>
-                UID {current.account.uid}
-              </span>
-            </div>
-            <div className="side-row">
-              <span>API 密钥</span>
-              <span className="value">{readyKeys} / 2</span>
-            </div>
-            <div className="meter">
-              <span style={{ width: `${(readyKeys / 2) * 100}%` }} />
-            </div>
-            <div className="side-row" style={{ marginTop: 10 }}>
-              <span>账号角色</span>
-              <span className="value">{current.account.is_admin ? "管理员" : "普通用户"}</span>
-            </div>
-            <div className="side-row">
-              <span>注册时间</span>
-              <span className="value">
-                {new Date(current.account.created_at).toLocaleDateString("zh-CN")}
-              </span>
-            </div>
-          </div>
-
-          <div className="side-block">
-            <div className="side-title">
-              <span className="kicker">快捷入口</span>
-            </div>
-            <nav>
-              <Link to="/publish" className="side-link">
-                <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                  <ArrowUpRight size={15} strokeWidth={1.6} /> 发布新稿件
-                </span>
-                <ArrowUpRight size={14} strokeWidth={1.6} />
-              </Link>
-              <Link to="/settings#api" className="side-link">
-                <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                  <KeyRound size={15} strokeWidth={1.6} /> 双密钥与调用
-                </span>
-                <ArrowUpRight size={14} strokeWidth={1.6} />
-              </Link>
-              <Link to="/settings#profiles" className="side-link">
-                <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                  <Layers size={15} strokeWidth={1.6} /> 新建画像
-                </span>
-                <ArrowUpRight size={14} strokeWidth={1.6} />
-              </Link>
-              {current.account.is_admin && (
-                <Link to="/admin/settings" className="side-link">
-                  <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                    <ShieldCheck size={15} strokeWidth={1.6} /> 全站设置
-                  </span>
-                  <ArrowUpRight size={14} strokeWidth={1.6} />
-                </Link>
-              )}
-            </nav>
-          </div>
-        </aside>
-      </div>
-    </>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

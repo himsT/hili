@@ -22,8 +22,25 @@ export function Shell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState(new URLSearchParams(location.search).get("q") ?? "");
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const name = site?.site_name ?? "";
+
+  useEffect(() => {
+    setQuery(new URLSearchParams(location.search).get("q") ?? "");
+  }, [location.search]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -51,8 +68,9 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <aside className="rail">
-        <Link to="/" aria-label={name}>
+        <Link to="/" className="rail-brand" aria-label={name || "首页"}>
           <BrandMark name={name} />
+          {name && <span className="rail-brand-name">{name}</span>}
         </Link>
         <nav className="rail-nav" aria-label="主导航">
           {nav.map(({ to, label, icon: Icon }) => {
@@ -80,15 +98,26 @@ export function Shell({ children }: { children: ReactNode }) {
             className="search"
             onSubmit={(e) => {
               e.preventDefault();
-              navigate("/settings?hint=search");
+              const q = query.trim();
+              navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
             }}
             role="search"
           >
             <Search size={15} strokeWidth={1.6} />
-            <input placeholder="搜索稿件、作者" aria-label="搜索" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索视频、作者"
+              aria-label="搜索"
+            />
             <kbd>⌘K</kbd>
           </form>
           <div className="topbar-actions">
+            <Link to="/publish" className="btn btn-primary topbar-publish">
+              <Plus size={15} strokeWidth={1.8} />
+              投稿
+            </Link>
             <div style={{ position: "relative" }} ref={menuRef}>
               <button
                 className="account-btn"
