@@ -100,7 +100,7 @@ func (a *App) SetSiteSetting(ctx context.Context, key string, value any) error {
 	if _, err := a.DB.Admin.Exec(ctx,
 		`INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, now())
 		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-		key, encoded,
+		key, string(encoded),
 	); err != nil {
 		return err
 	}

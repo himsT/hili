@@ -80,6 +80,13 @@ func (d *DB) Close() {
 // The connection may have served another account a millisecond ago; a plain
 // SET would leak that account's id into RLS here.
 func (d *DB) BeginScoped(ctx context.Context, accountID int64, profileID uuid.UUID) (pgx.Tx, error) {
+	if outer, ok := Tx(ctx); ok {
+		if err := SetScope(ctx, outer, accountID, profileID); err != nil {
+			return nil, err
+		}
+		return joinedTx{Tx: outer}, nil
+	}
+
 	tx, err := d.App.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -91,9 +98,28 @@ func (d *DB) BeginScoped(ctx context.Context, accountID int64, profileID uuid.UU
 	return tx, nil
 }
 
+// joinedTx lets a service call Commit or Rollback on a transaction it joined
+// without ending the request transaction. The middleware owns the real one.
+type joinedTx struct {
+	pgx.Tx
+}
+
+func (joinedTx) Commit(context.Context) error   { return nil }
+func (joinedTx) Rollback(context.Context) error { return nil }
+
 // BeginAccountTx isolates profile listing and creation, which need the account
 // id but no single profile.
 func (d *DB) BeginAccountTx(ctx context.Context, accountID int64) (pgx.Tx, error) {
+	if outer, ok := Tx(ctx); ok {
+		if _, err := outer.Exec(ctx,
+			`SELECT set_config('app.current_account_id', $1, true)`,
+			strconv.FormatInt(accountID, 10),
+		); err != nil {
+			return nil, err
+		}
+		return joinedTx{Tx: outer}, nil
+	}
+
 	tx, err := d.App.Begin(ctx)
 	if err != nil {
 		return nil, err

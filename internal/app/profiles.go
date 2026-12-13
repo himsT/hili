@@ -58,7 +58,7 @@ func (a *App) ResolveProfile(ctx context.Context, accountID int64, requested str
 		return uuid.Nil, ErrForbidden
 	}
 	var exists bool
-	err = a.DB.App.QueryRow(ctx,
+	err = a.queryRow(ctx,
 		`SELECT true FROM profiles WHERE id = $1 AND account_id = $2 AND deleted_at IS NULL`,
 		id, accountID).Scan(&exists)
 	if isNoRows(err) {

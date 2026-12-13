@@ -107,7 +107,7 @@ func (a *App) CompleteSetup(ctx context.Context, in SetupInput, ip string) (*Ses
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO audit_logs (profile_id, account_id, action, target_type, target_id, detail, ip_address)
 		 VALUES ($1, $2, 'setup.complete', 'account', $2, $3, NULLIF($4, '')::inet)`,
-		profileID, accountID, detail, ip); err != nil {
+		profileID, accountID, string(detail), ip); err != nil {
 		return nil, err
 	}
 

@@ -62,7 +62,9 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	profiles.PATCH("/:id", s.renameProfile)
 	profiles.DELETE("/:id", s.deleteProfile)
 
-	admin := r.Group("/api/admin", s.requireAuth(), s.requireAdmin(), s.profileScope())
+	// Admin reads use the admin pool, which bypasses RLS. Auditing a write
+	// resolves the profile when needed instead of opening a second transaction.
+	admin := r.Group("/api/admin", s.requireAuth(), s.requireAdmin())
 	admin.GET("/stats", s.adminStats)
 	admin.GET("/settings", s.adminSettings)
 	admin.PATCH("/settings", s.adminUpdateSettings)

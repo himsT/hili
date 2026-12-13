@@ -169,7 +169,7 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO source_snapshots (video_id, source_platform, source_data, source_stats, fetched_at, fetch_status)
 		 VALUES ($1, $2, $3, $4, now(), 'ok')`,
-		video.ID, resolved.Platform, data, stats); err != nil {
+		video.ID, resolved.Platform, string(data), string(stats)); err != nil {
 		return nil, err
 	}
 
@@ -196,8 +196,8 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 			    audio_url, audio_headers, height, width, bandwidth,
 			    video_codec, audio_codec, mime_type, last_refreshed
 			 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())`,
-			video.ID, stream.Quality, mode, stream.URL, headers,
-			audioURL, audioHeaders, nullInt(stream.Height), nullInt(stream.Width), nullInt64(stream.Bandwidth),
+			video.ID, stream.Quality, mode, stream.URL, string(headers),
+			audioURL, string(audioHeaders), nullInt(stream.Height), nullInt(stream.Width), nullInt64(stream.Bandwidth),
 			nullable(stream.VideoCodec), nullable(stream.AudioCodec), nullable(stream.MimeType),
 		); err != nil {
 			return nil, err

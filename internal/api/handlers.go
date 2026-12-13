@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -346,8 +347,18 @@ func (s *Server) adminUpdateSettings(c *gin.Context) {
 	if !bind(c, &body) {
 		return
 	}
-	if err := s.App.UpdateSiteSettings(c.Request.Context(), currentAccount(c).ID,
-		currentProfile(c), body, c.ClientIP()); err != nil {
+	acc := currentAccount(c)
+	profileID, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id"))
+	if err != nil {
+		if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
+			fail(c, http.StatusForbidden, "profile_not_found", "Profile not found")
+			return
+		}
+		internal(c, err)
+		return
+	}
+	if err := s.App.UpdateSiteSettings(c.Request.Context(), acc.ID,
+		profileID, body, c.ClientIP()); err != nil {
 		handleErr(c, err)
 		return
 	}

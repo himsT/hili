@@ -73,8 +73,15 @@ func scanAccount(row pgx.Row) (*Account, error) {
 	return &a, nil
 }
 
+func (a *App) queryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if tx, ok := database.Tx(ctx); ok {
+		return tx.QueryRow(ctx, sql, args...)
+	}
+	return a.DB.App.QueryRow(ctx, sql, args...)
+}
+
 func (a *App) AccountByID(ctx context.Context, id int64) (*Account, error) {
-	acc, err := scanAccount(a.DB.App.QueryRow(ctx,
+	acc, err := scanAccount(a.queryRow(ctx,
 		`SELECT `+accountColumns+` FROM accounts WHERE id = $1`, id))
 	if isNoRows(err) {
 		return nil, ErrNotFound
@@ -83,7 +90,7 @@ func (a *App) AccountByID(ctx context.Context, id int64) (*Account, error) {
 }
 
 func (a *App) AccountByUID(ctx context.Context, uid int64) (*Account, error) {
-	acc, err := scanAccount(a.DB.App.QueryRow(ctx,
+	acc, err := scanAccount(a.queryRow(ctx,
 		`SELECT `+accountColumns+` FROM accounts WHERE uid = $1`, uid))
 	if isNoRows(err) {
 		return nil, ErrNotFound
@@ -221,7 +228,7 @@ func (a *App) sessionFor(ctx context.Context, acc *Account, profileID uuid.UUID)
 
 func (a *App) defaultProfileID(ctx context.Context, accountID int64) (uuid.UUID, error) {
 	var id uuid.UUID
-	err := a.DB.App.QueryRow(ctx,
+	err := a.queryRow(ctx,
 		`SELECT id FROM profiles WHERE account_id = $1 AND is_default AND deleted_at IS NULL`,
 		accountID).Scan(&id)
 	if isNoRows(err) {
@@ -349,7 +356,7 @@ func (a *App) MergeGlobalSettings(ctx context.Context, accountID int64, profileI
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE accounts SET global_settings = $2, updated_at = now() WHERE id = $1`,
-		accountID, encoded); err != nil {
+		accountID, string(encoded)); err != nil {
 		return nil, err
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "account.settings_change", "account", accountID,

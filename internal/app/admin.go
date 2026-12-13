@@ -76,10 +76,14 @@ func (a *App) UpdateSiteSettings(ctx context.Context, accountID int64, profileID
 	defer tx.Rollback(ctx)
 
 	for key, value := range updates {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, now())
 			 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-			key, value); err != nil {
+			key, string(encoded)); err != nil {
 			return err
 		}
 	}
@@ -90,7 +94,7 @@ func (a *App) UpdateSiteSettings(ctx context.Context, accountID int64, profileID
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO audit_logs (profile_id, account_id, action, target_type, detail, ip_address)
 		 VALUES ($1, $2, 'admin.settings_change', 'site', $3, NULLIF($4, '')::inet)`,
-		profileID, accountID, detail, ip); err != nil {
+		profileID, accountID, string(detail), ip); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
