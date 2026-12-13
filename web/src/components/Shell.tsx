@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Settings as SettingsIcon,
+  Star,
   TrendingUp,
   UserRound,
   X,
@@ -212,6 +213,14 @@ export function Shell({ children }: { children: ReactNode }) {
                     >
                       <UserRound size={15} strokeWidth={1.7} />
                       <span>我的空间</span>
+                    </Link>
+                    <Link
+                      to="/library"
+                      className="account-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <Star size={15} strokeWidth={1.7} />
+                      <span>我的收藏</span>
                     </Link>
                     <Link
                       to="/settings"

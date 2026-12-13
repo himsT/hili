@@ -362,3 +362,7 @@ export type AdminBlocked = {
   streams: number;
   last_refreshed: string | null;
 };
+
+export type LibraryItem = FeedVideo & {
+  saved_at: string;
+};

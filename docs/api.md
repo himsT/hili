@@ -625,6 +625,14 @@ X-Api-Key2: hk1_...
 
 成功 `204`。
 
+### `GET /api/me/library?kind=favorite&page=1&page_size=24`
+
+需要 Bearer 令牌和画像。返回当前画像收藏或点赞的公开稿件，按互动时间倒序。`kind` 为 `favorite` 或 `like`。
+
+```json
+{ "items": [ { "id": 4, "title": "标题", "saved_at": "..." } ], "total": 1, "page": 1 }
+```
+
 ### `GET /api/me/continue?limit=12`
 
 需要 Bearer 令牌。返回当前画像最近观看、未看完的稿件。

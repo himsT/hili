@@ -84,6 +84,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.POST("/me/password", s.changePassword)
 	me.PATCH("/me/settings", s.changeGlobalSettings)
 	me.PATCH("/me/space", s.updateSpace)
+	me.GET("/library", s.library)
 	me.GET("/notifications", s.notifications)
 	me.GET("/notifications/unread", s.notificationUnread)
 	me.POST("/notifications/:id/read", s.readNotification)

@@ -4163,3 +4163,9 @@
     display: none;
   }
 }
+
+.rank-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
