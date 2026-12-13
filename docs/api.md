@@ -406,6 +406,66 @@ X-Api-Key2: hk1_...
 - 目标地址解析到内网：返回 `502`。
 - 流内容不落盘，直接转发。
 
+### `POST /api/videos/:id/reactions`
+
+需要 Bearer 令牌。`type` 为 `like`、`favorite`、`coin`、`share`。
+
+- `like`、`favorite` 是开关，返回 `active`。
+- `coin` 每次加一枚，最多两枚。
+- `share` 只追加事件。
+
+```json
+{ "type": "like" }
+```
+
+```json
+{ "active": true, "local": { "likes": 1, "comments": 0, "favorites": 0, "coins": 0, "shares": 0, "views": 0 } }
+```
+
+### `GET /api/videos/:id/viewer`
+
+需要 Bearer 令牌。返回当前画像对这条稿件的状态。
+
+```json
+{ "liked": true, "favorited": false, "coins": 0 }
+```
+
+### `GET /api/videos/:id/comments?page=1&page_size=20`
+
+公开。`is_mine` 只在带有效令牌和画像时可能为 true。按时间倒序。源平台评论首期不拉。
+
+```json
+{
+  "comments": [
+    {
+      "id": 1,
+      "parent_id": null,
+      "content": "第一条评论",
+      "author_uid": 1,
+      "author_name": "preview",
+      "is_mine": true,
+      "created_at": "..."
+    }
+  ],
+  "total": 1,
+  "page": 1
+}
+```
+
+### `POST /api/videos/:id/comments`
+
+需要 Bearer 令牌。正文 1 到 1000 字。
+
+```json
+{ "content": "说点什么" }
+```
+
+成功 `201`，返回 `{ "comment": {...} }`。
+
+### `DELETE /api/comments/:id`
+
+需要 Bearer 令牌。只能删当前画像自己的评论。成功 `204`。
+
 ## 账号级 API
 
 ### `GET /api/v1/me`

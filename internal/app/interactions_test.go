@@ -59,7 +59,12 @@ func TestInteractionsFlow(t *testing.T) {
 		t.Fatalf("publish: %v", err)
 	}
 
-	state, err := a.ViewerReactions(ctx, profileID, video.ID)
+	stateTx, err := db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := a.ViewerReactions(database.WithTx(ctx, stateTx), profileID, video.ID)
+	_ = stateTx.Rollback(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +76,12 @@ func TestInteractionsFlow(t *testing.T) {
 	if err != nil || !active || stats.Likes != 1 {
 		t.Fatalf("like: stats=%+v active=%v err=%v", stats, active, err)
 	}
-	state, _ = a.ViewerReactions(ctx, profileID, video.ID)
+	stateTx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _ = a.ViewerReactions(database.WithTx(ctx, stateTx), profileID, video.ID)
+	_ = stateTx.Rollback(ctx)
 	if !state.Liked {
 		t.Fatal("viewer state did not record like")
 	}
