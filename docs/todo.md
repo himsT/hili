@@ -10,6 +10,7 @@
 - [x] 前端 `tsc --noEmit` 通过，0 个类型错误。
 - [x] Vite 生产构建已在 GitHub Actions 跑通，`web/dist` 作为构建产物上传。
 - [ ] 浏览器渲染验收未做。没有可用的 Chromium，1440 / 1024 / 390 三档需要下一轮补截图。
+- [x] 浅色主题改版完成，前端构建在 CI 通过。
 - [x] CI：https://github.com/himsT/hili/actions/workflows/ci.yml
 
 ## 阶段 0：工程底座
@@ -87,7 +88,10 @@
 - [x] 发布/详情/清单/流代理的数据库流程测试（CI 里跑）。
 - [ ] 直链刷新状态机：5 分钟内 2 次且距上次刷新 20 分钟才刷新。
 - [ ] 后台受阻统计图表。
-- [ ] 用真实源跑一次解析，确认字段与格式。
+- [x] B 站公开 API 兜底：解析 BV、获取 DASH 直链与统计，绕开视频页 412。
+- [x] B 站 DASH 的 `segment_base` 初始化范围与索引范围写入 MPD。
+- [x] 用真实 YouTube 与 B 站源各解析一次，B 站流代理 Range 返回 206。
+- [ ] 用真实 B 站源在浏览器里完整播放一次，确认 dash.js 对 SegmentBase 的处理。
 
 ## 阶段 4：稿件与播放
 

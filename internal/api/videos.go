@@ -168,12 +168,12 @@ func (s *Server) stream(c *gin.Context) {
 	defer resp.Body.Close()
 
 	media.CopyResponseHeaders(c.Writer.Header(), resp.Header)
-	if c.Writer.Header().Get("Content-Type") == "" {
-		if kind == "audio" {
-			c.Writer.Header().Set("Content-Type", "audio/mp4")
-		} else {
-			c.Writer.Header().Set("Content-Type", "video/mp4")
-		}
+	// Some CDNs label audio-only m4s as video/mp4. The element kind is more
+	// trustworthy here; dash.js already knows the track from the manifest.
+	if kind == "audio" {
+		c.Writer.Header().Set("Content-Type", "audio/mp4")
+	} else if c.Writer.Header().Get("Content-Type") == "" {
+		c.Writer.Header().Set("Content-Type", "video/mp4")
 	}
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Accel-Buffering", "no")
