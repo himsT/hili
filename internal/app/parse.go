@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -108,6 +109,10 @@ type StreamPreview struct {
 // one-time token that PublishParsed can use, so the source is not fetched
 // twice while the user edits the fields.
 func (a *App) PrepareParse(ctx context.Context, accountID int64, rawURL string) (*SourcePreview, error) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return nil, Invalid("a source link is required")
+	}
 	if a.Source == nil {
 		return nil, Invalid("source resolver is not configured")
 	}
