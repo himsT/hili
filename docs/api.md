@@ -650,9 +650,9 @@ X-Api-Key2: hk1_...
 
 个性化推荐开启时，该稿件从当前画像的首页流和搜索结果里消失；关掉个性化推荐后仍然记录，但不再影响列表。
 
-### `GET /api/videos/:id/comments?page=1&page_size=20`
+### `GET /api/videos/:id/comments?page=1&page_size=20&sort=new`
 
-公开。`is_mine` 只在带有效令牌和画像时可能为 true。按时间倒序。源平台评论首期不拉。
+公开。`is_mine` 和 `liked` 只在带有效令牌和画像时可能为 true。只分页顶层评论，每页附带这些顶层评论的回复（一层）。`sort` 为 `new`（默认）或 `hot`（点赞多的在前，再按时间）。
 
 带有效令牌时按账号的黑名单过滤：屏蔽账号的评论和命中关键词的评论不返回，`total` 也是过滤后的数量，翻页不会对不上。
 
@@ -666,23 +666,36 @@ X-Api-Key2: hk1_...
       "author_uid": 1,
       "author_name": "preview",
       "is_mine": true,
+      "likes": 2,
+      "liked": false,
+      "parent_id": null,
       "created_at": "..."
     }
   ],
-  "total": 1,
+  "total": 3,
   "page": 1
 }
 ```
 
+`total` 是过滤后的全部评论数（含回复）。回复项的 `parent_id` 指向顶层评论。
+
 ### `POST /api/videos/:id/comments`
 
-需要 Bearer 令牌。正文 1 到 1000 字。
+需要 Bearer 令牌。正文 1 到 1000 字。带 `parent_id` 时是回复，只允许回复顶层评论，二层回复返回 `400`。
 
 ```json
-{ "content": "说点什么" }
+{ "content": "说点什么", "parent_id": null }
 ```
 
 成功 `201`，返回 `{ "comment": {...} }`。
+
+### `POST /api/comments/:id/like`
+
+需要 Bearer 令牌和画像。切换点赞，返回新状态与总数。
+
+```json
+{ "liked": true, "likes": 3 }
+```
 
 ### `DELETE /api/comments/:id`
 

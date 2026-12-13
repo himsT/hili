@@ -39,6 +39,8 @@ type Comment struct {
 	AuthorUID  int64     `json:"author_uid"`
 	AuthorName string    `json:"author_name"`
 	IsMine     bool      `json:"is_mine"`
+	Likes      int64     `json:"likes"`
+	Liked      bool      `json:"liked"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
@@ -153,6 +155,13 @@ func (a *App) ViewerReactions(ctx context.Context, profileID uuid.UUID, videoID 
 }
 
 func (a *App) AddComment(ctx context.Context, accountID int64, profileID uuid.UUID, videoID int64, content, ip string) (*Comment, error) {
+	return a.AddCommentTo(ctx, accountID, profileID, videoID, nil, content, ip)
+}
+
+// AddCommentTo creates a top-level comment or one reply. Replies are limited
+// to one level: a parent that already has a parent is rejected.
+func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.UUID, videoID int64,
+	parentID *int64, content, ip string) (*Comment, error) {
 	content = strings.TrimSpace(content)
 	if n := len([]rune(content)); n < 1 || n > 1000 {
 		return nil, Invalid("comment must be 1 to 1000 characters")
@@ -168,11 +177,28 @@ func (a *App) AddComment(ctx context.Context, accountID int64, profileID uuid.UU
 		return nil, err
 	}
 
+	if parentID != nil {
+		var grandParent *int64
+		err := tx.QueryRow(ctx,
+			`SELECT parent_id FROM profile_comments
+			 WHERE id = $1 AND video_id = $2 AND deleted_at IS NULL`,
+			*parentID, videoID).Scan(&grandParent)
+		if isNoRows(err) {
+			return nil, Invalid("the comment being replied to does not exist")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if grandParent != nil {
+			return nil, Invalid("replies can only go one level deep")
+		}
+	}
+
 	var c Comment
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO profile_comments (profile_id, video_id, content)
-		 VALUES ($1, $2, $3) RETURNING id, parent_id, content, created_at`,
-		profileID, videoID, content).Scan(&c.ID, &c.ParentID, &c.Content, &c.CreatedAt); err != nil {
+		`INSERT INTO profile_comments (profile_id, video_id, parent_id, content)
+		 VALUES ($1, $2, $3, $4) RETURNING id, parent_id, content, created_at`,
+		profileID, videoID, parentID, content).Scan(&c.ID, &c.ParentID, &c.Content, &c.CreatedAt); err != nil {
 		return nil, err
 	}
 	c.IsMine = true
@@ -187,7 +213,7 @@ func (a *App) AddComment(ctx context.Context, accountID int64, profileID uuid.UU
 	c.AuthorUID, c.AuthorName = uid, name
 
 	if err := a.LogTx(ctx, tx, accountID, profileID, "comment.create", "comment", c.ID,
-		map[string]any{"video_id": videoID}, ip); err != nil {
+		map[string]any{"video_id": videoID, "parent_id": parentID}, ip); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -225,15 +251,23 @@ func (a *App) Comments(ctx context.Context, videoID int64, limit, offset int) ([
 	return a.CommentsVisible(ctx, videoID, limit, offset, Blacklist{})
 }
 
-// CommentsVisible hides comments from blocked accounts and comments that hit
-// a keyword. The definer function also returns the filtered total, so "load
-// more" counts match what the viewer can actually see.
+// CommentsVisible keeps the old call shape for the blacklist tests.
 func (a *App) CommentsVisible(ctx context.Context, videoID int64, limit, offset int, bl Blacklist) ([]Comment, int, error) {
+	return a.CommentsPage(ctx, videoID, limit, offset, "new", bl)
+}
+
+// CommentsPage paginates top-level comments and returns their replies with
+// each page. Sorting is "new" or "hot" (likes first, then time).
+func (a *App) CommentsPage(ctx context.Context, videoID int64, limit, offset int, sortBy string,
+	bl Blacklist) ([]Comment, int, error) {
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
 	if offset < 0 {
 		offset = 0
+	}
+	if sortBy != "hot" {
+		sortBy = "new"
 	}
 	q := a.q(ctx)
 	if err := a.ensurePublicVideo(ctx, q, videoID); err != nil {
@@ -242,28 +276,106 @@ func (a *App) CommentsVisible(ctx context.Context, videoID int64, limit, offset 
 
 	users, keywords := bl.lists()
 	rows, err := q.Query(ctx,
-		`SELECT id, parent_id, content, author_uid, author_name, is_mine, created_at, total
-		 FROM video_comments_visible($1, $2, $3, $4, $5)`,
-		videoID, users, keywords, limit, offset)
+		`SELECT id, parent_id, content, author_uid, author_name, is_mine, created_at, total, likes, liked
+		 FROM video_comments_page($1, $2, $3, $4, $5, $6)`,
+		videoID, users, keywords, sortBy, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 
 	out := make([]Comment, 0, limit)
+	parents := make([]int64, 0, limit)
 	var total int64
 	for rows.Next() {
 		var c Comment
 		if err := rows.Scan(&c.ID, &c.ParentID, &c.Content, &c.AuthorUID,
-			&c.AuthorName, &c.IsMine, &c.CreatedAt, &total); err != nil {
+			&c.AuthorName, &c.IsMine, &c.CreatedAt, &total, &c.Likes, &c.Liked); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, c)
+		parents = append(parents, c.ID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
+	if len(parents) == 0 {
+		return out, int(total), nil
+	}
+
+	replyRows, err := q.Query(ctx,
+		`SELECT id, parent_id, content, author_uid, author_name, is_mine, created_at, likes, liked
+		 FROM video_comment_replies($1, $2, $3)`, parents, users, keywords)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer replyRows.Close()
+	for replyRows.Next() {
+		var c Comment
+		if err := replyRows.Scan(&c.ID, &c.ParentID, &c.Content, &c.AuthorUID,
+			&c.AuthorName, &c.IsMine, &c.CreatedAt, &c.Likes, &c.Liked); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, c)
+	}
+	if err := replyRows.Err(); err != nil {
+		return nil, 0, err
+	}
 	return out, int(total), nil
+}
+
+// ToggleCommentLike flips one like for the current profile and returns the new
+// state with the total count for the comment.
+func (a *App) ToggleCommentLike(ctx context.Context, accountID int64, profileID uuid.UUID,
+	commentID int64, ip string) (bool, int64, error) {
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return false, 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	var videoID int64
+	err = tx.QueryRow(ctx,
+		`SELECT video_id FROM profile_comments WHERE id = $1 AND deleted_at IS NULL`, commentID).Scan(&videoID)
+	if isNoRows(err) {
+		return false, 0, ErrNotFound
+	}
+	if err != nil {
+		return false, 0, err
+	}
+
+	tag, err := tx.Exec(ctx,
+		`DELETE FROM comment_likes WHERE profile_id = $1 AND comment_id = $2`,
+		profileID, commentID)
+	if err != nil {
+		return false, 0, err
+	}
+	liked := tag.RowsAffected() == 0
+	if liked {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO comment_likes (profile_id, comment_id) VALUES ($1, $2)
+			 ON CONFLICT DO NOTHING`, profileID, commentID); err != nil {
+			return false, 0, err
+		}
+	}
+
+	var count int64
+	if err := tx.QueryRow(ctx, `SELECT comment_like_count($1)`, commentID).Scan(&count); err != nil {
+		return false, 0, err
+	}
+
+	action := "comment.unlike"
+	if liked {
+		action = "comment.like"
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, action, "comment", commentID,
+		map[string]any{"video_id": videoID, "likes": count}, ip); err != nil {
+		return false, 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, 0, err
+	}
+	return liked, count, nil
 }
 
 func (a *App) DeleteComment(ctx context.Context, accountID int64, profileID uuid.UUID, commentID int64, ip string) error {
@@ -274,13 +386,22 @@ func (a *App) DeleteComment(ctx context.Context, accountID int64, profileID uuid
 	defer tx.Rollback(ctx)
 
 	var videoID int64
+	var parentID *int64
 	err = tx.QueryRow(ctx,
-		`DELETE FROM profile_comments WHERE id = $1 RETURNING video_id`, commentID).Scan(&videoID)
+		`DELETE FROM profile_comments WHERE id = $1 RETURNING video_id, parent_id`,
+		commentID).Scan(&videoID, &parentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	if parentID == nil {
+		if _, err := tx.Exec(ctx,
+			`UPDATE profile_comments SET deleted_at = now()
+			 WHERE parent_id = $1 AND deleted_at IS NULL`, commentID); err != nil {
+			return err
+		}
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "comment.delete", "comment", commentID,
 		map[string]any{"video_id": videoID}, ip); err != nil {

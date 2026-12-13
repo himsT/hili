@@ -88,6 +88,10 @@ export default function Watch() {
   const [commentText, setCommentText] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentError, setCommentError] = useState("");
+  const [sortBy, setSortBy] = useState<"new" | "hot">("new");
+  const [replyTo, setReplyTo] = useState<number | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [replyBusy, setReplyBusy] = useState(false);
   const [actionNote, setActionNote] = useState("");
 
   useEffect(() => {
@@ -115,6 +119,9 @@ export default function Watch() {
 
   useEffect(() => {
     lastSaved.current = 0;
+    setSortBy("new");
+    setReplyTo(null);
+    setReplyText("");
   }, [id]);
 
   useEffect(() => {
@@ -151,7 +158,7 @@ export default function Watch() {
   useEffect(() => {
     let alive = true;
     request<{ comments: Comment[]; total: number }>(
-      `/api/videos/${id}/comments?page=1&page_size=20`,
+      `/api/videos/${id}/comments?page=1&page_size=20&sort=${sortBy}`,
       current ? { token: current.token, profileId } : {},
     )
       .then((data) => {
@@ -164,7 +171,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id, current, profileId]);
+  }, [id, current, profileId, sortBy]);
 
   useEffect(() => {
     let alive = true;
@@ -319,24 +326,30 @@ export default function Watch() {
     }
   }
 
+  async function reloadThread() {
+    const data = await request<{ comments: Comment[]; total: number }>(
+      `/api/videos/${video.id}/comments?page=1&page_size=20&sort=${sortBy}`,
+      current ? { token: current.token, profileId } : {},
+    );
+    setComments(data.comments ?? []);
+    setCommentTotal(data.total ?? 0);
+    setCommentPage(1);
+  }
+
   async function submitComment(e: FormEvent) {
     e.preventDefault();
     if (!current || !commentText.trim()) return;
     setCommentBusy(true);
     setCommentError("");
     try {
-      const data = await request<{ comment: Comment }>(
-        `/api/videos/${video.id}/comments`,
-        {
-          method: "POST",
-          token: current.token,
-          profileId,
-          body: { content: commentText.trim() },
-        },
-      );
-      setComments((prev) => [data.comment, ...prev]);
-      setCommentTotal((n) => n + 1);
+      await request(`/api/videos/${video.id}/comments`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { content: commentText.trim() },
+      });
       setCommentText("");
+      await reloadThread();
       setDetail((prev) =>
         prev ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } } : prev,
       );
@@ -344,6 +357,49 @@ export default function Watch() {
       setCommentError(err instanceof ApiError ? err.message : "评论失败");
     } finally {
       setCommentBusy(false);
+    }
+  }
+
+  async function submitReply(e: FormEvent, parent: Comment) {
+    e.preventDefault();
+    if (!current || !replyText.trim()) return;
+    setReplyBusy(true);
+    setCommentError("");
+    try {
+      await request(`/api/videos/${video.id}/comments`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { content: replyText.trim(), parent_id: parent.id },
+      });
+      setReplyText("");
+      setReplyTo(null);
+      await reloadThread();
+      setDetail((prev) =>
+        prev ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } } : prev,
+      );
+    } catch (err) {
+      setCommentError(err instanceof ApiError ? err.message : "回复失败");
+    } finally {
+      setReplyBusy(false);
+    }
+  }
+
+  async function toggleCommentLike(comment: Comment) {
+    if (!current) {
+      navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+      return;
+    }
+    try {
+      const data = await request<{ liked: boolean; likes: number }>(
+        `/api/comments/${comment.id}/like`,
+        { method: "POST", token: current.token, profileId },
+      );
+      setComments((prev) =>
+        prev.map((c) => (c.id === comment.id ? { ...c, liked: data.liked, likes: data.likes } : c)),
+      );
+    } catch (err) {
+      setCommentError(err instanceof ApiError ? err.message : "点赞失败");
     }
   }
 
@@ -355,8 +411,7 @@ export default function Watch() {
         token: current.token,
         profileId,
       });
-      setComments((prev) => prev.filter((c) => c.id !== comment.id));
-      setCommentTotal((n) => Math.max(0, n - 1));
+      await reloadThread();
       setDetail((prev) =>
         prev
           ? { ...prev, local: { ...prev.local, comments: Math.max(0, prev.local.comments - 1) } }
@@ -371,7 +426,7 @@ export default function Watch() {
     const next = commentPage + 1;
     try {
       const data = await request<{ comments: Comment[]; total: number }>(
-        `/api/videos/${video.id}/comments?page=${next}&page_size=20`,
+        `/api/videos/${video.id}/comments?page=${next}&page_size=20&sort=${sortBy}`,
         current ? { token: current.token, profileId } : {},
       );
       setComments((prev) => [...prev, ...(data.comments ?? [])]);
@@ -380,6 +435,88 @@ export default function Watch() {
     } catch {
       // keep the current page on failure
     }
+  }
+
+  const topComments = comments.filter((c) => c.parent_id === null);
+  const repliesOf = (id: number) => comments.filter((c) => c.parent_id === id);
+
+  function renderComment(c: Comment, reply = false) {
+    return (
+      <article key={c.id} className={reply ? "comment-item comment-reply-item" : "comment-item"}>
+        <Avatar name={c.author_name} size={reply ? 26 : 32} />
+        <div className="comment-body">
+          <div className="comment-meta">
+            <Link to={`/u/${c.author_uid}`} className="comment-author">
+              {c.author_name}
+            </Link>
+            <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
+          </div>
+          <p>{c.content}</p>
+          <div className="comment-actions">
+            <button
+              type="button"
+              className="comment-like"
+              data-active={c.liked}
+              onClick={() => toggleCommentLike(c)}
+              aria-label={c.liked ? "取消点赞" : "点赞"}
+            >
+              <Heart size={12} strokeWidth={1.8} />
+              {c.likes > 0 ? c.likes : "赞"}
+            </button>
+            {!reply && (
+              <button
+                type="button"
+                className="comment-reply"
+                onClick={() => {
+                  setReplyTo(replyTo === c.id ? null : c.id);
+                  setReplyText("");
+                }}
+              >
+                回复
+              </button>
+            )}
+            {c.is_mine && (
+              <button
+                type="button"
+                className="comment-delete"
+                onClick={() => removeComment(c)}
+                aria-label="删除评论"
+              >
+                <Trash2 size={12} strokeWidth={1.7} />
+                删除
+              </button>
+            )}
+          </div>
+          {!reply && replyTo === c.id && (
+            <form className="reply-form" onSubmit={(e) => submitReply(e, c)}>
+              <textarea
+                className="textarea"
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                placeholder={`回复 ${c.author_name}`}
+                maxLength={1000}
+                rows={2}
+                autoFocus
+              />
+              <div className="reply-foot">
+                <span className="hint">{replyText.length} / 1000</span>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button type="button" className="btn btn-quiet" onClick={() => setReplyTo(null)}>
+                    取消
+                  </button>
+                  <button className="btn btn-primary" disabled={replyBusy || !replyText.trim()}>
+                    {replyBusy ? "发送中" : "回复"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+          {!reply && repliesOf(c.id).length > 0 && (
+            <div className="reply-list">{repliesOf(c.id).map((r) => renderComment(r, true))}</div>
+          )}
+        </div>
+      </article>
+    );
   }
 
   return (
@@ -592,7 +729,20 @@ export default function Watch() {
                 评论
                 <span className="num">{commentTotal}</span>
               </h2>
-              <span className="hint">按时间倒序</span>
+              <div className="comment-sort" role="group" aria-label="评论排序">
+                <button
+                  data-active={sortBy === "new"}
+                  onClick={() => {
+                    setSortBy("new");
+                    setReplyTo(null);
+                  }}
+                >
+                  最新
+                </button>
+                <button data-active={sortBy === "hot"} onClick={() => setSortBy("hot")}>
+                  最热
+                </button>
+              </div>
             </div>
 
             {current ? (
@@ -627,30 +777,8 @@ export default function Watch() {
             )}
 
             <div className="comment-list">
-              {comments.length === 0 && <p className="hint">还没有评论。</p>}
-              {comments.map((c) => (
-                <article className="comment-item" key={c.id}>
-                  <Avatar name={c.author_name} size={32} />
-                  <div className="comment-body">
-                    <div className="comment-meta">
-                      <Link to={`/u/${c.author_uid}`} className="comment-author">
-                        {c.author_name}
-                      </Link>
-                      <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
-                      {c.is_mine && (
-                        <button
-                          className="btn btn-quiet"
-                          onClick={() => removeComment(c)}
-                          aria-label="删除评论"
-                        >
-                          <Trash2 size={13} strokeWidth={1.7} />
-                        </button>
-                      )}
-                    </div>
-                    <p>{c.content}</p>
-                  </div>
-                </article>
-              ))}
+              {topComments.length === 0 && <p className="hint">还没有评论。</p>}
+              {topComments.map((c) => renderComment(c))}
               {comments.length < commentTotal && (
                 <button className="btn btn-quiet" onClick={loadMoreComments}>
                   加载更多

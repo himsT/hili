@@ -192,6 +192,8 @@ export type Comment = {
   author_uid: number;
   author_name: string;
   is_mine: boolean;
+  likes: number;
+  liked: boolean;
   created_at: string;
 };
 

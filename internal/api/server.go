@@ -70,6 +70,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	comments := r.Group("/api/comments", s.requireAuth(), s.profileScope())
 	comments.DELETE("/:id", s.deleteComment)
+	comments.POST("/:id/like", s.toggleCommentLike)
 
 	me := r.Group("/api", s.requireAuth(), s.profileScope())
 	me.GET("/me", s.me)

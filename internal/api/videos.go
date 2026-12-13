@@ -332,7 +332,8 @@ func (s *Server) comments(c *gin.Context) {
 	if acc := currentAccount(c); acc != nil {
 		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
 	}
-	items, total, err := s.App.CommentsVisible(c.Request.Context(), id, limit, (page-1)*limit, bl)
+	items, total, err := s.App.CommentsPage(c.Request.Context(), id, limit, (page-1)*limit,
+		c.DefaultQuery("sort", "new"), bl)
 	if err != nil {
 		handleErr(c, err)
 		return
@@ -359,18 +360,35 @@ func (s *Server) postComment(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Content string `json:"content"`
+		Content  string `json:"content"`
+		ParentID *int64 `json:"parent_id"`
 	}
 	if !bind(c, &body) {
 		return
 	}
 	acc := currentAccount(c)
-	comment, err := s.App.AddComment(c.Request.Context(), acc.ID, currentProfile(c), id, body.Content, c.ClientIP())
+	comment, err := s.App.AddCommentTo(c.Request.Context(), acc.ID, currentProfile(c), id,
+		body.ParentID, body.Content, c.ClientIP())
 	if err != nil {
 		handleErr(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"comment": comment})
+}
+
+func (s *Server) toggleCommentLike(c *gin.Context) {
+	commentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || commentID <= 0 {
+		fail(c, http.StatusBadRequest, "invalid_id", "Comment id is not valid")
+		return
+	}
+	acc := currentAccount(c)
+	liked, count, err := s.App.ToggleCommentLike(c.Request.Context(), acc.ID, currentProfile(c), commentID, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"liked": liked, "likes": count})
 }
 
 func (s *Server) deleteComment(c *gin.Context) {
