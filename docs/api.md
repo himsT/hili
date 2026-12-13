@@ -644,6 +644,22 @@ X-Api-Key2: hk1_...
 }
 ```
 
+### `GET /api/videos/:id/stats?days=30`
+
+需要 Bearer 令牌，只有稿件作者能读。返回全量总计和按天序列，`days` 取 1 到 90。
+
+```json
+{
+  "video": { "id": 4, "content_type": "video", "title": "标题", "cover_url": "https://..." },
+  "totals": { "likes": 3, "comments": 1, "favorites": 2, "coins": 0, "shares": 0, "views": 15 },
+  "days": [
+    { "date": "2026-12-01", "views": 2, "likes": 1, "comments": 0, "favorites": 0, "coins": 0, "shares": 0 }
+  ]
+}
+```
+
+序列通过 definer 函数统计，不返回任何画像或账号信息。别人读时返回 404。
+
 ### `POST /api/videos/:id/not-interested`
 
 需要 Bearer 令牌和 `X-Profile-Id`。记录一次“不感兴趣”，同画像重复调用只保留一条。成功 `204`。

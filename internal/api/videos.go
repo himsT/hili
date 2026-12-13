@@ -341,6 +341,21 @@ func (s *Server) comments(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"comments": items, "total": total, "page": page})
 }
 
+func (s *Server) videoStats(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	days, _ := strconv.Atoi(c.DefaultQuery("days", "30"))
+	acc := currentAccount(c)
+	stats, err := s.App.VideoStats(c.Request.Context(), acc.UID, id, days)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, stats)
+}
+
 func (s *Server) markNotInterested(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

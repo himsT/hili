@@ -9,6 +9,7 @@ import Settings from "./pages/Settings";
 import AdminSettings from "./pages/AdminSettings";
 import Admin from "./pages/Admin";
 import Rank from "./pages/Rank";
+import Stats from "./pages/Stats";
 import Publish from "./pages/Publish";
 import PublishPost from "./pages/PublishPost";
 import Watch from "./pages/Watch";
@@ -87,6 +88,14 @@ export default function App() {
         element={
           <Shell>
             <PublishPost />
+          </Shell>
+        }
+      />
+      <Route
+        path="/v/:id/stats"
+        element={
+          <Shell>
+            <Stats />
           </Shell>
         }
       />

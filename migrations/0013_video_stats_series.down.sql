@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS video_stats_series(BIGINT, INT);

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } 
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
+  BarChart3,
   CircleDollarSign,
   ExternalLink,
   EyeOff,
@@ -676,6 +677,12 @@ export default function Watch() {
             <div className="post-meta">
               <Link to={`/u/${video.uploader_uid}`}>{video.author_name ?? "未知作者"}</Link>
               <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
+              {current?.account.uid === video.uploader_uid && (
+                <Link to={`/v/${video.id}/stats`} className="stats-link">
+                  <BarChart3 size={12} strokeWidth={1.7} />
+                  数据
+                </Link>
+              )}
             </div>
             {video.description && <p className="post-lead">{video.description}</p>}
           </div>
@@ -706,6 +713,12 @@ export default function Watch() {
                   </a>
                 )}
                 <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
+                {current?.account.uid === video.uploader_uid && (
+                  <Link to={`/v/${video.id}/stats`} className="stats-link">
+                    <BarChart3 size={12} strokeWidth={1.7} />
+                    数据
+                  </Link>
+                )}
               </div>
             </>
           )}

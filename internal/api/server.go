@@ -42,6 +42,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/videos/:id", s.publicVideo)
 	r.GET("/api/videos/:id/comments", s.optionalAuth(), s.optionalProfileScope(), s.comments)
 	r.GET("/api/videos/:id/danmaku", s.listDanmaku)
+	r.GET("/api/videos/:id/stats", s.requireAuth(), s.videoStats)
 	r.GET("/api/emojis", s.optionalAuth(), s.optionalProfileScope(), s.listEmojis)
 	r.GET("/api/manifest/:file", s.manifest)
 	r.GET("/api/stream/:id/:quality/:kind", s.stream)

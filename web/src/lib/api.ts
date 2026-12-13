@@ -314,3 +314,24 @@ export type Emoji = {
   is_mine: boolean;
   created_at: string;
 };
+
+export type StatDay = {
+  date: string;
+  views: number;
+  likes: number;
+  comments: number;
+  favorites: number;
+  coins: number;
+  shares: number;
+};
+
+export type VideoStats = {
+  video: {
+    id: number;
+    content_type: "video" | "text" | "image_text";
+    title: string;
+    cover_url: string | null;
+  };
+  totals: LocalStats;
+  days: StatDay[];
+};
