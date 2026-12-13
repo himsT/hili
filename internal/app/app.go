@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 
 	"hili/internal/config"
 	"hili/internal/database"
+	"hili/internal/source"
 )
 
 var (
@@ -28,15 +30,27 @@ func Invalid(msg string) error { return &ValidationError{Message: msg} }
 type App struct {
 	DB       *database.DB
 	Cfg      config.Config
+	Source   SourceResolver
 	settings *settingsCache
 }
 
+// SourceResolver is implemented by source.YTDLP. Tests substitute a fixture.
+type SourceResolver interface {
+	Resolve(ctx context.Context, rawURL string) (*source.Result, error)
+}
+
 func New(db *database.DB, cfg config.Config) *App {
-	return &App{
+	a := &App{
 		DB:       db,
 		Cfg:      cfg,
 		settings: newSettingsCache(db, 30*time.Second),
 	}
+	a.Source = source.NewYTDLP(
+		cfg.Parsing.YtdlpConcurrency,
+		time.Duration(cfg.Parsing.ParseTimeoutSeconds)*time.Second,
+		time.Duration(cfg.Parsing.SocketTimeoutSeconds)*time.Second,
+	)
+	return a
 }
 
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

@@ -11,16 +11,18 @@ import (
 
 	"hili/internal/app"
 	"hili/internal/config"
+	"hili/internal/media"
 )
 
 type Server struct {
-	App *app.App
-	Cfg config.Config
+	App   *app.App
+	Cfg   config.Config
+	Media *media.Proxy
 }
 
 func New(a *app.App, cfg config.Config) *gin.Engine {
 	gin.SetMode(cfg.Server.Mode)
-	s := &Server{App: a, Cfg: cfg}
+	s := &Server{App: a, Cfg: cfg, Media: media.New()}
 
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors())
@@ -31,9 +33,17 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/setup/status", s.setupStatus)
 	r.POST("/api/setup", s.rateLimit("setup", 5), s.setupComplete)
 
+	r.GET("/api/videos/:id", s.publicVideo)
+	r.GET("/api/manifest/:file", s.manifest)
+	r.GET("/api/stream/:id/:quality/:kind", s.stream)
+	r.HEAD("/api/stream/:id/:quality/:kind", s.stream)
+
 	authRoutes := r.Group("/api/auth", s.rateLimit("auth", 10))
 	authRoutes.POST("/register", s.register)
 	authRoutes.POST("/login", s.login)
+
+	publish := r.Group("/api/videos", s.requireAuth())
+	publish.POST("", s.publishVideo)
 
 	me := r.Group("/api", s.requireAuth(), s.profileScope())
 	me.GET("/me", s.me)

@@ -77,8 +77,8 @@ jobs:
         run: psql -h 127.0.0.1 -U postgres -d hili -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_trgm"
       - name: Apply migrations
         run: go run ./cmd/hili migrate
-      - name: RLS isolation test
-        run: go test ./internal/database -run TestProfileIsolation -v
+      - name: Database-backed tests
+        run: go test ./... -count=1 -v
 
   frontend:
     name: TypeScript and Vite build

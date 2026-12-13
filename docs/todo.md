@@ -4,12 +4,13 @@
 
 ## 环境限制
 
-- [ ] 本地 Postgres 无法启动。宿主机是 proot 容器，`initdb` 卡在共享内存探测。所有需要连接数据库的验收项都标记为“待库”。
+- [x] 本地 Postgres 仍无法启动（proot 容器的 `initdb` 卡在共享内存探测），但 GitHub Actions 用 `postgres:18-alpine` 跑通了迁移、RLS 隔离测试和发布流程测试。
 - [x] Go 1.27（toolchain 自动切换）、Node 22、Git 已安装。
-- [x] `go build ./...`、`go vet ./...`、`go test ./internal/auth` 通过。
-- [x] 前端 `tsc --noEmit` 通过，0 个类型错误。类型依赖是手动解包安装的，因为 npm 解析大包元数据时会卡住。
-- [ ] Vite 生产构建未在本机完成。registry 对本机限速，`vite` 与 `esbuild` 的 tarball 下载超时。正常网络下需要重跑 `cd web && npm install && npm run build`。
+- [x] `go build ./...`、`go vet ./...`、`go test ./...` 通过。
+- [x] 前端 `tsc --noEmit` 通过，0 个类型错误。
+- [x] Vite 生产构建已在 GitHub Actions 跑通，`web/dist` 作为构建产物上传。
 - [ ] 浏览器渲染验收未做。没有可用的 Chromium，1440 / 1024 / 390 三档需要下一轮补截图。
+- [x] CI：https://github.com/himsT/hili/actions/workflows/ci.yml
 
 ## 阶段 0：工程底座
 
@@ -79,19 +80,23 @@
 - [x] MPD 生成：SegmentList、BaseURL 指向代理路径、`&` 转义。
 - [x] 源 URL 校验：只允许 http/https，拒绝回环、私有、链路本地、带凭据地址。
 - [x] 单元测试：格式分类、统计 nil 映射、MPD 转义、危险 URL。
-- [ ] 适配器接入 API 与数据库写入。等稿件接口一起做。
-- [ ] 代理层注入 Referer/UA，拒绝非白名单目标。
-- [ ] 直链状态机：403/过期计数，5 分钟内 2 次且距上次刷新 20 分钟才刷新。
-- [ ] 受阻统计写入 `video_streams.blocked_count` 并在后台展示。
+- [x] 适配器接入发布接口与数据库写入。
+- [x] 代理层注入 Referer/UA，只转发五个安全头，Cookie/Authorization 丢弃。
+- [x] 代理层用解析后校验的 IP 建连，拒绝回环、私有、链路本地地址。
+- [x] 403/410 计一次 `blocked_count`，返回 503。
+- [x] 发布/详情/清单/流代理的数据库流程测试（CI 里跑）。
+- [ ] 直链刷新状态机：5 分钟内 2 次且距上次刷新 20 分钟才刷新。
+- [ ] 后台受阻统计图表。
 - [ ] 用真实源跑一次解析，确认字段与格式。
 
 ## 阶段 4：稿件与播放
 
-- [ ] 发布视频稿：链接解析、字段覆盖、未修改时直接用源值。
+- [x] 发布视频稿：链接解析、字段覆盖、未修改时直接用源值。
+- [x] 定时发布 `publish_at`，到期前公开接口不可见。
+- [x] 详情接口：源字段、本平台字段、覆盖值、相加统计。
 - [ ] 发布文字稿与图文稿，MD 正文。
-- [ ] 定时发布 `publish_at`，到期可见。
-- [ ] 详情页：源字段、本平台字段、覆盖值三者同时展示。
-- [ ] 播放页数字相加：源统计 + 本平台统计，来源分别标记。
+- [ ] 发布页面。现在只有 API。
+- [ ] 播放页：源统计与本平台统计的来源标记。
 - [ ] Video.js 10 + `@videojs/dash-video`，清晰度用 renditions API。
 - [ ] Canvas 弹幕层，作为播放器兄弟组件。
 - [ ] 倍速、清晰度、弹幕开关、透明度。

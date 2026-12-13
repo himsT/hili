@@ -65,8 +65,9 @@ export default function Home() {
               <span className="kicker">暂无稿件</span>
               <h2 style={{ marginTop: 10 }}>还没有画面</h2>
               <p>
-                解析层正在接 yt-dlp，稿件接口还没有开放。先把账号、画像和 API
-                配好，发布功能落地后不用再回头补。
+                解析层和稿件接口已经接上，发布页还没做。现在可以用
+                <code style={{ margin: "0 4px" }}>POST /api/videos</code>
+                提交链接，或先把账号、画像和 API 配好。
               </p>
               <Link to="/settings#api" className="btn btn-primary">
                 配置 API

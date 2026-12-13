@@ -1,0 +1,174 @@
+package api
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"hili/internal/app"
+	"hili/internal/media"
+	"hili/internal/netguard"
+	"hili/internal/source"
+)
+
+func parseVideoID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		fail(c, http.StatusBadRequest, "invalid_id", "Video id is not valid")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *Server) publishVideo(c *gin.Context) {
+	var body struct {
+		URL         string  `json:"url"`
+		Title       *string `json:"title"`
+		CoverURL    *string `json:"cover_url"`
+		Description *string `json:"description"`
+		AuthorName  *string `json:"author_name"`
+		PublishAt   *string `json:"publish_at"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+
+	var publishAt *time.Time
+	if body.PublishAt != nil && strings.TrimSpace(*body.PublishAt) != "" {
+		t, err := time.Parse(time.RFC3339, *body.PublishAt)
+		if err != nil {
+			fail(c, http.StatusBadRequest, "invalid_time", "publish_at must be RFC3339")
+			return
+		}
+		publishAt = &t
+	}
+
+	acc := currentAccount(c)
+	profileID, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id"))
+	if err != nil {
+		if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
+			fail(c, http.StatusForbidden, "profile_not_found", "Profile not found")
+			return
+		}
+		internal(c, err)
+		return
+	}
+
+	video, err := s.App.PublishVideo(c.Request.Context(), acc.ID, acc.UID, profileID, app.PublishVideoInput{
+		URL:         body.URL,
+		Title:       body.Title,
+		CoverURL:    body.CoverURL,
+		Description: body.Description,
+		AuthorName:  body.AuthorName,
+		PublishAt:   publishAt,
+	}, c.ClientIP())
+	if err != nil {
+		var exists *app.AlreadyPublishedError
+		if errors.As(err, &exists) {
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{
+				"error":    gin.H{"code": "already_published", "message": "This video is already on the site"},
+				"video_id": exists.VideoID,
+			})
+			return
+		}
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"video": video})
+}
+
+func (s *Server) publicVideo(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	detail, err := s.App.PublicVideo(c.Request.Context(), id)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=10")
+	c.JSON(http.StatusOK, detail)
+}
+
+func (s *Server) manifest(c *gin.Context) {
+	name := c.Param("file")
+	raw := strings.TrimSuffix(name, ".mpd")
+	if raw == name || raw == "" {
+		fail(c, http.StatusNotFound, "not_found", "Not found")
+		return
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		fail(c, http.StatusNotFound, "not_found", "Not found")
+		return
+	}
+	duration, parts, err := s.App.ManifestParts(c.Request.Context(), id)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	data, err := source.BuildMPD(duration, parts)
+	if err != nil {
+		internal(c, err)
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=15")
+	c.Data(http.StatusOK, "application/dash+xml; charset=utf-8", data)
+}
+
+func (s *Server) stream(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	quality := c.Param("quality")
+	kind := c.Param("kind")
+	if quality == "" || (kind != "video" && kind != "audio") {
+		fail(c, http.StatusNotFound, "not_found", "Not found")
+		return
+	}
+
+	target, err := s.App.StreamSource(c.Request.Context(), id, quality, kind)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+
+	resp, err := s.Media.Open(c.Request.Context(), target.URL, target.Headers, c.GetHeader("Range"))
+	if err != nil {
+		var blocked *media.BlockedError
+		switch {
+		case errors.As(err, &blocked):
+			s.App.MarkStreamBlocked(c.Request.Context(), target.RowID)
+			fail(c, http.StatusServiceUnavailable, "source_blocked", "The source is temporarily unavailable")
+		case errors.Is(err, netguard.ErrBlockedURL), errors.Is(err, netguard.ErrBlockedHost):
+			fail(c, http.StatusBadGateway, "source_blocked", "The source address is not allowed")
+		default:
+			fail(c, http.StatusBadGateway, "source_error", "Could not reach the source")
+		}
+		return
+	}
+	defer resp.Body.Close()
+
+	media.CopyResponseHeaders(c.Writer.Header(), resp.Header)
+	if c.Writer.Header().Get("Content-Type") == "" {
+		if kind == "audio" {
+			c.Writer.Header().Set("Content-Type", "audio/mp4")
+		} else {
+			c.Writer.Header().Set("Content-Type", "video/mp4")
+		}
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Header("X-Accel-Buffering", "no")
+	c.Status(resp.StatusCode)
+	if c.Request.Method == http.MethodHead {
+		return
+	}
+	_, _ = io.Copy(c.Writer, resp.Body)
+}

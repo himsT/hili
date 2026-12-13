@@ -304,6 +304,104 @@ X-Api-Key2: hk1_...
 
 类型不对返回 `400`。成功 `204`。写入会立刻让设置缓存失效。
 
+## 稿件
+
+### `POST /api/videos`
+
+需要 Bearer 令牌。先解析源链接，再在一个事务里写入稿件、源快照和流地址。解析在事务外进行，慢源不会占着数据库连接。
+
+```json
+{
+  "url": "https://www.bilibili.com/video/BV...",
+  "title": "可选覆盖标题",
+  "cover_url": "可选覆盖封面",
+  "description": "可选覆盖简介",
+  "author_name": "可选覆盖作者名",
+  "publish_at": "2026-12-20T12:00:00Z"
+}
+```
+
+`title`、`cover_url`、`description`、`author_name` 为空或省略时使用源平台的值。`publish_at` 为空表示立即发布；未来的时间表示定时发布，到期前公开详情返回 404。
+
+成功 `201`：
+
+```json
+{
+  "video": {
+    "id": 1,
+    "uploader_uid": 1,
+    "content_type": "video",
+    "title": "标题",
+    "cover_url": "https://...",
+    "source_platform": "bilibili",
+    "source_video_id": "BV...",
+    "source_url": "https://www.bilibili.com/video/BV...",
+    "duration_seconds": 123.5,
+    "publish_at": null,
+    "created_at": "..."
+  }
+}
+```
+
+同一 `(source_platform, source_video_id)` 重复提交返回 `409 already_published`，同时给出已存在的 `video_id`。
+
+链接被拒绝返回 `400 invalid`：只允许 http/https，回环、私有、链路本地和带凭据的地址都会被拦下。解析失败返回 `400`，不会写入半条稿件。
+
+### `GET /api/videos/:id`
+
+公开接口。只返回 `visibility='public'` 且已到发布时间的稿件。
+
+```json
+{
+  "video": { "...": "同上" },
+  "source": {
+    "stats": {
+      "view": 1000,
+      "like": 200,
+      "comment": null,
+      "share": 4,
+      "favorite": 50,
+      "coin": null
+    },
+    "fetched_at": "...",
+    "status": "ok"
+  },
+  "local": {
+    "likes": 3,
+    "comments": 1,
+    "favorites": 2,
+    "coins": 0,
+    "shares": 0,
+    "views": 15
+  },
+  "combined": {
+    "likes": 203,
+    "comments": 1,
+    "favorites": 52,
+    "coins": 0,
+    "shares": 4,
+    "views": 1015
+  },
+  "streams": [
+    { "quality": "1080p", "mode": "dash", "available": true, "has_audio": true, "height": 1080 }
+  ]
+}
+```
+
+`source.stats` 的缺失键是显式 `null`，不是 0。`combined` 只负责相加，源平台数字不会回写。
+
+### `GET /api/manifest/:id.mpd`
+
+公开接口。返回服务端生成的 DASH 清单，`BaseURL` 指向本站代理。视频不存在、未发布或没有可用流时返回 404。
+
+### `GET /api/stream/:id/:quality/:kind`
+
+公开接口。`kind` 只能是 `video` 或 `audio`。按数据库里登记的地址转发，支持 Range。只转发固定的请求头，Cookie 和 Authorization 不会进入源站请求。
+
+- 源站返回 403 或 410：计一次受阻，返回 `503 source_blocked`。
+- 目标地址解析到内网：返回 `502`。
+- 流内容不落盘，直接转发。
+
 ## 账号级 API
 
 ### `GET /api/v1/me`

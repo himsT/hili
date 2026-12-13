@@ -4,17 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/lrstanley/go-ytdlp"
+
+	"hili/internal/netguard"
 )
 
 var (
-	ErrUnsafeURL = errors.New("source URL is not allowed")
+	ErrUnsafeURL = netguard.ErrBlockedURL
 	ErrTimeout   = errors.New("source parse timed out")
 )
 
@@ -88,42 +87,7 @@ func (y *YTDLP) install(ctx context.Context) error {
 
 // ValidateSourceURL blocks loopback, private, link-local and credential-bearing
 // targets before yt-dlp sees them. yt-dlp resolves DNS again, so this is not a
-// complete SSRF defence; the stream proxy needs its own allow-list as well.
+// complete SSRF defence; the stream proxy uses netguard.SafeDialContext as well.
 func ValidateSourceURL(ctx context.Context, raw string) error {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" {
-		return ErrUnsafeURL
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return ErrUnsafeURL
-	}
-	if u.User != nil {
-		return ErrUnsafeURL
-	}
-
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if host == "" || host == "localhost" || strings.HasSuffix(host, ".local") ||
-		strings.HasSuffix(host, ".internal") {
-		return ErrUnsafeURL
-	}
-
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return fmt.Errorf("%w: cannot resolve host", ErrUnsafeURL)
-	}
-	for _, addr := range ips {
-		if unsafeIP(addr.IP) {
-			return ErrUnsafeURL
-		}
-	}
-	return nil
-}
-
-func unsafeIP(ip net.IP) bool {
-	return ip.IsLoopback() ||
-		ip.IsPrivate() ||
-		ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() ||
-		ip.IsMulticast() ||
-		ip.IsUnspecified()
+	return netguard.ValidateURL(ctx, raw)
 }
