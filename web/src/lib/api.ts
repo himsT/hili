@@ -207,6 +207,9 @@ export type UserSpace = {
   user: PublicUser;
   videos: FeedVideo[];
   video_count: number;
+  followers: number;
+  following: number;
+  is_following: boolean;
 };
 
 export type PreviewStream = {

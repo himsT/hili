@@ -33,7 +33,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/setup/status", s.setupStatus)
 	r.POST("/api/setup", s.rateLimit("setup", 5), s.setupComplete)
 
-	r.GET("/api/users/:uid", s.userSpace)
+	r.GET("/api/users/:uid", s.optionalAuth(), s.optionalProfileScope(), s.userSpace)
 	r.GET("/api/videos", s.publicFeed)
 	r.GET("/api/videos/:id", s.publicVideo)
 	r.GET("/api/videos/:id/comments", s.optionalAuth(), s.optionalProfileScope(), s.comments)
@@ -48,6 +48,9 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	publish := r.Group("/api/videos", s.requireAuth())
 	publish.POST("/parse", s.parseVideo)
 	publish.POST("", s.publishVideo)
+
+	users := r.Group("/api/users", s.requireAuth(), s.profileScope())
+	users.POST("/:uid/follow", s.toggleFollow)
 
 	interactions := r.Group("/api/videos", s.requireAuth(), s.profileScope())
 	interactions.POST("/:id/reactions", s.react)

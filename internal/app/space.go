@@ -22,15 +22,18 @@ type PublicUser struct {
 }
 
 type UserSpace struct {
-	User       PublicUser  `json:"user"`
-	Videos     []FeedVideo `json:"videos"`
-	VideoCount int         `json:"video_count"`
+	User        PublicUser  `json:"user"`
+	Videos      []FeedVideo `json:"videos"`
+	VideoCount  int         `json:"video_count"`
+	Followers   int64       `json:"followers"`
+	Following   int64       `json:"following"`
+	IsFollowing bool        `json:"is_following"`
 }
 
 func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	var out UserSpace
 	var settings []byte
-	err := a.DB.App.QueryRow(ctx,
+	err := a.queryRow(ctx,
 		`SELECT uid, username, avatar_url, bio, space_settings, location_city, created_at
 		 FROM accounts WHERE uid = $1 AND disabled_at IS NULL`, uid).
 		Scan(&out.User.UID, &out.User.Username, &out.User.AvatarURL, &out.User.Bio,
@@ -52,13 +55,23 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	}
 	out.Videos = videos
 
-	if err := a.DB.App.QueryRow(ctx,
+	if err := a.queryRow(ctx,
 		`SELECT count(*) FROM videos
 		 WHERE uploader_uid = $1 AND deleted_at IS NULL AND visibility = 'public'
 		   AND content_type IN ('video', 'image_text')
 		   AND (publish_at IS NULL OR publish_at <= now())`, uid).Scan(&out.VideoCount); err != nil {
 		return nil, err
 	}
+	if err := a.queryRow(ctx,
+		`SELECT followers, following FROM user_follow_stats($1)`, uid).
+		Scan(&out.Followers, &out.Following); err != nil {
+		return nil, err
+	}
+	_ = a.queryRow(ctx,
+		`SELECT EXISTS (
+		    SELECT 1 FROM follows
+		    WHERE follower_profile_id = app_current_profile() AND target_uid = $1
+		 )`, uid).Scan(&out.IsFollowing)
 	return &out, nil
 }
 

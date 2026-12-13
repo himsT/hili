@@ -1,0 +1,2 @@
+DROP FUNCTION IF EXISTS user_follow_stats(BIGINT);
+DROP TABLE IF EXISTS follows;

@@ -24,7 +24,7 @@ func (a *App) publicVideos(ctx context.Context, limit int, query string, uploade
 	if limit < 1 || limit > 48 {
 		limit = 24
 	}
-	rows, err := a.DB.App.Query(ctx,
+	rows, err := a.q(ctx).Query(ctx,
 		`SELECT v.id, v.title, v.cover_url, v.author_name, v.source_platform,
 		        coalesce(v.duration_seconds, 0),
 		        coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0) AS views,

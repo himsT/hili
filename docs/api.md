@@ -380,6 +380,37 @@ X-Api-Key2: hk1_...
 
 链接被拒绝返回 `400 invalid`：只允许 http/https，回环、私有、链路本地和带凭据的地址都会被拦下。解析失败返回 `400`，不会写入半条稿件。
 
+### `GET /api/users/:uid`
+
+公开空间。带有效令牌和画像时返回 `is_following`。
+
+```json
+{
+  "user": {
+    "uid": 1,
+    "username": "preview",
+    "avatar_url": "https://...",
+    "bio": "简介",
+    "space_settings": { "upper_bg": "#f6f6f7" },
+    "location_city": null,
+    "created_at": "..."
+  },
+  "videos": [],
+  "video_count": 4,
+  "followers": 1,
+  "following": 0,
+  "is_following": true
+}
+```
+
+### `POST /api/users/:uid/follow`
+
+需要 Bearer 令牌。切换关注状态，不能关注自己。
+
+```json
+{ "following": true, "followers": 1, "following_count": 0 }
+```
+
 ### `GET /api/videos?limit=24&q=关键词`
 
 公开列表，按发布时间倒序。`q` 为空时是首页流；有值时匹配标题、作者名、简介。返回 `{ "items": [...] }`。

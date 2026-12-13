@@ -24,6 +24,22 @@ func (s *Server) userSpace(c *gin.Context) {
 	c.JSON(http.StatusOK, space)
 }
 
+func (s *Server) toggleFollow(c *gin.Context) {
+	targetUID, err := strconv.ParseInt(c.Param("uid"), 10, 64)
+	if err != nil || targetUID <= 0 {
+		fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+		return
+	}
+	acc := currentAccount(c)
+	state, err := s.App.ToggleFollow(c.Request.Context(), acc.ID, acc.UID, targetUID,
+		currentProfile(c), c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, state)
+}
+
 func (s *Server) updateSpace(c *gin.Context) {
 	var body struct {
 		AvatarURL     *string        `json:"avatar_url"`

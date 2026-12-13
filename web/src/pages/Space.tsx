@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
-import { MapPin, Pencil } from "lucide-react";
+import { MapPin, Pencil, UserCheck, UserPlus } from "lucide-react";
 import { ApiError, request, type UserSpace } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
@@ -21,11 +21,19 @@ function background(value: unknown): CSSProperties | undefined {
 
 export default function Space() {
   const { uid } = useParams();
-  const { current } = useSession();
+  const { current, profileId } = useSession();
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [followers, setFollowers] = useState(0);
+  const [followBusy, setFollowBusy] = useState(false);
+
+  useEffect(() => {
+    setFollowing(space?.is_following ?? false);
+    setFollowers(space?.followers ?? 0);
+  }, [space?.is_following, space?.followers]);
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -76,12 +84,33 @@ export default function Space() {
     );
   }
 
-  const { user, videos, video_count } = space;
+  const { user, videos, video_count, following: followingCount } = space;
   const settings = user.space_settings ?? {};
   const overallStyle = background(settings.overall_bg);
   const upper = background(settings.upper_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
   const lower = background(settings.lower_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
   const initial = [...user.username][0]?.toUpperCase() ?? "?";
+
+  async function toggleFollow() {
+    if (!current) return;
+    setFollowBusy(true);
+    try {
+      const data = await request<{ following: boolean; followers: number }>(
+        `/api/users/${user.uid}/follow`,
+        {
+          method: "POST",
+          token: current.token,
+          profileId,
+        },
+      );
+      setFollowing(data.following);
+      setFollowers(data.followers);
+    } catch {
+      // keep the previous state; the button can be pressed again
+    } finally {
+      setFollowBusy(false);
+    }
+  }
 
   return (
     <div className="space-page">
@@ -102,10 +131,31 @@ export default function Space() {
             <div className="space-copy">
               <div className="space-name-row">
                 <h1>{user.username}</h1>
-                {current?.account.uid === user.uid && (
+                {current?.account.uid === user.uid ? (
                   <Link to="/settings#space" className="btn btn-quiet">
                     <Pencil size={13} strokeWidth={1.7} />
                     编辑空间
+                  </Link>
+                ) : current ? (
+                  <button
+                    className={following ? "btn" : "btn btn-primary"}
+                    disabled={followBusy}
+                    onClick={toggleFollow}
+                  >
+                    {following ? (
+                      <UserCheck size={14} strokeWidth={1.7} />
+                    ) : (
+                      <UserPlus size={14} strokeWidth={1.7} />
+                    )}
+                    {following ? "已关注" : "关注"}
+                  </button>
+                ) : (
+                  <Link
+                    to={`/login?next=${encodeURIComponent(`/u/${user.uid}`)}`}
+                    className="btn btn-primary"
+                  >
+                    <UserPlus size={14} strokeWidth={1.7} />
+                    登录后关注
                   </Link>
                 )}
               </div>
@@ -119,6 +169,8 @@ export default function Space() {
                 )}
                 <span>加入于 {formatDate(user.created_at)}</span>
                 <span>{video_count} 条投稿</span>
+                <span>{followers} 粉丝</span>
+                <span>{followingCount} 关注</span>
               </div>
             </div>
           </div>
