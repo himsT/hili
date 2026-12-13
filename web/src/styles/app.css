@@ -3975,7 +3975,6 @@
 .chart-bar i {
   display: block;
   width: 100%;
-  min-height: 2px;
   border-radius: 3px 3px 0 0;
   background: var(--accent);
   opacity: 0.85;

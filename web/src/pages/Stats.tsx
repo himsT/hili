@@ -117,7 +117,11 @@ export default function Stats() {
             <div className="chart-bars" aria-label="每日播放量">
               {(data?.days ?? []).map((day, index) => (
                 <div className="chart-bar" key={day.date} title={`${day.date} · ${day.views} 次播放`}>
-                  <i style={{ height: `${Math.max(1, (day.views / peak) * 100)}%` }} />
+                  <i
+                    style={{
+                      height: day.views > 0 ? `${Math.max(2, (day.views / peak) * 100)}%` : "0",
+                    }}
+                  />
                   {(days === 7 || index % 5 === 0) && <span>{day.date.slice(5)}</span>}
                 </div>
               ))}
