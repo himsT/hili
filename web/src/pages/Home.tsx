@@ -88,6 +88,11 @@ export default function Home() {
                   ) : (
                     <Play size={18} strokeWidth={1.4} />
                   )}
+                  {item.cover_url && (
+                    <span className="continue-play">
+                      <Play size={15} strokeWidth={1.7} />
+                    </span>
+                  )}
                   <span className="continue-progress">
                     <i style={{ width: `${Math.min(100, Math.max(0, item.progress * 100))}%` }} />
                   </span>
@@ -100,7 +105,8 @@ export default function Home() {
         </section>
       )}
 
-      <div className="feed-bar feed-bar-end">
+      <div className="feed-bar">
+        <h2 className="feed-title">{q ? "搜索结果" : "最新发布"}</h2>
         <div className="feed-right">
           {q && (
             <span className="feed-query">

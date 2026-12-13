@@ -50,6 +50,11 @@ export function VideoCard({ video, onNotInterested }: Props) {
           ) : (
             isPost && <span className="thumb-source">{isText ? "文字" : "图文"}</span>
           )}
+          {video.content_type === "video" && (
+            <span className="thumb-play" aria-hidden="true">
+              <Play size={16} strokeWidth={1.6} />
+            </span>
+          )}
           {video.duration_seconds > 0 && (
             <span className="thumb-time">{formatDuration(video.duration_seconds)}</span>
           )}

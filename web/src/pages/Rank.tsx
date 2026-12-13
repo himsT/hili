@@ -51,83 +51,111 @@ export default function Rank() {
   }, []);
 
   const items = board === "local" ? local : total;
+  const max = items.reduce(
+    (peak, item) => Math.max(peak, board === "local" ? item.local_heat : item.total_heat),
+    0,
+  );
 
   return (
     <>
       <div className="page-head">
         <div>
-          <span className="kicker">排行 / 热度</span>
-          <h1>站里现在热的</h1>
-          <p className="sub">
-            本站榜只算站内点赞、评论、收藏、投币、转发和播放；合计榜再把源平台数字加进来。两边都按 7 天半衰期随时间回落。
-          </p>
+          <span className="kicker">排行</span>
+          <h1>热度榜</h1>
+          <p className="sub">按互动计算，每 60 秒更新。</p>
         </div>
         <div className="head-meta">
-          <span className="tag tag-local">本站</span>
-          <span className="tag tag-source">源平台</span>
+          <span className="rank-window">7 天半衰期</span>
         </div>
       </div>
 
-      <div className="rank-switch" role="tablist" aria-label="榜单">
-        <button
-          role="tab"
-          aria-selected={board === "local"}
-          data-active={board === "local"}
-          onClick={() => setBoard("local")}
-        >
-          本站热度
-        </button>
-        <button
-          role="tab"
-          aria-selected={board === "total"}
-          data-active={board === "total"}
-          onClick={() => setBoard("total")}
-        >
-          合计热度
-        </button>
+      <div className="rank-toolbar">
+        <div className="rank-switch" role="tablist" aria-label="榜单">
+          <button
+            role="tab"
+            aria-selected={board === "local"}
+            data-active={board === "local"}
+            onClick={() => setBoard("local")}
+          >
+            本站
+          </button>
+          <button
+            role="tab"
+            aria-selected={board === "total"}
+            data-active={board === "total"}
+            onClick={() => setBoard("total")}
+          >
+            合计
+          </button>
+        </div>
+        <span className="rank-note">
+          {board === "local" ? "只算站内互动" : "本站加源平台"}
+        </span>
       </div>
 
-      {loading && <p className="hint">正在算热度</p>}
-      {!loading && error && <p className="error-text">{error}</p>}
-      {!loading && !error && items.length === 0 && (
-        <div className="empty-block">
-          <Flame size={24} strokeWidth={1.5} />
-          <h2>还没有可排的稿件</h2>
-          <p>有互动之后，这里会按热度排出来。</p>
+      {loading && (
+        <div className="rank-list rank-skeleton" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div className="rank-row" key={i}>
+              <span className="sk-dot" />
+              <span className="sk-thumb" />
+              <span className="sk-copy">
+                <i className="sk-line" />
+                <i className="sk-line short" />
+              </span>
+            </div>
+          ))}
         </div>
       )}
 
-      <ol className="rank-list">
-        {items.map((item, index) => (
-          <li key={item.id} className="rank-row" data-top={index < 3}>
-            <span className="rank-num">{index + 1}</span>
-            <Link to={`/v/${item.id}`} className="rank-thumb">
-              {item.cover_url ? (
-                <img src={item.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
-              ) : (
-                <span className="rank-thumb-empty">{thumbLabel(item)}</span>
-              )}
-            </Link>
-            <div className="rank-copy">
-              <Link to={`/v/${item.id}`} className="rank-title">
-                {item.title}
-              </Link>
-              <span className="rank-meta">
-                {item.author_name ?? "未知作者"} · {kindLabel(item)}
-              </span>
-            </div>
-            <div className="rank-heat">
-              <span className="num">
-                {heat(board === "local" ? item.local_heat : item.total_heat)}
-              </span>
-              <span>热度</span>
-            </div>
-            <Link to={`/v/${item.id}`} className="rank-open" aria-label="打开稿件">
-              <ArrowUpRight size={15} strokeWidth={1.7} />
-            </Link>
-          </li>
-        ))}
-      </ol>
+      {!loading && error && <p className="error-text">{error}</p>}
+
+      {!loading && !error && items.length === 0 && (
+        <div className="empty-block">
+          <Flame size={24} strokeWidth={1.5} />
+          <h2>还没有上榜的稿件</h2>
+          <p>有互动之后会按热度排出来。</p>
+        </div>
+      )}
+
+      {!loading && !error && items.length > 0 && (
+        <ol className="rank-list">
+          {items.map((item, index) => {
+            const value = board === "local" ? item.local_heat : item.total_heat;
+            const width = max > 0 ? Math.max(4, (value / max) * 100) : 0;
+            return (
+              <li key={item.id} className="rank-row" data-top={index < 3}>
+                <span className="rank-num">{String(index + 1).padStart(2, "0")}</span>
+                <Link to={`/v/${item.id}`} className="rank-thumb">
+                  {item.cover_url ? (
+                    <img src={item.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span className="rank-thumb-empty">{thumbLabel(item)}</span>
+                  )}
+                </Link>
+                <div className="rank-copy">
+                  <Link to={`/v/${item.id}`} className="rank-title">
+                    {item.title}
+                  </Link>
+                  <span className="rank-meta">
+                    {item.author_name ?? "未知作者"} · {kindLabel(item)}
+                  </span>
+                  <span className="rank-bar" aria-hidden="true">
+                    <i style={{ width: `${width}%` }} />
+                  </span>
+                </div>
+                <div className="rank-heat">
+                  <span className="num">{heat(value)}</span>
+                  <span>热度</span>
+                </div>
+                <Link to={`/v/${item.id}`} className="rank-open" aria-label="打开稿件">
+                  <ArrowUpRight size={15} strokeWidth={1.7} />
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </>
   );
 }
