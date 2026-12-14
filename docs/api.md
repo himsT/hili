@@ -154,6 +154,14 @@ X-Api-Key2: hk1_...
 
 成功返回 `{ "token": "<新 JWT>" }`。旧令牌因 `token_version` 递增而失效。客户端必须替换保存的令牌。
 
+### `PATCH /api/me/location`
+
+需要 Bearer 令牌和画像。设置展示用城市，最多 40 字，留空清除。空间页会显示。
+
+```json
+{ "city": "杭州" }
+```
+
 ### `PATCH /api/me/settings`
 
 浅合并，值为 `null` 时删除该键。

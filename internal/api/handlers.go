@@ -129,6 +129,22 @@ func (s *Server) me(c *gin.Context) {
 	})
 }
 
+func (s *Server) updateLocation(c *gin.Context) {
+	var body struct {
+		City string `json:"city"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	acc := currentAccount(c)
+	updated, err := s.App.UpdateLocation(c.Request.Context(), acc.ID, currentProfile(c), body.City, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"account": updated})
+}
+
 func (s *Server) changeUsername(c *gin.Context) {
 	var body struct {
 		Username string `json:"username"`

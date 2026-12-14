@@ -83,6 +83,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me := r.Group("/api", s.requireAuth(), s.profileScope())
 	me.GET("/me", s.me)
 	me.PATCH("/me/username", s.changeUsername)
+	me.PATCH("/me/location", s.updateLocation)
 	me.POST("/me/password", s.changePassword)
 	me.PATCH("/me/settings", s.changeGlobalSettings)
 	me.PATCH("/me/space", s.updateSpace)

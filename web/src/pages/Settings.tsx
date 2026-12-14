@@ -100,6 +100,8 @@ export default function Settings() {
   const [blacklistDomains, setBlacklistDomains] = useState("");
   const [savingBlacklist, setSavingBlacklist] = useState(false);
   const [avatar, setAvatar] = useState("");
+  const [locationCity, setLocationCity] = useState("");
+  const [savingLocation, setSavingLocation] = useState(false);
   const [bio, setBio] = useState("");
   const [upperBg, setUpperBg] = useState("");
   const [lowerBg, setLowerBg] = useState("");
@@ -151,6 +153,7 @@ export default function Settings() {
   useEffect(() => {
     if (!current) return;
     setUsername(current.account.username);
+    setLocationCity(current.account.location_city ?? "");
   }, [current]);
 
   useEffect(() => {
@@ -480,6 +483,26 @@ export default function Settings() {
   }
 
 
+  async function saveLocation(e: FormEvent) {
+    e.preventDefault();
+    if (!current) return;
+    setSavingLocation(true);
+    try {
+      const data = await request<{ account: Account }>("/api/me/location", {
+        method: "PATCH",
+        token: current.token,
+        profileId,
+        body: { city: locationCity.trim() },
+      });
+      setAccount(data.account);
+      toast.show("位置已保存");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "保存失败");
+    } finally {
+      setSavingLocation(false);
+    }
+  }
+
   async function saveSpace(e: FormEvent) {
     e.preventDefault();
     setSpaceError("");
@@ -752,6 +775,28 @@ export default function Settings() {
               </div>
               <div className="readonly-value">{account.email ?? "未绑定"}</div>
             </div>
+
+            <form onSubmit={saveLocation}>
+              <div className="setting-row">
+                <div>
+                  <div className="label">位置</div>
+                  <p className="desc">城市级，显示在空间。留空不显示。</p>
+                </div>
+                <div className="control" style={{ display: "flex", gap: 8 }}>
+                  <input
+                    className="input"
+                    value={locationCity}
+                    onChange={(e) => setLocationCity(e.target.value)}
+                    maxLength={40}
+                    placeholder="比如 杭州"
+                    aria-label="位置"
+                  />
+                  <button className="btn" disabled={savingLocation}>
+                    {savingLocation ? "保存中" : "保存"}
+                  </button>
+                </div>
+              </div>
+            </form>
 
             <div className="setting-row">
               <div>
