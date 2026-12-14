@@ -67,13 +67,16 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		 LEFT JOIN source_snapshots s ON s.video_id = v.id
 		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
 		 LEFT JOIN LATERAL (
-		     SELECT count(*) FILTER (WHERE e.video_id = v.id) AS exact_hits,
-		            count(*) FILTER (WHERE e.metadata->>'uploader_uid' = v.uploader_uid::text) AS author_hits,
-		            count(*) FILTER (WHERE v.source_platform IS NOT NULL
-		                              AND e.metadata->>'source_platform' = v.source_platform) AS platform_hits
-		     FROM profile_events e
-		     WHERE e.profile_id = $6 AND e.event_type = 'not_interested'
-		 ) ni ON true
+		     SELECT coalesce(sum(w.weight), 0) AS weight
+		     FROM profile_interest_weights w
+		     WHERE w.profile_id = $6 AND (
+		       (w.dimension = 'video' AND w.value = v.id::text)
+		       OR (w.dimension = 'author' AND w.value = v.uploader_uid::text)
+		       OR (w.dimension = 'platform' AND v.source_platform IS NOT NULL
+		           AND w.value = v.source_platform)
+		       OR (w.dimension = 'content_type' AND w.value = v.content_type)
+		     )
+		 ) iw ON true
 		 WHERE v.deleted_at IS NULL AND v.visibility = 'public'
 		   AND v.content_type IN ('video', 'text', 'image_text')
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())
@@ -95,11 +98,8 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		          WHEN coalesce(v.author_name, '') ILIKE '%' || $2 || '%' THEN 3
 		          ELSE 4 END
 		   ELSE 0 END ASC,
-		   CASE WHEN $2 = '' AND NOT $8::boolean THEN
-		     coalesce(ni.exact_hits, 0) * 50
-		       + coalesce(ni.author_hits, 0) * 10
-		       + coalesce(ni.platform_hits, 0) * 2
-		   ELSE 0 END ASC,
+		   CASE WHEN $2 = '' AND NOT $8::boolean THEN coalesce(iw.weight, 0)
+		   ELSE 0 END DESC,
 		   CASE WHEN $2 = '' AND $8::boolean THEN
 		     coalesce(ls.likes, 0) * 3 + coalesce(ls.comments, 0) * 5
 		       + coalesce(ls.favorites, 0) * 4 + coalesce(ls.coins, 0) * 3

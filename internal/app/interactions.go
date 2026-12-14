@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -282,12 +283,48 @@ func (a *App) MarkNotInterested(ctx context.Context, accountID int64, profileID 
 		return err
 	}
 
-	if _, err := tx.Exec(ctx,
+	var eventID int64
+	err = tx.QueryRow(ctx,
 		`INSERT INTO profile_events (profile_id, video_id, event_type, metadata)
 		 VALUES ($1, $2, 'not_interested', $3)
-		 ON CONFLICT DO NOTHING`, profileID, videoID, string(metadata)); err != nil {
+		 ON CONFLICT DO NOTHING RETURNING id`,
+		profileID, videoID, string(metadata)).Scan(&eventID)
+	if isNoRows(err) {
+		// This profile already weighted this video; do not lower it twice.
+		return tx.Commit(ctx)
+	}
+	if err != nil {
 		return err
 	}
+
+	weights := []struct {
+		dimension string
+		value     string
+		weight    float64
+	}{
+		{"video", strconv.FormatInt(videoID, 10), -50},
+		{"author", strconv.FormatInt(authorUID, 10), -10},
+		{"content_type", contentType, -1},
+	}
+	if platform != "" {
+		weights = append(weights, struct {
+			dimension string
+			value     string
+			weight    float64
+		}{"platform", platform, -2})
+	}
+	for _, item := range weights {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO profile_interest_weights (profile_id, dimension, value, weight)
+			 VALUES ($1, $2, $3, $4)
+			 ON CONFLICT (profile_id, dimension, value)
+			 DO UPDATE SET weight = profile_interest_weights.weight + EXCLUDED.weight,
+			               updated_at = now()`,
+			profileID, item.dimension, item.value, item.weight); err != nil {
+			return err
+		}
+	}
+
 	if err := a.LogTx(ctx, tx, accountID, profileID, "video.not_interested", "video", videoID,
 		map[string]any{"video_id": videoID, "uploader_uid": authorUID}, ip); err != nil {
 		return err
@@ -317,6 +354,10 @@ func (a *App) ClearNotInterested(ctx context.Context, accountID int64, profileID
 		`DELETE FROM profile_events
 		 WHERE profile_id = $1 AND event_type = 'not_interested'`, profileID)
 	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM profile_interest_weights WHERE profile_id = $1`, profileID); err != nil {
 		return 0, err
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "video.not_interested.clear", "profile", 0,
