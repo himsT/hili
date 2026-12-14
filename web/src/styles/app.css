@@ -1454,6 +1454,7 @@
 }
 
 .hili-player {
+  position: relative;
   width: 100%;
   height: 100%;
   --media-accent-color: var(--accent);
@@ -4425,4 +4426,41 @@
 
 .space-lower.has-image::before {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.82));
+}
+
+.player-fullscreen {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 7px;
+  background: rgba(15, 15, 16, 0.55);
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--fast), background var(--fast);
+  backdrop-filter: blur(4px);
+}
+
+.hili-player:hover .player-fullscreen,
+.player-fullscreen:focus-visible {
+  opacity: 1;
+}
+
+.player-fullscreen:hover {
+  background: rgba(15, 15, 16, 0.8);
+}
+
+.hili-player:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  background: #000;
+}
+
+.hili-player:fullscreen .player-fullscreen {
+  opacity: 1;
 }
