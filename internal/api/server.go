@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -19,11 +21,15 @@ type Server struct {
 	Cfg            config.Config
 	Media          *media.Proxy
 	apiKeyFailures *limiters
+	indexHTML      []byte
 }
 
 func New(a *app.App, cfg config.Config) *gin.Engine {
 	gin.SetMode(cfg.Server.Mode)
 	s := &Server{App: a, Cfg: cfg, Media: media.New(), apiKeyFailures: newLimiters(20)}
+	if cfg.Server.StaticDir != "" {
+		s.indexHTML, _ = os.ReadFile(filepath.Join(cfg.Server.StaticDir, "index.html"))
+	}
 
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors())
@@ -161,7 +167,11 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 				return
 			}
 			c.Header("Cache-Control", "no-cache")
-			c.File(cfg.Server.StaticDir + "/index.html")
+			if len(s.indexHTML) == 0 {
+				c.File(cfg.Server.StaticDir + "/index.html")
+				return
+			}
+			c.Data(http.StatusOK, "text/html; charset=utf-8", s.renderIndex(c, s.indexHTML))
 		})
 	}
 

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,9 +56,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
 	}()
 
+	staticDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(staticDir, "index.html"),
+		[]byte(`<html><head><title>正在载入</title></head><body></body></html>`), 0o644); err != nil {
+		t.Fatalf("write index: %v", err)
+	}
 	cfg := config.Config{}
 	cfg.Auth.JWTSecret = "e2e-test-secret-that-is-long-enough-for-hs256"
 	cfg.Server.Mode = "test"
+	cfg.Server.StaticDir = staticDir
 	a := app.New(db, cfg)
 	router := New(a, cfg)
 	server := httptest.NewServer(router)
@@ -166,6 +174,22 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	if ct := res.Header.Get("Content-Type"); !strings.Contains(ct, "manifest") {
 		t.Fatalf("manifest content type = %q", ct)
+	}
+	res.Body.Close()
+
+	res = get("/v/999999999", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("spa fallback = %d", res.StatusCode)
+	}
+	page, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(page), "正在载入") {
+		t.Fatalf("spa fallback body = %q", page)
+	}
+
+	res = get("/api/does-not-exist", "")
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown api = %d", res.StatusCode)
 	}
 	res.Body.Close()
 
