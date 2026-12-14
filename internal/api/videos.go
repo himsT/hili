@@ -382,6 +382,25 @@ func (s *Server) videoStats(c *gin.Context) {
 	c.JSON(http.StatusOK, stats)
 }
 
+func (s *Server) notInterestedCount(c *gin.Context) {
+	count, err := s.App.CountNotInterested(c.Request.Context(), currentProfile(c))
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"count": count})
+}
+
+func (s *Server) clearNotInterested(c *gin.Context) {
+	acc := currentAccount(c)
+	cleared, err := s.App.ClearNotInterested(c.Request.Context(), acc.ID, currentProfile(c), c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"cleared": cleared})
+}
+
 func (s *Server) markNotInterested(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

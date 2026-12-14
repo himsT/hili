@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hili/internal/config"
 	"hili/internal/database"
 )
@@ -212,5 +214,105 @@ func TestNotInterestedDownranksVideo(t *testing.T) {
 	}
 	if pos[downranked.ID] > pos[kept.ID] {
 		t.Fatal("without personalization the newer video should stay above the older one")
+	}
+}
+
+func TestNotInterestedIsPerProfile(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the per-profile test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"profiles_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileA := mustProfile(t, ctx, db, accountID)
+	var profileB uuid.UUID
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO profiles (account_id, name) VALUES ($1, 'second') RETURNING id`,
+		accountID).Scan(&profileB); err != nil {
+		t.Fatalf("insert second profile: %v", err)
+	}
+
+	a := New(db, config.Config{})
+	kept, err := a.PublishPost(ctx, accountID, uid, profileA, PostInput{
+		ContentType: "text", Title: "保留的稿子", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("kept post: %v", err)
+	}
+	down, err := a.PublishPost(ctx, accountID, uid, profileA, PostInput{
+		ContentType: "text", Title: "降权的稿子", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("down post: %v", err)
+	}
+	if err := a.MarkNotInterested(ctx, accountID, profileA, down.ID, "127.0.0.1"); err != nil {
+		t.Fatalf("mark: %v", err)
+	}
+
+	feedFor := func(profileID uuid.UUID) []FeedVideo {
+		t.Helper()
+		tx, err := db.BeginScoped(ctx, accountID, profileID)
+		if err != nil {
+			t.Fatalf("scope: %v", err)
+		}
+		items, err := a.PublicFeedFor(database.WithTx(ctx, tx), 48, "", Blacklist{}, &profileID)
+		_ = tx.Rollback(ctx)
+		if err != nil {
+			t.Fatalf("feed: %v", err)
+		}
+		return items
+	}
+	pos := func(items []FeedVideo, id int64) int {
+		for i, item := range items {
+			if item.ID == id {
+				return i
+			}
+		}
+		return -1
+	}
+
+	aFeed := feedFor(profileA)
+	if pos(aFeed, down.ID) <= pos(aFeed, kept.ID) {
+		t.Fatal("profile A did not downrank the marked video")
+	}
+	bFeed := feedFor(profileB)
+	if pos(bFeed, down.ID) >= pos(bFeed, kept.ID) {
+		t.Fatal("profile B was affected by another profile's signal")
+	}
+
+	count, err := a.CountNotInterested(ctx, profileA)
+	if err != nil || count != 1 {
+		t.Fatalf("count A=%d err=%v", count, err)
+	}
+	count, err = a.CountNotInterested(ctx, profileB)
+	if err != nil || count != 0 {
+		t.Fatalf("count B=%d err=%v", count, err)
+	}
+
+	if _, err := a.ClearNotInterested(ctx, accountID, profileA, "127.0.0.1"); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	aFeed = feedFor(profileA)
+	if pos(aFeed, down.ID) >= pos(aFeed, kept.ID) {
+		t.Fatal("clearing the signal did not restore chronological order")
 	}
 }

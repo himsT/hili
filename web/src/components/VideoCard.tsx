@@ -71,7 +71,7 @@ export function VideoCard({ video, onNotInterested }: Props) {
           type="button"
           className="card-hide"
           aria-label="不感兴趣"
-          title="不感兴趣"
+          title="不感兴趣，只影响你的推荐"
           onClick={() => onNotInterested(video.id)}
         >
           <X size={13} strokeWidth={1.8} />

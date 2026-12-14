@@ -295,6 +295,40 @@ func (a *App) MarkNotInterested(ctx context.Context, accountID int64, profileID 
 	return tx.Commit(ctx)
 }
 
+// CountNotInterested returns how many negative signals the profile has.
+func (a *App) CountNotInterested(ctx context.Context, profileID uuid.UUID) (int, error) {
+	var count int
+	err := a.q(ctx).QueryRow(ctx,
+		`SELECT count(*) FROM profile_events
+		 WHERE profile_id = $1 AND event_type = 'not_interested'`, profileID).Scan(&count)
+	return count, err
+}
+
+// ClearNotInterested removes only this profile's signals. Other profiles keep
+// their own weights.
+func (a *App) ClearNotInterested(ctx context.Context, accountID int64, profileID uuid.UUID, ip string) (int64, error) {
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	tag, err := tx.Exec(ctx,
+		`DELETE FROM profile_events
+		 WHERE profile_id = $1 AND event_type = 'not_interested'`, profileID)
+	if err != nil {
+		return 0, err
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "video.not_interested.clear", "profile", 0,
+		map[string]any{"cleared": tag.RowsAffected()}, ip); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 func (a *App) Comments(ctx context.Context, videoID int64, limit, offset int) ([]Comment, int, error) {
 	return a.CommentsVisible(ctx, videoID, limit, offset, Blacklist{})
 }

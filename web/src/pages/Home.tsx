@@ -82,7 +82,7 @@ export default function Home() {
         token: current.token,
         profileId,
       });
-      setNote("已减少这类内容");
+      setNote("已减少这类内容的推送");
       setFeedVersion((v) => v + 1);
     } catch {
       // leave the card in place so the action can be retried

@@ -109,6 +109,8 @@ export default function Settings() {
   const [emojiPublic, setEmojiPublic] = useState(true);
   const [emojiBusy, setEmojiBusy] = useState(false);
   const [emojiError, setEmojiError] = useState("");
+  const [notInterestedCount, setNotInterestedCount] = useState(0);
+  const [clearingPrefs, setClearingPrefs] = useState(false);
   const [spaceError, setSpaceError] = useState("");
   const opacityTimer = useRef<number | null>(null);
   const spaceUid = useRef<number | null>(null);
@@ -152,6 +154,19 @@ export default function Settings() {
     setOverallBg(typeof s.overall_bg === "string" ? s.overall_bg : "");
     setCustomCss(typeof s.custom_css === "string" ? s.custom_css : "");
   }, [current]);
+
+  useEffect(() => {
+    if (!current) return;
+    let alive = true;
+    request<{ count: number }>("/api/me/not-interested", { token: current.token, profileId })
+      .then((data) => {
+        if (alive) setNotInterestedCount(data.count ?? 0);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId]);
 
   useEffect(() => {
     if (!current) return;
@@ -504,6 +519,24 @@ export default function Settings() {
       toast.show("表情已删除");
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "删除失败");
+    }
+  }
+
+  async function clearNotInterested() {
+    if (!current) return;
+    setClearingPrefs(true);
+    try {
+      await request("/api/me/not-interested", {
+        method: "DELETE",
+        token: current.token,
+        profileId,
+      });
+      setNotInterestedCount(0);
+      toast.show("已清除不感兴趣记录");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "清除失败");
+    } finally {
+      setClearingPrefs(false);
     }
   }
 
@@ -1155,6 +1188,23 @@ export default function Settings() {
                   aria-label="个性化推荐"
                   onClick={() => patchGlobal({ personalized_feed: !personalized })}
                 />
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">不感兴趣记录</div>
+                <p className="desc">只降低当前画像的推荐权重，不隐藏稿件，也不影响其他人。</p>
+              </div>
+              <div className="control inline">
+                <span className="hint">{notInterestedCount} 条</span>
+                <button
+                  className="btn btn-quiet"
+                  disabled={clearingPrefs || notInterestedCount === 0}
+                  onClick={clearNotInterested}
+                >
+                  {clearingPrefs ? "清除中" : "清除"}
+                </button>
               </div>
             </div>
 

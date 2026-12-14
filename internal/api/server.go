@@ -85,6 +85,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.PATCH("/me/settings", s.changeGlobalSettings)
 	me.PATCH("/me/space", s.updateSpace)
 	me.GET("/me/library", s.library)
+	me.GET("/me/not-interested", s.notInterestedCount)
+	me.DELETE("/me/not-interested", s.clearNotInterested)
 	me.GET("/notifications", s.notifications)
 	me.GET("/notifications/unread", s.notificationUnread)
 	me.POST("/notifications/:id/read", s.readNotification)

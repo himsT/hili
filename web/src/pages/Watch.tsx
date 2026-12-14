@@ -772,7 +772,7 @@ export default function Watch() {
             <button
               className="action-btn action-muted"
               onClick={hideVideo}
-              title="减少这类内容"
+              title="减少这类内容的推送，只影响你的推荐"
             >
               <EyeOff size={17} strokeWidth={1.8} />
               不感兴趣
