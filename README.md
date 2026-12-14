@@ -94,6 +94,7 @@ npm run build
 - [使用说明](docs/usage.md)
 - [开发进度与 TODO](docs/todo.md)
 - [审计记录](docs/audit.md)
+- [依赖许可证](docs/licenses.md)
 
 ## 还没做
 

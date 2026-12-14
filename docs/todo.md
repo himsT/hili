@@ -113,7 +113,7 @@
 - [x] `accounts` 列级 GRANT，只允许更新用户字段，不能改 `uid`、`is_admin`。
 - [x] `package-lock.json` 提交，CI 改 `npm ci`。
 - [ ] `govulncheck` 与 `npm audit` 进 CI。
-- [ ] 依赖许可证清单。
+- [x] 依赖许可证清单：`docs/licenses.md`。
 - [x] LICENSE（MIT）。
 
 ## P2 数据与统计
