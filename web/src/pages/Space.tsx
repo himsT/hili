@@ -173,6 +173,12 @@ export default function Space() {
   const overallStyle = background(settings.overall_bg);
   const upper = background(settings.upper_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
   const lower = background(settings.lower_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
+  const upperImage =
+    typeof settings.upper_bg === "string" && settings.upper_bg.startsWith("http");
+  const lowerImage =
+    typeof settings.lower_bg === "string" && settings.lower_bg.startsWith("http");
+  const overallImage =
+    typeof settings.overall_bg === "string" && settings.overall_bg.startsWith("http");
   const initial = [...user.username][0]?.toUpperCase() ?? "?";
   const showCustom = view === "custom" && customCss !== "";
 
@@ -312,7 +318,10 @@ export default function Space() {
       ) : (
         <>
           <div className="space-hero" style={overallStyle}>
-            <section className="space-upper" style={upper}>
+            <section
+              className={upperImage || overallImage ? "space-upper has-image" : "space-upper"}
+              style={upper}
+            >
               <div className="space-identity">
                 {user.avatar_url && !avatarFailed ? (
                   <img
@@ -373,7 +382,10 @@ export default function Space() {
               </div>
             </section>
 
-            <section className="space-lower" style={lower}>
+            <section
+              className={lowerImage || overallImage ? "space-lower has-image" : "space-lower"}
+              style={lower}
+            >
               <div className="space-tabs" role="tablist">
                 <button data-active={tab === "posts"} onClick={() => setTab("posts")}>
                   投稿 <span className="num">{video_count}</span>

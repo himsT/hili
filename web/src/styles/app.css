@@ -4407,3 +4407,22 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+
+.space-upper.has-image,
+.space-lower.has-image {
+  position: relative;
+  isolation: isolate;
+}
+
+.space-upper.has-image::before,
+.space-lower.has-image::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.62));
+}
+
+.space-lower.has-image::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.82));
+}
