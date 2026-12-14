@@ -43,3 +43,12 @@ func (s *Server) adminAuditExport(c *gin.Context) {
 		_ = c.Error(err)
 	}
 }
+
+func (s *Server) adminAuditCleanup(c *gin.Context) {
+	deleted, err := s.App.CleanupAuditLogs(c.Request.Context())
+	if err != nil {
+		internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+}

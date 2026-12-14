@@ -64,6 +64,7 @@ func run() error {
 	defer db.Close()
 
 	a := app.New(db, cfg)
+	a.StartAuditCleanup(ctx)
 	router := api.New(a, cfg)
 
 	srv := &http.Server{

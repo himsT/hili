@@ -182,6 +182,21 @@ export default function Admin() {
     }
   }
 
+  async function cleanupLogs() {
+    if (!current) return;
+    if (!window.confirm("清理超过保留天数的审计日志？这个操作不能撤销。")) return;
+    try {
+      const data = await request<{ deleted: number }>("/api/admin/audit/cleanup", {
+        method: "POST",
+        token: current.token,
+        profileId,
+      });
+      toast.show(`已清理 ${data.deleted} 条`);
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "清理失败");
+    }
+  }
+
   async function exportLogs() {
     if (!current) return;
     try {
@@ -217,6 +232,9 @@ export default function Admin() {
           <button className="btn" onClick={exportLogs}>
             <Download size={14} strokeWidth={1.7} />
             导出日志
+          </button>
+          <button className="btn btn-quiet" onClick={cleanupLogs}>
+            清理日志
           </button>
           <Link to="/admin/settings" className="btn">
             <ShieldCheck size={14} strokeWidth={1.7} />

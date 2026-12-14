@@ -886,6 +886,10 @@ X-Api-Key2: hk1_...
 
 `action` 为 `hide`、`restore`、`delete`，单次最多 100 条，单事务。
 
+### `POST /api/admin/audit/cleanup`
+
+仅 admin。按 `site_settings.audit_log_retention_days` 删除过期审计日志，返回 `{ "deleted": 12 }`。设置为 null 或 0 时保留全部。服务进程每 6 小时也会跑一次。
+
 ### `GET /api/admin/audit/export?action=`
 
 仅 admin。导出审计日志 CSV，最多 10000 条，支持按 `action` 过滤。以 `=`、`+`、`-`、`@` 开头的单元格会加前导单引号，避免表格公式注入。
