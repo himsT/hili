@@ -151,7 +151,14 @@ export type LocalStats = {
 
 export type VideoDetail = {
   video: Video;
-  source: { stats: SourceStats; fetched_at: string; status: string };
+  source: {
+    stats: SourceStats;
+    fetched_at: string;
+    status: string;
+    author_avatar?: string;
+    author_bio?: string;
+    music_url?: string;
+  };
   local: LocalStats;
   combined: LocalStats;
   streams: {

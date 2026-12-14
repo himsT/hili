@@ -940,6 +940,20 @@ export default function Watch() {
               <div className="side-title">
                 <span className="kicker">源信息</span>
               </div>
+              {source.author_avatar && (
+                <div className="source-author">
+                  <img
+                    src={source.author_avatar}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                  <div>
+                    <strong>{video.source_author_name ?? "源作者"}</strong>
+                    {source.author_bio && <p>{source.author_bio}</p>}
+                  </div>
+                </div>
+              )}
               <div className="side-row">
                 <span>源站</span>
                 <span className="value">{video.source_platform ?? "--"}</span>
@@ -952,6 +966,19 @@ export default function Watch() {
                 <span>作者</span>
                 <span className="value">{video.source_author_name ?? "--"}</span>
               </div>
+              {source.music_url && (
+                <div className="side-row">
+                  <span>源音乐</span>
+                  <a
+                    className="value"
+                    href={source.music_url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    打开
+                  </a>
+                </div>
+              )}
               <div className="side-row">
                 <span>抓取时间</span>
                 <span className="value">

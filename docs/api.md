@@ -540,6 +540,9 @@ X-Api-Key2: hk1_...
 {
   "video": { "...": "同上" },
   "source": {
+    "author_avatar": "https://...",
+    "author_bio": "源作者简介",
+    "music_url": "https://...",
     "stats": {
       "view": 1000,
       "like": 200,

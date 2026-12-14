@@ -70,6 +70,9 @@ func TestPublishVideoFlow(t *testing.T) {
 		Description:     "源简介",
 		CoverURL:        "https://i0.hdslb.com/cover.jpg",
 		AuthorName:      "源作者",
+		AuthorAvatar:    "https://i0.hdslb.com/avatar.jpg",
+		AuthorBio:       "源作者简介",
+		MusicURL:        "https://cdn.example/music.m4a",
 		DurationSeconds: 60,
 		Stats:           source.Stats{View: ptr(100), Like: ptr(5), Comment: nil},
 		Streams: []source.Stream{{
@@ -112,6 +115,9 @@ func TestPublishVideoFlow(t *testing.T) {
 	}
 	if detail.Combined.Views != 100 || detail.Combined.Likes != 5 {
 		t.Fatalf("combined = %+v", detail.Combined)
+	}
+	if detail.Source.AuthorAvatar == "" || detail.Source.AuthorBio != "源作者简介" || detail.Source.MusicURL == "" {
+		t.Fatalf("source meta = %+v", detail.Source)
 	}
 	if len(detail.Streams) != 1 || detail.Streams[0].Quality != "720p" {
 		t.Fatalf("streams = %+v", detail.Streams)

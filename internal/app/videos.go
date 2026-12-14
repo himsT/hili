@@ -62,9 +62,12 @@ type LocalStats struct {
 }
 
 type SourceInfo struct {
-	Stats     json.RawMessage `json:"stats"`
-	FetchedAt time.Time       `json:"fetched_at"`
-	Status    string          `json:"status"`
+	Stats        json.RawMessage `json:"stats"`
+	FetchedAt    time.Time       `json:"fetched_at"`
+	Status       string          `json:"status"`
+	AuthorAvatar string          `json:"author_avatar,omitempty"`
+	AuthorBio    string          `json:"author_bio,omitempty"`
+	MusicURL     string          `json:"music_url,omitempty"`
 }
 
 type StreamInfo struct {
@@ -296,11 +299,19 @@ func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 		detail.BodyHTML = markdown.Render(*bodyMD)
 	}
 
-	var sourceStats []byte
+	var sourceStats, sourceData []byte
 	_ = a.DB.App.QueryRow(ctx,
-		`SELECT source_stats, fetched_at, fetch_status FROM source_snapshots WHERE video_id = $1`, id).
-		Scan(&sourceStats, &detail.Source.FetchedAt, &detail.Source.Status)
+		`SELECT source_data, source_stats, fetched_at, fetch_status FROM source_snapshots WHERE video_id = $1`, id).
+		Scan(&sourceData, &sourceStats, &detail.Source.FetchedAt, &detail.Source.Status)
 	detail.Source.Stats = sourceStats
+	if len(sourceData) > 0 {
+		var meta source.Result
+		if json.Unmarshal(sourceData, &meta) == nil {
+			detail.Source.AuthorAvatar = meta.AuthorAvatar
+			detail.Source.AuthorBio = meta.AuthorBio
+			detail.Source.MusicURL = meta.MusicURL
+		}
+	}
 
 	if err := a.DB.App.QueryRow(ctx,
 		`SELECT likes, comments, favorites, coins, shares, views FROM video_local_stats($1)`, id).
