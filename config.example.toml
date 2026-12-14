@@ -32,6 +32,8 @@ parse_timeout_seconds = 20
 socket_timeout_seconds = 15
 # Where downloaded yt-dlp binaries are cached.
 bin_dir = "./data/bin"
+# Optional preinstalled yt-dlp binary. When set, auto-download is skipped.
+# ytdlp_path = "/usr/local/bin/yt-dlp"
 
 [http]
 # Comma separated in env: HILI_CORS_ORIGINS

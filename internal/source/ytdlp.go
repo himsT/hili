@@ -23,12 +23,13 @@ type YTDLP struct {
 	sem           chan struct{}
 	timeout       time.Duration
 	socketTimeout float64
+	binPath       string
 
 	installOnce sync.Once
 	installErr  error
 }
 
-func NewYTDLP(concurrency int, timeout, socketTimeout time.Duration) *YTDLP {
+func NewYTDLP(concurrency int, timeout, socketTimeout time.Duration, binPath string) *YTDLP {
 	if concurrency < 1 {
 		concurrency = 1
 	}
@@ -36,6 +37,7 @@ func NewYTDLP(concurrency int, timeout, socketTimeout time.Duration) *YTDLP {
 		sem:           make(chan struct{}, concurrency),
 		timeout:       timeout,
 		socketTimeout: socketTimeout.Seconds(),
+		binPath:       binPath,
 	}
 }
 
@@ -57,14 +59,20 @@ func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (*Result, error) {
 	if isBilibiliURL(rawURL) {
 		return ResolveBilibili(ctx, rawURL)
 	}
-	if err := y.install(ctx); err != nil {
-		return nil, fmt.Errorf("install yt-dlp: %w", err)
+	if y.binPath == "" {
+		if err := y.install(ctx); err != nil {
+			return nil, fmt.Errorf("install yt-dlp: %w", err)
+		}
 	}
 
 	parseCtx, cancel := context.WithTimeout(ctx, y.timeout)
 	defer cancel()
 
-	res, err := ytdlp.New().
+	cmd := ytdlp.New()
+	if y.binPath != "" {
+		cmd = cmd.SetExecutable(y.binPath)
+	}
+	res, err := cmd.
 		DumpJSON().
 		NoPlaylist().
 		NoWarnings().

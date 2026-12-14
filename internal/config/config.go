@@ -43,6 +43,7 @@ type Parsing struct {
 	ParseTimeoutSeconds  int    `toml:"parse_timeout_seconds"`
 	SocketTimeoutSeconds int    `toml:"socket_timeout_seconds"`
 	BinDir               string `toml:"bin_dir"`
+	YtdlpPath            string `toml:"ytdlp_path"`
 }
 
 type HTTP struct {
@@ -114,6 +115,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("HILI_STATIC_DIR"); v != "" {
 		cfg.Server.StaticDir = v
+	}
+	if v := os.Getenv("HILI_YTDLP_PATH"); v != "" {
+		cfg.Parsing.YtdlpPath = v
 	}
 	if v := os.Getenv("HILI_CORS_ORIGINS"); v != "" {
 		cfg.HTTP.CORSOrigins = splitList(v)

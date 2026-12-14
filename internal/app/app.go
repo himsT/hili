@@ -53,6 +53,7 @@ func New(db *database.DB, cfg config.Config) *App {
 		cfg.Parsing.YtdlpConcurrency,
 		time.Duration(cfg.Parsing.ParseTimeoutSeconds)*time.Second,
 		time.Duration(cfg.Parsing.SocketTimeoutSeconds)*time.Second,
+		cfg.Parsing.YtdlpPath,
 	)
 	return a
 }
