@@ -625,9 +625,47 @@ X-Api-Key2: hk1_...
 
 成功 `204`。
 
-### `GET /api/me/library?kind=favorite&page=1&page_size=24`
+### `GET /api/me/groups?type=favorite`
 
-需要 Bearer 令牌和画像。返回当前画像收藏或点赞的公开稿件，按互动时间倒序。`kind` 为 `favorite` 或 `like`。
+需要 Bearer 令牌和画像。返回当前画像的收藏或关注分组，`type` 为 `favorite` 或 `follow`。
+
+```json
+{ "items": [ { "id": 1, "group_type": "favorite", "name": "稍后看", "count": 3 } ] }
+```
+
+### `POST /api/me/groups`
+
+```json
+{ "group_type": "favorite", "name": "稍后看" }
+```
+
+名字 1 到 20 字，同类型同名返回 400，单类型最多 20 个。
+
+### `PATCH /api/me/groups/:id`
+
+```json
+{ "name": "晚上看" }
+```
+
+### `DELETE /api/me/groups/:id`
+
+删除分组，里面的内容回到未分组。成功 `204`。
+
+### `POST /api/me/library/:id/group`
+
+把已收藏的稿件移到某个分组，`group_id` 传 `null` 表示移出分组。
+
+```json
+{ "group_id": 1 }
+```
+
+### `POST /api/me/follows/:uid/group`
+
+把已关注的用户移到关注分组，同样接受 `null`。
+
+### `GET /api/me/library?kind=favorite&group=all&page=1&page_size=24`
+
+需要 Bearer 令牌和画像。返回当前画像收藏或点赞的公开稿件，按互动时间倒序。`kind` 为 `favorite` 或 `like`；`group` 为 `all`、`none` 或分组 ID。
 
 ```json
 { "items": [ { "id": 4, "title": "标题", "saved_at": "..." } ], "total": 1, "page": 1 }

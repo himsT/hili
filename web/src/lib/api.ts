@@ -366,4 +366,12 @@ export type AdminBlocked = {
 
 export type LibraryItem = FeedVideo & {
   saved_at: string;
+  group_id: number | null;
+};
+
+export type InteractionGroup = {
+  id: number;
+  group_type: "favorite" | "follow";
+  name: string;
+  count: number;
 };

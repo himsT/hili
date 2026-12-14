@@ -358,8 +358,22 @@ func (s *Server) library(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
-	items, total, err := s.App.Library(c.Request.Context(), currentProfile(c),
-		c.DefaultQuery("kind", "favorite"), limit, (page-1)*limit)
+	var groupID *int64
+	ungrouped := false
+	switch raw := c.DefaultQuery("group", "all"); raw {
+	case "", "all":
+	case "none":
+		ungrouped = true
+	default:
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			fail(c, http.StatusBadRequest, "invalid_group", "Group id is not valid")
+			return
+		}
+		groupID = &id
+	}
+	items, total, err := s.App.LibraryFiltered(c.Request.Context(), currentProfile(c),
+		c.DefaultQuery("kind", "favorite"), groupID, ungrouped, limit, (page-1)*limit)
 	if err != nil {
 		handleErr(c, err)
 		return

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Star, ThumbsUp } from "lucide-react";
-import { ApiError, request, type LibraryItem } from "../lib/api";
+import { Link } from "react-router-dom";
+import { ApiError, request, type InteractionGroup, type LibraryItem } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 
@@ -15,12 +16,35 @@ export default function Library() {
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
+  const [groups, setGroups] = useState<InteractionGroup[]>([]);
+  const [groupFilter, setGroupFilter] = useState("all");
 
   useEffect(() => {
     setPage(1);
     setItems([]);
     setTotal(0);
-  }, [kind]);
+  }, [kind, groupFilter]);
+
+  useEffect(() => {
+    if (!current || kind !== "favorite") {
+      setGroups([]);
+      return;
+    }
+    loadGroups();
+  }, [current, profileId, kind]);
+
+  async function loadGroups() {
+    if (!current) return;
+    try {
+      const data = await request<{ items: InteractionGroup[] }>(
+        "/api/me/groups?type=favorite",
+        { token: current.token, profileId },
+      );
+      setGroups(data.items ?? []);
+    } catch {
+      // filtering still works without the chips
+    }
+  }
 
   useEffect(() => {
     if (!current) return;
@@ -28,7 +52,7 @@ export default function Library() {
     if (page === 1) setLoading(true);
     else setMore(true);
     request<{ items: LibraryItem[]; total: number }>(
-      `/api/me/library?kind=${kind}&page=${page}&page_size=24`,
+      `/api/me/library?kind=${kind}&group=${kind === "favorite" ? groupFilter : "all"}&page=${page}&page_size=24`,
       { token: current.token, profileId },
     )
       .then((data) => {
@@ -49,7 +73,27 @@ export default function Library() {
     return () => {
       alive = false;
     };
-  }, [kind, page, current, profileId]);
+  }, [kind, page, groupFilter, current, profileId]);
+
+  async function assignGroup(item: LibraryItem, value: string) {
+    if (!current) return;
+    try {
+      await request(`/api/me/library/${item.id}/group`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { group_id: value ? Number(value) : null },
+      });
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === item.id ? { ...row, group_id: value ? Number(value) : null } : row,
+        ),
+      );
+      await loadGroups();
+    } catch {
+      // the select keeps the old value on failure
+    }
+  }
 
   return (
     <>
@@ -73,6 +117,30 @@ export default function Library() {
         </div>
       </div>
 
+      {kind === "favorite" && (
+        <div className="group-bar">
+          <button data-active={groupFilter === "all"} onClick={() => setGroupFilter("all")}>
+            全部
+          </button>
+          <button data-active={groupFilter === "none"} onClick={() => setGroupFilter("none")}>
+            未分组
+          </button>
+          {groups.map((group) => (
+            <button
+              key={group.id}
+              data-active={groupFilter === String(group.id)}
+              onClick={() => setGroupFilter(String(group.id))}
+            >
+              {group.name}
+              <span>{group.count}</span>
+            </button>
+          ))}
+          <Link to="/settings#groups" className="group-manage">
+            管理分组
+          </Link>
+        </div>
+      )}
+
       {loading && <p className="hint">正在读取</p>}
       {!loading && error && <p className="error-text">{error}</p>}
       {!loading && !error && items.length === 0 && (
@@ -90,7 +158,24 @@ export default function Library() {
       {items.length > 0 && (
         <div className="video-grid">
           {items.map((item) => (
-            <VideoCard key={item.id} video={item} />
+            <div className="library-card" key={item.id}>
+              <VideoCard video={item} />
+              {kind === "favorite" && (
+                <select
+                  className="group-select"
+                  value={item.group_id ?? ""}
+                  onChange={(e) => assignGroup(item, e.target.value)}
+                  aria-label={`${item.title} 的分组`}
+                >
+                  <option value="">未分组</option>
+                  {groups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           ))}
         </div>
       )}

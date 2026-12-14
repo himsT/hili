@@ -15,6 +15,7 @@ import {
   type Account,
   type APIKeyInfo,
   type Emoji,
+  type InteractionGroup,
   type LogEntry,
   type Profile,
 } from "../lib/api";
@@ -27,6 +28,7 @@ const sections = [
   ["profiles", "画像"],
   ["api", "API"],
   ["emoji", "表情"],
+  ["groups", "分组"],
   ["playback", "播放"],
   ["privacy", "隐私"],
   ["logs", "日志"],
@@ -111,6 +113,13 @@ export default function Settings() {
   const [emojiError, setEmojiError] = useState("");
   const [notInterestedCount, setNotInterestedCount] = useState(0);
   const [clearingPrefs, setClearingPrefs] = useState(false);
+  const [groupType, setGroupType] = useState<"favorite" | "follow">("favorite");
+  const [groups, setGroups] = useState<InteractionGroup[]>([]);
+  const [groupName, setGroupName] = useState("");
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [groupError, setGroupError] = useState("");
+  const [editingGroup, setEditingGroup] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState("");
   const [spaceError, setSpaceError] = useState("");
   const opacityTimer = useRef<number | null>(null);
   const spaceUid = useRef<number | null>(null);
@@ -180,6 +189,22 @@ export default function Settings() {
       alive = false;
     };
   }, [current, profileId]);
+
+  useEffect(() => {
+    if (!current) return;
+    let alive = true;
+    request<{ items: InteractionGroup[] }>(`/api/me/groups?type=${groupType}`, {
+      token: current.token,
+      profileId,
+    })
+      .then((data) => {
+        if (alive) setGroups(data.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId, groupType]);
 
   useEffect(() => {
     if (!current || savedUid.current === current.account.uid) return;
@@ -517,6 +542,67 @@ export default function Settings() {
       });
       setEmojis((prev) => prev.filter((item) => item.id !== id));
       toast.show("表情已删除");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+    }
+  }
+
+  async function loadGroups() {
+    if (!current) return;
+    const data = await request<{ items: InteractionGroup[] }>(
+      `/api/me/groups?type=${groupType}`,
+      { token: current.token, profileId },
+    );
+    setGroups(data.items ?? []);
+  }
+
+  async function addGroup(e: FormEvent) {
+    e.preventDefault();
+    if (!current) return;
+    setGroupBusy(true);
+    setGroupError("");
+    try {
+      await request("/api/me/groups", {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { group_type: groupType, name: groupName.trim() },
+      });
+      setGroupName("");
+      await loadGroups();
+      toast.show("分组已创建");
+    } catch (err) {
+      setGroupError(err instanceof ApiError ? err.message : "创建失败");
+    } finally {
+      setGroupBusy(false);
+    }
+  }
+
+  async function renameGroup(id: number) {
+    if (!current || !editingName.trim()) return;
+    try {
+      await request(`/api/me/groups/${id}`, {
+        method: "PATCH",
+        token: current.token,
+        profileId,
+        body: { name: editingName.trim() },
+      });
+      setEditingGroup(null);
+      await loadGroups();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "改名失败");
+    }
+  }
+
+  async function deleteGroup(id: number) {
+    if (!current || !window.confirm("删除这个分组？分组里的内容会回到未分组。")) return;
+    try {
+      await request(`/api/me/groups/${id}`, {
+        method: "DELETE",
+        token: current.token,
+        profileId,
+      });
+      await loadGroups();
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "删除失败");
     }
@@ -1081,6 +1167,90 @@ export default function Settings() {
           </section>
 
           {/* ---------------------------------------------------------- */}
+          <section className="setting-section" id="groups">
+            <header>
+              <h2>分组</h2>
+              <p>收藏和关注可以分开整理，最多各 20 个。</p>
+            </header>
+
+            <div className="rank-switch" role="tablist" aria-label="分组类型">
+              <button data-active={groupType === "favorite"} onClick={() => setGroupType("favorite")}>
+                收藏分组
+              </button>
+              <button data-active={groupType === "follow"} onClick={() => setGroupType("follow")}>
+                关注分组
+              </button>
+            </div>
+
+            <form onSubmit={addGroup}>
+              <div className="setting-row">
+                <div>
+                  <div className="label">新建分组</div>
+                  <ErrorLine>{groupError}</ErrorLine>
+                </div>
+                <div className="control" style={{ display: "flex", gap: 8 }}>
+                  <input
+                    className="input"
+                    value={groupName}
+                    onChange={(e) => setGroupName(e.target.value)}
+                    maxLength={20}
+                    placeholder="比如 稍后看"
+                    aria-label="分组名"
+                  />
+                  <button className="btn" disabled={groupBusy || !groupName.trim()}>
+                    {groupBusy ? "创建中" : "新建"}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <div className="group-manage-list">
+              {groups.length === 0 && <p className="hint">还没有分组。</p>}
+              {groups.map((group) => (
+                <div className="group-manage-row" key={group.id}>
+                  {editingGroup === group.id ? (
+                    <input
+                      className="input"
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      maxLength={20}
+                      autoFocus
+                      aria-label="新的分组名"
+                    />
+                  ) : (
+                    <strong>{group.name}</strong>
+                  )}
+                  <span className="hint">{group.count} 条</span>
+                  {editingGroup === group.id ? (
+                    <>
+                      <button className="btn btn-quiet" onClick={() => renameGroup(group.id)}>
+                        保存
+                      </button>
+                      <button className="btn btn-quiet" onClick={() => setEditingGroup(null)}>
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="btn btn-quiet"
+                        onClick={() => {
+                          setEditingGroup(group.id);
+                          setEditingName(group.name);
+                        }}
+                      >
+                        改名
+                      </button>
+                      <button className="btn btn-quiet" onClick={() => deleteGroup(group.id)}>
+                        删除
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+
           <section className="setting-section" id="playback">
             <header>
               <h2>播放</h2>
