@@ -299,11 +299,21 @@ func TestNotInterestedIsPerProfile(t *testing.T) {
 		t.Fatal("profile B was affected by another profile's signal")
 	}
 
-	count, err := a.CountNotInterested(ctx, profileA)
+	tx, err := db.BeginScoped(ctx, accountID, profileA)
+	if err != nil {
+		t.Fatalf("count scope A: %v", err)
+	}
+	count, err := a.CountNotInterested(database.WithTx(ctx, tx), profileA)
+	_ = tx.Rollback(ctx)
 	if err != nil || count != 1 {
 		t.Fatalf("count A=%d err=%v", count, err)
 	}
-	count, err = a.CountNotInterested(ctx, profileB)
+	tx, err = db.BeginScoped(ctx, accountID, profileB)
+	if err != nil {
+		t.Fatalf("count scope B: %v", err)
+	}
+	count, err = a.CountNotInterested(database.WithTx(ctx, tx), profileB)
+	_ = tx.Rollback(ctx)
 	if err != nil || count != 0 {
 		t.Fatalf("count B=%d err=%v", count, err)
 	}
