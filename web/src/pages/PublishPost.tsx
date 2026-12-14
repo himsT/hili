@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,9 +13,27 @@ import { ErrorLine } from "../components/ui";
 
 type PostType = "text" | "image_text";
 
+type PostDraft = {
+  id: number;
+  content_type: PostType;
+  title: string;
+  body_md: string;
+  cover_url: string;
+  description: string;
+  publish_at: string | null;
+};
+
+function toLocalInput(value: string) {
+  const d = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function PublishPost() {
   const { current, profileId } = useSession();
   const navigate = useNavigate();
+  const { id } = useParams();
+  const editID = id ? Number(id) : null;
   const [type, setType] = useState<PostType>("text");
   const [title, setTitle] = useState("");
   const [cover, setCover] = useState("");
@@ -25,6 +43,38 @@ export default function PublishPost() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Video | null>(null);
+  const [loading, setLoading] = useState(editID !== null);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    if (!editID || !current) return;
+    let alive = true;
+    setLoading(true);
+    request<{ post: PostDraft }>(`/api/posts/${editID}`, {
+      token: current.token,
+      profileId,
+    })
+      .then((data) => {
+        if (!alive) return;
+        const post = data.post;
+        setType(post.content_type);
+        setTitle(post.title);
+        setBody(post.body_md);
+        setCover(post.cover_url ?? "");
+        setDescription(post.description ?? "");
+        setPublishAt(post.publish_at ? toLocalInput(post.publish_at) : "");
+        setLoadError("");
+      })
+      .catch((err) => {
+        if (alive) setLoadError(err instanceof ApiError ? err.message : "读取稿件失败");
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [editID, current, profileId]);
 
   if (!current) return null;
 
@@ -56,25 +106,62 @@ export default function PublishPost() {
     setBusy(true);
     try {
       const payload: Record<string, unknown> = {
-        content_type: type,
         title: title.trim(),
         body_md: body,
         cover_url: cover.trim(),
         description: description.trim(),
       };
+      if (!editID) payload.content_type = type;
       if (publishAt) payload.publish_at = new Date(publishAt).toISOString();
-      const data = await request<{ video: Video }>("/api/posts", {
-        method: "POST",
-        token: current!.token,
-        profileId,
-        body: payload,
-      });
+      const data = await request<{ video: Video }>(
+        editID ? `/api/posts/${editID}` : "/api/posts",
+        {
+          method: editID ? "PATCH" : "POST",
+          token: current!.token,
+          profileId,
+          body: payload,
+        },
+      );
       setResult(data.video);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "发布失败，请稍后再试");
+      setError(err instanceof ApiError ? err.message : editID ? "保存失败，请稍后再试" : "发布失败，请稍后再试");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (loading) {
+    return (
+      <div>
+        <div className="page-head">
+          <div>
+            <span className="kicker">投稿</span>
+            <h1>编辑文字或图文</h1>
+          </div>
+        </div>
+        <p className="hint">正在读取稿件</p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div>
+        <div className="page-head">
+          <div>
+            <span className="kicker">投稿</span>
+            <h1>编辑文字或图文</h1>
+          </div>
+        </div>
+        <ErrorLine>{loadError}</ErrorLine>
+        <p>
+          <Link to={`/v/${editID}`} className="btn btn-quiet">
+            <ArrowLeft size={14} strokeWidth={1.7} />
+            返回详情
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -82,8 +169,10 @@ export default function PublishPost() {
       <div className="page-head">
         <div>
           <span className="kicker">投稿</span>
-          <h1>发布文字或图文</h1>
-          <p className="sub">正文用 Markdown 写，发布后自动渲染。</p>
+          <h1>{editID ? "编辑文字或图文" : "发布文字或图文"}</h1>
+          <p className="sub">
+            {editID ? "保存后详情会按新正文重新渲染。" : "正文用 Markdown 写，发布后自动渲染。"}
+          </p>
         </div>
         <div className="head-meta">
           <Link to="/publish" className="btn btn-quiet">
@@ -99,12 +188,14 @@ export default function PublishPost() {
             <div className="publish-block-head">
               <span className="kicker">类型</span>
             </div>
+            {editID && <p className="hint">类型发布后不能改。</p>}
             <div className="type-switch" role="radiogroup" aria-label="稿件类型">
               <button
                 type="button"
                 role="radio"
                 aria-checked={type === "text"}
                 data-active={type === "text"}
+                disabled={editID !== null}
                 onClick={() => setType("text")}
               >
                 <FileText size={17} strokeWidth={1.7} />
@@ -116,6 +207,7 @@ export default function PublishPost() {
                 role="radio"
                 aria-checked={type === "image_text"}
                 data-active={type === "image_text"}
+                disabled={editID !== null}
                 onClick={() => setType("image_text")}
               >
                 <Image size={17} strokeWidth={1.7} />
@@ -205,7 +297,7 @@ export default function PublishPost() {
 
           {result && (
             <div className="publish-result">
-              <span className="kicker">已发布</span>
+              <span className="kicker">{editID ? "已保存" : "已发布"}</span>
               <strong>{result.title}</strong>
               <span className="num">稿件 #{result.id}</span>
               <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
@@ -217,16 +309,22 @@ export default function PublishPost() {
                   打开详情
                   <ArrowRight size={15} strokeWidth={1.8} />
                 </button>
-                <button type="button" className="btn" onClick={reset}>
-                  再写一篇
-                </button>
+                {editID ? (
+                  <button type="button" className="btn" onClick={() => setResult(null)}>
+                    继续编辑
+                  </button>
+                ) : (
+                  <button type="button" className="btn" onClick={reset}>
+                    再写一篇
+                  </button>
+                )}
               </div>
             </div>
           )}
 
           <div className="publish-actions">
             <button className="btn btn-primary" disabled={busy}>
-              {busy ? "正在发布" : "发布"}
+              {busy ? (editID ? "正在保存" : "正在发布") : editID ? "保存修改" : "发布"}
               {!busy && <ArrowRight size={15} strokeWidth={1.8} />}
             </button>
           </div>

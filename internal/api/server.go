@@ -71,6 +71,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	posts := r.Group("/api/posts", s.requireAuth(), s.profileScope())
 	posts.POST("", s.publishPost)
+	posts.GET("/:id", s.postDraft)
+	posts.PATCH("/:id", s.updatePost)
 
 	users := r.Group("/api/users", s.requireAuth(), s.profileScope())
 	users.POST("/:uid/follow", s.toggleFollow)

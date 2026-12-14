@@ -104,6 +104,14 @@ export default function App() {
         }
       />
       <Route
+        path="/publish/post/:id"
+        element={
+          <Shell>
+            <PublishPost />
+          </Shell>
+        }
+      />
+      <Route
         path="/v/:id/stats"
         element={
           <Shell>

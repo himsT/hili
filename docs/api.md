@@ -447,6 +447,30 @@ X-Api-Key2: hk1_...
 
 成功返回 `201 { "video": { ... } }`，结构与视频发布一致，`content_type` 为 `text` 或 `image_text`。
 
+### `GET /api/posts/:id`（编辑草稿）
+
+需要 Bearer 令牌和 `X-Profile-Id`。只有稿件上传者能读，返回 Markdown 原文，用于编辑。
+
+```json
+{
+  "post": {
+    "id": 12,
+    "content_type": "text",
+    "title": "标题",
+    "body_md": "正文 Markdown",
+    "cover_url": "",
+    "description": "简介",
+    "publish_at": null
+  }
+}
+```
+
+### `PATCH /api/posts/:id`
+
+需要 Bearer 令牌和 `X-Profile-Id`。字段和发布一致，但 `content_type` 不可改；只允许上传者编辑 `text` 和 `image_text` 稿件，源视频不能走这个接口。保存后详情按新的 Markdown 重新渲染。
+
+成功返回 `200 { "video": { ... } }`。不是自己的稿件或稿件已删除时返回 404。
+
 ### `GET /api/users/:uid`
 
 公开空间。带有效令牌和画像时返回 `is_following`。

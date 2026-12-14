@@ -163,6 +163,61 @@ func (s *Server) publishPost(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"video": video})
 }
 
+func (s *Server) postDraft(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	draft, err := s.App.PostDraft(c.Request.Context(), currentAccount(c).UID, id)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"post": draft})
+}
+
+func (s *Server) updatePost(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Title       string  `json:"title"`
+		BodyMD      string  `json:"body_md"`
+		CoverURL    string  `json:"cover_url"`
+		Description string  `json:"description"`
+		PublishAt   *string `json:"publish_at"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+
+	var publishAt *time.Time
+	if body.PublishAt != nil && strings.TrimSpace(*body.PublishAt) != "" {
+		t, err := time.Parse(time.RFC3339, *body.PublishAt)
+		if err != nil {
+			fail(c, http.StatusBadRequest, "invalid_time", "publish_at must be RFC3339")
+			return
+		}
+		publishAt = &t
+	}
+
+	acc := currentAccount(c)
+	video, err := s.App.UpdatePost(c.Request.Context(), acc.ID, acc.UID, currentProfile(c), id,
+		app.PostInput{
+			Title:       body.Title,
+			BodyMD:      body.BodyMD,
+			CoverURL:    body.CoverURL,
+			Description: body.Description,
+			PublishAt:   publishAt,
+		}, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"video": video})
+}
+
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))

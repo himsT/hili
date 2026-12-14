@@ -42,10 +42,10 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hash: %v", err)
 	}
-	var accountID int64
+	var accountID, accountUID int64
 	if err := db.Admin.QueryRow(ctx,
-		`INSERT INTO accounts (username, password_hash) VALUES ($1, $2) RETURNING id`,
-		username, hash).Scan(&accountID); err != nil {
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, $2) RETURNING id, uid`,
+		username, hash).Scan(&accountID, &accountUID); err != nil {
 		t.Fatalf("insert account: %v", err)
 	}
 	if _, err := db.Admin.Exec(ctx,
@@ -53,6 +53,7 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("insert profile: %v", err)
 	}
 	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, accountUID)
 		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
 	}()
 
@@ -75,6 +76,33 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, server.URL+path, nil)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	send := func(method, path, token string, payload any) *http.Response {
+		t.Helper()
+		var reader io.Reader
+		if payload != nil {
+			raw, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader = bytes.NewReader(raw)
+		}
+		req, err := http.NewRequest(method, server.URL+path, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -196,6 +224,56 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	res = get("/api/search/suggest?q=x", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("suggest = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = send(http.MethodPost, "/api/posts", session.Token, map[string]string{
+		"content_type": "text",
+		"title":        "e2e 文字稿",
+		"body_md":      "第一版正文",
+	})
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("create post = %d", res.StatusCode)
+	}
+	var created struct {
+		Video struct {
+			ID int64 `json:"id"`
+		} `json:"video"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if created.Video.ID == 0 {
+		t.Fatal("empty post id")
+	}
+
+	res = get("/api/posts/"+strconv.FormatInt(created.Video.ID, 10), session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("draft = %d", res.StatusCode)
+	}
+	draftBody, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(draftBody), "第一版正文") {
+		t.Fatalf("draft body = %s", draftBody)
+	}
+
+	res = send(http.MethodPatch, "/api/posts/"+strconv.FormatInt(created.Video.ID, 10), session.Token,
+		map[string]string{"title": "改过的标题", "body_md": "第二版正文"})
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("update post = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/v/"+strconv.FormatInt(created.Video.ID, 10), "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("updated detail = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/posts/"+strconv.FormatInt(created.Video.ID, 10), "")
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous draft = %d", res.StatusCode)
 	}
 	res.Body.Close()
 }

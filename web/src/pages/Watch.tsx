@@ -9,6 +9,7 @@ import {
   Flag,
   Heart,
   MessageCircle,
+  Pencil,
   Play,
   Send,
   Share2,
@@ -767,10 +768,16 @@ export default function Watch() {
               <Link to={`/u/${video.uploader_uid}`}>{video.author_name ?? "未知作者"}</Link>
               <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
               {current?.account.uid === video.uploader_uid && (
-                <Link to={`/v/${video.id}/stats`} className="stats-link">
-                  <BarChart3 size={12} strokeWidth={1.7} />
-                  数据
-                </Link>
+                <>
+                  <Link to={`/publish/post/${video.id}`} className="stats-link">
+                    <Pencil size={12} strokeWidth={1.7} />
+                    编辑
+                  </Link>
+                  <Link to={`/v/${video.id}/stats`} className="stats-link">
+                    <BarChart3 size={12} strokeWidth={1.7} />
+                    数据
+                  </Link>
+                </>
               )}
             </div>
             {video.description && <p className="post-lead">{video.description}</p>}

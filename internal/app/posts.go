@@ -31,39 +31,12 @@ const (
 // scoped transaction together with the audit row.
 func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID uuid.UUID,
 	in PostInput, ip string) (*Video, error) {
-	contentType := strings.TrimSpace(in.ContentType)
-	if contentType != "text" && contentType != "image_text" {
-		return nil, Invalid("content_type must be text or image_text")
+	normalized, err := normalizePostInput(in.ContentType, in)
+	if err != nil {
+		return nil, err
 	}
-
-	title := strings.TrimSpace(in.Title)
-	if title == "" {
-		return nil, Invalid("a title is required")
-	}
-	if utf8.RuneCountInString(title) > maxPostTitle {
-		return nil, Invalid("the title is too long")
-	}
-
-	body := strings.TrimSpace(in.BodyMD)
-	if body == "" {
-		return nil, Invalid("the body is empty")
-	}
-	if len(body) > maxPostBody {
-		return nil, Invalid("the body is over 100KB")
-	}
-
-	cover := strings.TrimSpace(in.CoverURL)
-	if cover != "" && !validHTTPURL(cover, 2048) {
-		return nil, Invalid("the cover must be an http or https link")
-	}
-	if contentType == "image_text" && cover == "" {
-		return nil, Invalid("an image post needs a cover")
-	}
-
-	description := strings.TrimSpace(in.Description)
-	if utf8.RuneCountInString(description) > 300 {
-		return nil, Invalid("the description is too long")
-	}
+	contentType, title, body := normalized.ContentType, normalized.Title, normalized.BodyMD
+	cover, description := normalized.CoverURL, normalized.Description
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -104,4 +77,155 @@ func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID u
 	video.AuthorName = &username
 	video.PublishAt = in.PublishAt
 	return &video, nil
+}
+
+// normalizePostInput trims and validates the user supplied fields. It is
+// shared by publishing and editing so both paths enforce the same limits.
+func normalizePostInput(contentType string, in PostInput) (PostInput, error) {
+	contentType = strings.TrimSpace(contentType)
+	if contentType != "text" && contentType != "image_text" {
+		return in, Invalid("content_type must be text or image_text")
+	}
+
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return in, Invalid("a title is required")
+	}
+	if utf8.RuneCountInString(title) > maxPostTitle {
+		return in, Invalid("the title is too long")
+	}
+
+	body := strings.TrimSpace(in.BodyMD)
+	if body == "" {
+		return in, Invalid("the body is empty")
+	}
+	if len(body) > maxPostBody {
+		return in, Invalid("the body is over 100KB")
+	}
+
+	cover := strings.TrimSpace(in.CoverURL)
+	if cover != "" && !validHTTPURL(cover, 2048) {
+		return in, Invalid("the cover must be an http or https link")
+	}
+	if contentType == "image_text" && cover == "" {
+		return in, Invalid("an image post needs a cover")
+	}
+
+	description := strings.TrimSpace(in.Description)
+	if utf8.RuneCountInString(description) > 300 {
+		return in, Invalid("the description is too long")
+	}
+
+	return PostInput{
+		ContentType: contentType,
+		Title:       title,
+		BodyMD:      body,
+		CoverURL:    cover,
+		Description: description,
+		PublishAt:   in.PublishAt,
+	}, nil
+}
+
+// PostDraft is the editable view of an original post. It is only returned to
+// the uploader and includes the Markdown source.
+type PostDraft struct {
+	ID          int64      `json:"id"`
+	ContentType string     `json:"content_type"`
+	Title       string     `json:"title"`
+	BodyMD      string     `json:"body_md"`
+	CoverURL    string     `json:"cover_url"`
+	Description string     `json:"description"`
+	PublishAt   *time.Time `json:"publish_at"`
+}
+
+func (a *App) PostDraft(ctx context.Context, uid, id int64) (*PostDraft, error) {
+	var draft PostDraft
+	var body, cover, desc *string
+	err := a.q(ctx).QueryRow(ctx,
+		`SELECT id, content_type, title, body_md, cover_url, description, publish_at
+		 FROM videos
+		 WHERE id = $1 AND uploader_uid = $2 AND deleted_at IS NULL
+		   AND content_type IN ('text','image_text')`, id, uid).
+		Scan(&draft.ID, &draft.ContentType, &draft.Title, &body, &cover, &desc, &draft.PublishAt)
+	if isNoRows(err) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		draft.BodyMD = *body
+	}
+	if cover != nil {
+		draft.CoverURL = *cover
+	}
+	if desc != nil {
+		draft.Description = *desc
+	}
+	return &draft, nil
+}
+
+// UpdatePost edits an existing text or image post. Source videos are not
+// editable here because their title and cover come from the source platform.
+func (a *App) UpdatePost(ctx context.Context, accountID, uid int64, profileID uuid.UUID,
+	id int64, in PostInput, ip string) (*Video, error) {
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var contentType string
+	var createdAt time.Time
+	err = tx.QueryRow(ctx,
+		`SELECT content_type, created_at FROM videos
+		 WHERE id = $1 AND uploader_uid = $2 AND deleted_at IS NULL`, id, uid).
+		Scan(&contentType, &createdAt)
+	if isNoRows(err) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if contentType != "text" && contentType != "image_text" {
+		return nil, Invalid("only text posts can be edited")
+	}
+
+	normalized, err := normalizePostInput(contentType, in)
+	if err != nil {
+		return nil, err
+	}
+
+	tag, err := tx.Exec(ctx,
+		`UPDATE videos
+		 SET title = $1, cover_url = $2, description = $3, body_md = $4,
+		     publish_at = $5, updated_at = now()
+		 WHERE id = $6`,
+		normalized.Title, nullable(normalized.CoverURL), nullable(normalized.Description),
+		normalized.BodyMD, normalized.PublishAt, id)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrNotFound
+	}
+
+	if err := a.LogTx(ctx, tx, accountID, profileID, "post.update", "video", id,
+		map[string]any{"content_type": contentType, "bytes": len(normalized.BodyMD)}, ip); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return &Video{
+		ID:          id,
+		UploaderUID: uid,
+		ContentType: contentType,
+		Title:       normalized.Title,
+		CoverURL:    nullable(normalized.CoverURL),
+		Description: nullable(normalized.Description),
+		PublishAt:   normalized.PublishAt,
+		CreatedAt:   createdAt,
+	}, nil
 }
