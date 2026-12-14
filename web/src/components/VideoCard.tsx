@@ -52,6 +52,7 @@ export function VideoCard({ video, onNotInterested }: Props) {
               src={video.cover_url}
               alt=""
               loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setImageFailed(true)}
             />

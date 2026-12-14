@@ -49,7 +49,7 @@ export function EmojiPicker({
                 setOpen(false);
               }}
             >
-              <img src={emoji.url} alt={emoji.name} loading="lazy" referrerPolicy="no-referrer" />
+              <img src={emoji.url} alt={emoji.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
             </button>
           ))}
         </div>

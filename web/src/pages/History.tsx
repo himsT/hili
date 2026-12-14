@@ -73,7 +73,7 @@ export default function History() {
             >
               <div className="history-thumb">
                 {item.cover_url ? (
-                  <img src={item.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                 ) : (
                   <Play size={18} strokeWidth={1.4} />
                 )}

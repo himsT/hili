@@ -27,6 +27,7 @@ export function CommentText({ content, emojis }: { content: string; emojis: Emoj
             alt={emoji.name}
             title={emoji.name}
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
           />
         );

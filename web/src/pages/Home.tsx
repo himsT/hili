@@ -112,7 +112,7 @@ export default function Home() {
               >
                 <div className="continue-thumb">
                   {item.cover_url ? (
-                    <img src={item.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                   ) : (
                     <Play size={18} strokeWidth={1.4} />
                   )}
@@ -174,8 +174,11 @@ export default function Home() {
           {[0, 1, 2, 3].map((i) => (
             <div className="video-card skeleton" key={i}>
               <div className="thumb" />
-              <div className="sk-line" />
-              <div className="sk-line short" />
+              <div className="sk-title">
+                <span />
+                <span />
+              </div>
+              <div className="sk-meta" />
             </div>
           ))}
         </div>

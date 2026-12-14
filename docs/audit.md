@@ -94,6 +94,9 @@
 - **本地预览库并发会串语句。** PGlite 的 socket server 在多个连接并发时会出现 `bind message supplies N parameters`、`number of field descriptions` 这类错误，页面请求偶发卡住 30 秒。新增 `HILI_DATABASE_MAX_CONNS` 环境变量，预览可以设成 1 让查询串行；e2e 互动和 WebKit 点赞/收藏/投币/评论已经能跑通。生产 PostgreSQL 不受这个限制，默认仍是 20。
 - **WebKit 实测互动。** 在 `/v/19` 点赞、收藏、投币两次、发表评论，接口 viewer 显示 `liked/favorited=true`、`coins=2`，评论能被公开列表找到并删除。刷新页面时预览库又卡住一次，所以“刷新后 UI 状态”仍以接口状态和自动化测试为准。
 
+- **首页骨架比真实卡片矮一截。** 骨架原来只有一条 12px 线和一条 8px 短线，真实卡片是两行标题加元信息，列表加载完成会整体上移。骨架改成 42px 标题区（两行 16px）加 14px 元信息，外边距按 `h3` 对齐。预览库难以稳定停在骨架帧，没做像素对比，但结构与真实卡片一致。
+- **图片解码没有约束。** 卡片、排行榜、历史、相关推荐、头像和评论表情都补了 `decoding="async"`；需要懒加载的列表头像和封面保留 `loading="lazy"`。新增 `web/scripts/check-images.mjs`，CI 会扫描全部 TSX，发现 `<img>` 缺异步解码就失败，避免以后新页面漏掉。
+
 ## 仍然存在的风险
 
 ### 高

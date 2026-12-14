@@ -1062,6 +1062,7 @@ export default function Settings() {
                         src={item.url}
                         alt={item.name}
                         loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                       />
                       <div>

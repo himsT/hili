@@ -758,6 +758,7 @@ export default function Watch() {
               className="post-cover"
               src={video.cover_url}
               alt=""
+              decoding="async"
               referrerPolicy="no-referrer"
             />
           )}
@@ -1008,7 +1009,7 @@ export default function Watch() {
                   <Link key={v.id} to={`/v/${v.id}`} className="related-item">
                     <div className="related-thumb">
                       {v.cover_url ? (
-                        <img src={v.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                        <img src={v.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                       ) : (
                         <Play size={16} strokeWidth={1.5} />
                       )}
@@ -1036,6 +1037,7 @@ export default function Watch() {
                     src={source.author_avatar}
                     alt=""
                     loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                   />
                   <div>

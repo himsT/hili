@@ -128,7 +128,7 @@ export default function Rank() {
                 <span className="rank-num">{String(index + 1).padStart(2, "0")}</span>
                 <Link to={`/v/${item.id}`} className="rank-thumb">
                   {item.cover_url ? (
-                    <img src={item.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                   ) : (
                     <span className="rank-thumb-empty">{thumbLabel(item)}</span>
                   )}

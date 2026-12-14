@@ -210,6 +210,7 @@ export default function Publish() {
                     <img
                       src={preview.cover_url}
                       alt=""
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={(e) => {
                         e.currentTarget.style.display = "none";

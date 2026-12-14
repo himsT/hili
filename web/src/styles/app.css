@@ -522,6 +522,36 @@
   margin-top: 8px;
 }
 
+/* Match the real card: two title lines plus one meta line. */
+.sk-title {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  height: 42px;
+  margin: 10px 0 4px;
+}
+
+.sk-title span,
+.sk-meta {
+  display: block;
+  border-radius: 4px;
+  background: #f1f1f3;
+  animation: skeleton 1.2s ease-in-out infinite;
+}
+
+.sk-title span {
+  height: 16px;
+}
+
+.sk-title span:last-child {
+  width: 64%;
+}
+
+.sk-meta {
+  width: 42%;
+  height: 14px;
+}
+
 @keyframes skeleton {
   50% {
     opacity: 0.55;

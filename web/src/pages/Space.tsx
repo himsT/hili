@@ -372,6 +372,7 @@ export default function Space() {
                     className="space-avatar"
                     src={user.avatar_url}
                     alt=""
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarFailed(true)}
                   />
@@ -503,7 +504,7 @@ export default function Space() {
                     {followList.map((item) => (
                       <div className="follow-row" key={item.uid}>
                         {item.avatar_url ? (
-                          <img className="follow-avatar" src={item.avatar_url} alt="" referrerPolicy="no-referrer" />
+                          <img className="follow-avatar" src={item.avatar_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                         ) : (
                           <span className="follow-avatar follow-avatar-fallback">
                             {[...item.username][0]?.toUpperCase() ?? "?"}
