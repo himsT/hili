@@ -76,7 +76,7 @@ const schema: SettingRow[] = [
   {
     key: "default_profile_template",
     label: "默认主页模板",
-    desc: "全站默认空间模板。用户可以在自己的设置里覆盖。",
+    desc: "对象格式，支持 custom_css 字符串。用户自己的 CSS 优先。",
     type: "json",
   },
 ];

@@ -31,7 +31,7 @@
 - [x] 空间自定义 CSS：`space_settings.custom_css`，限制 8KB。
 - [x] 自定义 CSS 放进 iframe sandbox，不加 `allow-same-origin`。
 - [x] 空间提供“自定义 / 默认”切换，默认显示自定义版。
-- [ ] 全站默认空间模板由 admin 在 `site_settings.default_profile_template` 管理。
+- [x] 全站默认空间模板：admin 在 `site_settings.default_profile_template.custom_css` 管理，用户无自定义时生效。
 - [x] 空间背景图片下加可读性遮罩，深色文字压图时也能看清。
 - [x] 空间分页：投稿超过 24 条时显示“加载更多”。
 - [x] 空间排序：最新 / 最多播放。
@@ -53,7 +53,7 @@
 - [x] 弹幕发送、拉取、Canvas 渲染、显示开关、透明度。
 - [x] 弹幕按视频时间轴绘制，暂停/拖动后按当前时间重算。
 - [~] 弹幕密度和屏蔽词已做；弹幕举报未做。
-- [~] 播放器自带全屏按钮，Canvas 弹幕在容器内；Video.js 原生全屏路径还未实测。
+- [~] 播放器使用 Video.js 自带全屏；Canvas 是否跟随全屏还要用真实视频验收。
 - [x] 评论回复：使用 `parent_id`，只允许一层回复；删顶层会连带软删除回复。
 - [x] 评论点赞：`comment_likes` 表、RLS、计数与本人状态走 definer 函数。
 - [x] 评论排序：最新 / 最热（点赞数优先，再按时间）。

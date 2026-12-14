@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { useCallback, useState, type RefObject, type SyntheticEvent } from "react";
 import { Video, VideoPlayer, NeutralVideoSkin } from "@videojs/react/video";
 import { DashVideo } from "@videojs/react/media/dash-video";
 import "@videojs/react/video/neutral-skin.css";
@@ -30,25 +29,6 @@ export default function Player({
   autoplay = false,
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
-  const [fullscreen, setFullscreen] = useState(false);
-
-  useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === frameRef.current);
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
-
-  async function toggleFullscreen() {
-    const frame = frameRef.current;
-    if (!frame) return;
-    try {
-      if (document.fullscreenElement === frame) await document.exitFullscreen();
-      else await frame.requestFullscreen();
-    } catch {
-      // iOS and some embedded browsers only expose video fullscreen
-    }
-  }
 
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
@@ -70,7 +50,7 @@ export default function Player({
   };
 
   return (
-    <div className="hili-player" ref={frameRef}>
+    <div className="hili-player">
       <VideoPlayer poster={poster}>
         <NeutralVideoSkin>
           {mode === "dash" ? (
@@ -100,19 +80,6 @@ export default function Player({
         enabled={danmakuEnabled}
         opacity={danmakuOpacity}
       />
-      <button
-        type="button"
-        className="player-fullscreen"
-        onClick={toggleFullscreen}
-        aria-label={fullscreen ? "退出全屏" : "全屏播放"}
-        title={fullscreen ? "退出全屏" : "全屏播放"}
-      >
-        {fullscreen ? (
-          <Minimize2 size={16} strokeWidth={1.8} />
-        ) : (
-          <Maximize2 size={16} strokeWidth={1.8} />
-        )}
-      </button>
     </div>
   );
 }

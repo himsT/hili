@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"hili/internal/database"
 )
 
@@ -39,7 +41,14 @@ func (s *settingsCache) all(ctx context.Context) (map[string]json.RawMessage, er
 		return s.values, nil
 	}
 
-	rows, err := s.db.App.Query(ctx, `SELECT key, value FROM site_settings`)
+	query := `SELECT key, value FROM site_settings`
+	var rows pgx.Rows
+	var err error
+	if tx, ok := database.Tx(ctx); ok {
+		rows, err = tx.Query(ctx, query)
+	} else {
+		rows, err = s.db.App.Query(ctx, query)
+	}
 	if err != nil {
 		return nil, err
 	}

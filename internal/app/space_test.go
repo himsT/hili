@@ -73,6 +73,19 @@ func TestSpaceFlow(t *testing.T) {
 	if space.VideoCount != 0 {
 		t.Fatalf("video count = %d", space.VideoCount)
 	}
+	if space.HasCustomSpace {
+		t.Fatal("space unexpectedly has custom CSS")
+	}
+	if err := a.SetSiteSetting(ctx, "default_profile_template", map[string]any{"custom_css": ".space { padding: 40px; }"}); err != nil {
+		t.Fatalf("set default template: %v", err)
+	}
+	space, err = a.UserSpace(ctx, uid)
+	if err != nil || !space.HasCustomSpace {
+		t.Fatalf("default template not detected: %+v err=%v", space, err)
+	}
+	if err := a.SetSiteSetting(ctx, "default_profile_template", map[string]any{"version": 1}); err != nil {
+		t.Fatalf("restore default template: %v", err)
+	}
 
 	bad := "javascript:alert(1)"
 	if _, err := a.UpdateSpace(ctx, accountID, profileID, SpaceInput{

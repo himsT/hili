@@ -222,6 +222,7 @@ export type UserSpace = {
   followers: number;
   following: number;
   is_following: boolean;
+  has_custom_space: boolean;
 };
 
 export type PreviewStream = {

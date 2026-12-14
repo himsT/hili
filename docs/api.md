@@ -458,6 +458,10 @@ X-Api-Key2: hk1_...
 }
 ```
 
+### `GET /u/:uid/frame`（模板）
+
+`site_settings.default_profile_template` 是对象，支持 `"custom_css"` 字符串。用户没有自己的 `custom_css` 时，frame 使用这份全站模板；用户自己的 CSS 优先。模板 CSS 和用户 CSS 走同一套过滤和 iframe 沙盒。
+
 ### `GET /u/:uid/frame`
 
 公开 HTML，不是 JSON。返回空间的自定义版文档，供 `/u/:uid` 的 iframe 加载。

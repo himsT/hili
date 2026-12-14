@@ -74,10 +74,11 @@ export default function Space() {
   const customCss = space
     ? String((space.user.space_settings as Record<string, unknown>).custom_css ?? "").trim()
     : "";
+  const hasCustomSpace = customCss !== "" || Boolean(space?.has_custom_space);
 
   useEffect(() => {
-    setView(customCss ? "custom" : "default");
-  }, [uid, customCss]);
+    setView(hasCustomSpace ? "custom" : "default");
+  }, [uid, hasCustomSpace]);
 
   useEffect(() => {
     if (!current || !space || current.account.uid !== space.user.uid) {
@@ -199,7 +200,7 @@ export default function Space() {
   const overallImage =
     typeof settings.overall_bg === "string" && settings.overall_bg.startsWith("http");
   const initial = [...user.username][0]?.toUpperCase() ?? "?";
-  const showCustom = view === "custom" && customCss !== "";
+  const showCustom = view === "custom" && hasCustomSpace;
 
   async function toggleFollow() {
     if (!current) return;
@@ -339,7 +340,7 @@ export default function Space() {
 
   return (
     <div className="space-page">
-      {customCss && (
+      {hasCustomSpace && (
         <div className="space-view-switch" role="group" aria-label="空间视图">
           <button data-active={view === "custom"} onClick={() => setView("custom")}>
             自定义

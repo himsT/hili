@@ -22,12 +22,13 @@ type PublicUser struct {
 }
 
 type UserSpace struct {
-	User        PublicUser  `json:"user"`
-	Videos      []FeedVideo `json:"videos"`
-	VideoCount  int         `json:"video_count"`
-	Followers   int64       `json:"followers"`
-	Following   int64       `json:"following"`
-	IsFollowing bool        `json:"is_following"`
+	User           PublicUser  `json:"user"`
+	Videos         []FeedVideo `json:"videos"`
+	VideoCount     int         `json:"video_count"`
+	Followers      int64       `json:"followers"`
+	Following      int64       `json:"following"`
+	IsFollowing    bool        `json:"is_following"`
+	HasCustomSpace bool        `json:"has_custom_space"`
 }
 
 func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
@@ -48,6 +49,15 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 		settings = []byte("{}")
 	}
 	out.User.SpaceSettings = settings
+	out.HasCustomSpace = hasSpaceCSS(settings)
+	if !out.HasCustomSpace {
+		var template map[string]any
+		if err := a.SiteSetting(ctx, "default_profile_template", &template); err == nil {
+			if css, ok := template["custom_css"].(string); ok && strings.TrimSpace(css) != "" {
+				out.HasCustomSpace = true
+			}
+		}
+	}
 
 	videos, err := a.publicVideos(ctx, 24, 0, "", "", uid, Blacklist{}, nil, false)
 	if err != nil {
@@ -119,6 +129,15 @@ func (a *App) UserVideos(ctx context.Context, uid int64, sortBy string, limit, o
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+func hasSpaceCSS(raw []byte) bool {
+	var settings map[string]any
+	if json.Unmarshal(raw, &settings) != nil {
+		return false
+	}
+	css, ok := settings["custom_css"].(string)
+	return ok && strings.TrimSpace(css) != ""
 }
 
 type SpaceInput struct {

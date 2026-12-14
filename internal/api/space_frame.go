@@ -119,6 +119,12 @@ func (s *Server) spaceFrame(c *gin.Context) {
 	var settings map[string]any
 	_ = json.Unmarshal(space.User.SpaceSettings, &settings)
 	css, _ := settings["custom_css"].(string)
+	if strings.TrimSpace(css) == "" {
+		var template map[string]any
+		if err := s.App.SiteSetting(c.Request.Context(), "default_profile_template", &template); err == nil {
+			css, _ = template["custom_css"].(string)
+		}
+	}
 	if cleaned, err := app.SanitizeSpaceCSS(css); err == nil {
 		css = cleaned
 	} else {
