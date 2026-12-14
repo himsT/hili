@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import {
   ApiError,
   request,
@@ -182,6 +182,28 @@ export default function Admin() {
     }
   }
 
+  async function exportLogs() {
+    if (!current) return;
+    try {
+      const res = await fetch("/api/admin/audit/export", {
+        headers: {
+          Authorization: `Bearer ${current.token}`,
+          ...(profileId ? { "X-Profile-Id": profileId } : {}),
+        },
+      });
+      if (!res.ok) throw new Error("export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.showError("导出失败");
+    }
+  }
+
   return (
     <div>
       {toast.node}
@@ -192,6 +214,10 @@ export default function Admin() {
           <p className="sub">用户、稿件、评论和源站受阻记录。</p>
         </div>
         <div className="head-meta">
+          <button className="btn" onClick={exportLogs}>
+            <Download size={14} strokeWidth={1.7} />
+            导出日志
+          </button>
           <Link to="/admin/settings" className="btn">
             <ShieldCheck size={14} strokeWidth={1.7} />
             全站配置

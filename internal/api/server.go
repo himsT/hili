@@ -124,6 +124,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	admin.POST("/users/:uid/unban", s.adminSetUserBan(false))
 	admin.GET("/videos", s.adminVideos)
 	admin.GET("/blocked", s.adminBlocked)
+	admin.GET("/audit/export", s.adminAuditExport)
 	admin.PATCH("/videos/:id", s.adminSetVideoVisibility)
 	admin.POST("/videos/bulk", s.adminBulkVideos)
 	admin.GET("/comments", s.adminComments)

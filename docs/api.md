@@ -886,6 +886,10 @@ X-Api-Key2: hk1_...
 
 `action` 为 `hide`、`restore`、`delete`，单次最多 100 条，单事务。
 
+### `GET /api/admin/audit/export?action=`
+
+仅 admin。导出审计日志 CSV，最多 10000 条，支持按 `action` 过滤。以 `=`、`+`、`-`、`@` 开头的单元格会加前导单引号，避免表格公式注入。
+
 ### `GET /api/admin/blocked`
 
 返回有受阻记录的稿件，按受阻次数倒序。只统计代理请求源站返回 403/410 的次数。
