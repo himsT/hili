@@ -74,7 +74,7 @@
 - **预览库不是安全验证环境。** PGlite 所有连接都是超级用户，RLS 被绕过。生产行为以 CI 的 Postgres 18 测试为准。
 - **XSS 面剩 JWT 存储与样式边界。** Markdown 已在服务端渲染并过滤，空间自定义 CSS 已进 iframe 沙盒；JWT 仍在 localStorage，站点还允许内联样式，后续要评估收紧 CSP。
 - **API Key 校验开销。** 每次调用两次 argon2id（约 100ms）。失败请求现在按 IP 计数，1 分钟 20 次失败后直接返回 429，不再进入 argon2，降低 CPU 消耗攻击面。
-- **go-ytdlp 自动下载二进制。** 可以设置 `HILI_YTDLP_PATH` 指向预装二进制，设置后跳过自动下载；版本固定和校验值仍未做。
+- **go-ytdlp 自动下载二进制。** go-ytdlp v1.6.1 固定 yt-dlp 2026.11.23 并默认校验下载文件；生产可设 `HILI_YTDLP_PATH` 指向预装二进制，完全跳过下载。
 
 ### 中
 

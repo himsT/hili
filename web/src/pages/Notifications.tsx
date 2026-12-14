@@ -25,32 +25,41 @@ export default function Notifications() {
   const navigate = useNavigate();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!current) return;
     let alive = true;
-    request<{ items: AppNotification[]; unread: number }>(
-      "/api/notifications?page_size=50",
+    if (page === 1) setLoading(true);
+    else setMore(true);
+    request<{ items: AppNotification[]; unread: number; total: number }>(
+      `/api/notifications?page=${page}&page_size=20`,
       { token: current.token, profileId },
     )
       .then((data) => {
         if (!alive) return;
-        setItems(data.items ?? []);
+        const batch = data.items ?? [];
+        setItems((prev) => (page === 1 ? batch : [...prev, ...batch]));
         setUnread(data.unread ?? 0);
+        setTotal(data.total ?? 0);
         setError("");
       })
       .catch((err) => {
         if (alive) setError(err instanceof ApiError ? err.message : "读取通知失败");
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (!alive) return;
+        setLoading(false);
+        setMore(false);
       });
     return () => {
       alive = false;
     };
-  }, [current, profileId]);
+  }, [current, profileId, page]);
 
   async function openItem(n: AppNotification) {
     if (!current) return;
@@ -139,6 +148,13 @@ export default function Notifications() {
           </button>
         ))}
       </div>
+      {items.length < total && (
+        <div className="feed-more">
+          <button className="btn" disabled={more} onClick={() => setPage((v) => v + 1)}>
+            {more ? "正在读取" : "加载更多"}
+          </button>
+        </div>
+      )}
     </>
   );
 }
