@@ -219,9 +219,16 @@ func (s *Server) apiKeyScope() gin.HandlerFunc {
 			unauthorized(c)
 			return
 		}
+		if s.apiKeyFailures.blocked(c.ClientIP(), time.Now()) {
+			c.Header("Retry-After", "60")
+			fail(c, http.StatusTooManyRequests, "rate_limited", "Too many failed key attempts. Try again in a minute.")
+			c.Abort()
+			return
+		}
 		acc, err := s.App.AuthenticateKeys(c.Request.Context(), uid,
 			c.GetHeader("X-Api-Key"), c.GetHeader("X-Api-Key2"))
 		if err != nil {
+			s.apiKeyFailures.allow(c.ClientIP(), time.Now())
 			unauthorized(c)
 			return
 		}
@@ -243,6 +250,21 @@ func newLimiters(perMinute int) *limiters {
 	l := &limiters{hits: map[string][]time.Time{}, limit: perMinute}
 	go l.janitor()
 	return l
+}
+
+func (l *limiters) blocked(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cutoff := now.Add(-time.Minute)
+	times := l.hits[key]
+	kept := times[:0]
+	for _, t := range times {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	l.hits[key] = kept
+	return len(kept) >= l.limit
 }
 
 func (l *limiters) allow(key string, now time.Time) bool {

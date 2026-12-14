@@ -15,14 +15,15 @@ import (
 )
 
 type Server struct {
-	App   *app.App
-	Cfg   config.Config
-	Media *media.Proxy
+	App            *app.App
+	Cfg            config.Config
+	Media          *media.Proxy
+	apiKeyFailures *limiters
 }
 
 func New(a *app.App, cfg config.Config) *gin.Engine {
 	gin.SetMode(cfg.Server.Mode)
-	s := &Server{App: a, Cfg: cfg, Media: media.New()}
+	s := &Server{App: a, Cfg: cfg, Media: media.New(), apiKeyFailures: newLimiters(20)}
 
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors())
