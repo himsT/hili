@@ -99,6 +99,11 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("HILI_DATABASE_ADMIN_URL"); v != "" {
 		cfg.Database.AdminURL = v
 	}
+	if v := os.Getenv("HILI_DATABASE_MAX_CONNS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.Database.MaxConns = int32(n)
+		}
+	}
 	if v := os.Getenv("HILI_JWT_SECRET"); v != "" {
 		cfg.Auth.JWTSecret = v
 	}

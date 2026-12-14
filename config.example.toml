@@ -15,6 +15,7 @@ mode = "debug"
 url = "postgres://hili_app:change-me@127.0.0.1:5432/hili?sslmode=disable"
 # Migration and admin role. Has BYPASSRLS. Only used by migrations and /setup.
 admin_url = "postgres://hili_admin:change-me@127.0.0.1:5432/hili?sslmode=disable"
+# Lower this to 1 when the database proxy cannot serve concurrent queries.
 max_conns = 20
 
 [auth]

@@ -276,4 +276,99 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("anonymous draft = %d", res.StatusCode)
 	}
 	res.Body.Close()
+
+	postPath := "/api/videos/" + strconv.FormatInt(created.Video.ID, 10)
+	reaction := func(kind string) (bool, int) {
+		t.Helper()
+		res = send(http.MethodPost, postPath+"/reactions", session.Token, map[string]string{"type": kind})
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s = %d", kind, res.StatusCode)
+		}
+		var body struct {
+			Active bool `json:"active"`
+			Local  struct {
+				Likes int `json:"likes"`
+			} `json:"local"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return body.Active, body.Local.Likes
+	}
+
+	if active, likes := reaction("like"); !active || likes != 1 {
+		t.Fatalf("like active=%v likes=%d", active, likes)
+	}
+	res = get(postPath+"/viewer", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("viewer = %d", res.StatusCode)
+	}
+	var viewer struct {
+		Liked     bool `json:"liked"`
+		Favorited bool `json:"favorited"`
+		Coins     int  `json:"coins"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&viewer); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if !viewer.Liked {
+		t.Fatal("viewer did not persist like")
+	}
+	if active, _ := reaction("favorite"); !active {
+		t.Fatal("favorite did not activate")
+	}
+	reaction("coin")
+	reaction("coin")
+	res = send(http.MethodPost, postPath+"/reactions", session.Token, map[string]string{"type": "coin"})
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("third coin = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = send(http.MethodPost, postPath+"/comments", session.Token, map[string]string{
+		"content": "e2e 持久化评论",
+	})
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("create comment = %d", res.StatusCode)
+	}
+	var commented struct {
+		Comment struct {
+			ID int64 `json:"id"`
+		} `json:"comment"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&commented); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
+	res = get(postPath+"/comments", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("comments = %d", res.StatusCode)
+	}
+	commentsBody, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(commentsBody), "e2e 持久化评论") {
+		t.Fatalf("comment missing: %s", commentsBody)
+	}
+
+	res = send(http.MethodDelete, "/api/comments/"+strconv.FormatInt(commented.Comment.ID, 10), session.Token, nil)
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete comment = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = get(postPath+"/comments", "")
+	commentsBody, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if strings.Contains(string(commentsBody), "e2e 持久化评论") {
+		t.Fatal("deleted comment still visible")
+	}
+
+	if active, _ := reaction("like"); active {
+		t.Fatal("unlike did not deactivate")
+	}
+	if active, _ := reaction("favorite"); active {
+		t.Fatal("unfavorite did not deactivate")
+	}
 }
