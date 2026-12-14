@@ -151,6 +151,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	res.Body.Close()
 
+	res = get("/feed.xml", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("rss = %d", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); !strings.Contains(ct, "rss") {
+		t.Fatalf("rss content type = %q", ct)
+	}
+	res.Body.Close()
+
 	res = get("/api/search/suggest?q=x", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("suggest = %d", res.StatusCode)

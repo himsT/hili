@@ -31,6 +31,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	r.GET("/robots.txt", s.robots)
 	r.GET("/sitemap.xml", s.sitemap)
+	r.GET("/feed.xml", s.rss)
 	r.GET("/api/health", s.health)
 	r.GET("/api/site", s.site)
 	r.GET("/api/setup/status", s.setupStatus)
