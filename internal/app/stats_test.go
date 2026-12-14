@@ -72,6 +72,10 @@ func TestVideoStats(t *testing.T) {
 		}
 	}
 
+	if _, err := a.RollupVideoStats(ctx, 7); err != nil {
+		t.Fatalf("rollup: %v", err)
+	}
+
 	stats, err := a.VideoStats(ctx, ownerUID, post.ID, 7)
 	if err != nil {
 		t.Fatalf("stats: %v", err)

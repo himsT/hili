@@ -57,24 +57,79 @@ func (a *App) VideoStats(ctx context.Context, uploaderUID, videoID int64, days i
 		return nil, err
 	}
 
-	rows, err := a.DB.App.Query(ctx,
+	rollup, err := a.DB.App.Query(ctx,
 		`SELECT day, views, likes, comments, favorites, coins, shares
-		 FROM video_stats_series($1, $2)`, videoID, days)
+		 FROM video_stats_daily
+		 WHERE video_id = $1 AND day >= current_date - $2::int AND day < current_date
+		 ORDER BY day`, videoID, days)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	out.Days = make([]StatDay, 0, days)
-	for rows.Next() {
+	rolled := map[string]StatDay{}
+	for rollup.Next() {
 		var day time.Time
 		var item StatDay
-		if err := rows.Scan(&day, &item.Views, &item.Likes, &item.Comments,
+		if err := rollup.Scan(&day, &item.Views, &item.Likes, &item.Comments,
+			&item.Favorites, &item.Coins, &item.Shares); err != nil {
+			rollup.Close()
+			return nil, err
+		}
+		item.Date = day.Format("2006-01-02")
+		rolled[item.Date] = item
+	}
+	err = rollup.Err()
+	rollup.Close()
+	if err != nil {
+		return nil, err
+	}
+
+	if len(rolled) == 0 {
+		// No completed day has been rolled up yet; fall back to the live scan.
+		rows, err := a.DB.App.Query(ctx,
+			`SELECT day, views, likes, comments, favorites, coins, shares
+			 FROM video_stats_series($1, $2)`, videoID, days)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out.Days = make([]StatDay, 0, days)
+		for rows.Next() {
+			var day time.Time
+			var item StatDay
+			if err := rows.Scan(&day, &item.Views, &item.Likes, &item.Comments,
+				&item.Favorites, &item.Coins, &item.Shares); err != nil {
+				return nil, err
+			}
+			item.Date = day.Format("2006-01-02")
+			out.Days = append(out.Days, item)
+		}
+		return &out, rows.Err()
+	}
+
+	out.Days = make([]StatDay, 0, days)
+	today := time.Now().UTC()
+	for i := days - 1; i >= 1; i-- {
+		date := today.AddDate(0, 0, -i).Format("2006-01-02")
+		item := rolled[date]
+		item.Date = date
+		out.Days = append(out.Days, item)
+	}
+	todayRow, err := a.DB.App.Query(ctx,
+		`SELECT day, views, likes, comments, favorites, coins, shares
+		 FROM video_stats_series($1, 1)`, videoID)
+	if err != nil {
+		return nil, err
+	}
+	defer todayRow.Close()
+	for todayRow.Next() {
+		var day time.Time
+		var item StatDay
+		if err := todayRow.Scan(&day, &item.Views, &item.Likes, &item.Comments,
 			&item.Favorites, &item.Coins, &item.Shares); err != nil {
 			return nil, err
 		}
 		item.Date = day.Format("2006-01-02")
 		out.Days = append(out.Days, item)
 	}
-	return &out, rows.Err()
+	return &out, todayRow.Err()
 }
