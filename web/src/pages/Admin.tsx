@@ -9,12 +9,13 @@ import {
   type AdminUser,
   type AdminVideo,
   type ParseFailure,
+  type AdminReport,
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useToast } from "../components/ui";
 import { formatCount, formatDate } from "../lib/format";
 
-type Tab = "users" | "videos" | "comments" | "blocked" | "parse";
+type Tab = "users" | "videos" | "comments" | "blocked" | "parse" | "reports";
 
 export default function Admin() {
   const { current, profileId } = useSession();
@@ -31,6 +32,7 @@ export default function Admin() {
   const [blocked, setBlocked] = useState<AdminBlocked[]>([]);
   const [blockedTotal, setBlockedTotal] = useState(0);
   const [parseFailures, setParseFailures] = useState<ParseFailure[]>([]);
+  const [reports, setReports] = useState<AdminReport[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
 
@@ -72,12 +74,18 @@ export default function Admin() {
         );
         setBlocked(data.items ?? []);
         setBlockedTotal(data.total ?? 0);
-      } else {
+      } else if (tab === "parse") {
         const data = await request<{ items: ParseFailure[] }>(
           "/api/admin/parse-failures",
           { token: current!.token, profileId },
         );
         setParseFailures(data.items ?? []);
+      } else {
+        const data = await request<{ items: AdminReport[] }>(
+          "/api/admin/reports?status=open",
+          { token: current!.token, profileId },
+        );
+        setReports(data.items ?? []);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "读取后台数据失败");
@@ -190,6 +198,21 @@ export default function Admin() {
     }
   }
 
+  async function resolveReport(id: number, status: "resolved" | "dismissed") {
+    if (!current) return;
+    try {
+      await request(`/api/admin/reports/${id}`, {
+        method: "PATCH",
+        token: current.token,
+        profileId,
+        body: { status },
+      });
+      await load();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "处理失败");
+    }
+  }
+
   async function cleanupLogs() {
     if (!current) return;
     if (!window.confirm("清理超过保留天数的审计日志？这个操作不能撤销。")) return;
@@ -257,7 +280,7 @@ export default function Admin() {
 
       <div className="admin-toolbar">
         <div className="admin-tabs" role="tablist">
-          {(["users", "videos", "comments", "blocked", "parse"] as Tab[]).map((t) => (
+          {(["users", "videos", "comments", "blocked", "parse", "reports"] as Tab[]).map((t) => (
             <button
               key={t}
               className="admin-tab"
@@ -272,11 +295,13 @@ export default function Admin() {
                     ? "评论"
                     : t === "blocked"
                       ? "受阻"
-                      : "解析"}
+                      : t === "parse"
+                        ? "解析"
+                        : "举报"}
             </button>
           ))}
         </div>
-        {tab !== "blocked" && tab !== "parse" && (
+        {tab !== "blocked" && tab !== "parse" && tab !== "reports" && (
         <form className="admin-search" onSubmit={submitSearch}>
           <Search size={15} strokeWidth={1.6} />
           <input
@@ -514,6 +539,43 @@ export default function Admin() {
           </div>
         )}
 
+        {tab === "reports" && (
+          <div className="report-list">
+            {reports.map((item) => (
+              <div className="report-row" key={item.id}>
+                <div className="report-copy">
+                  <strong>
+                    {item.target_type === "user" ? (
+                      <Link to={`/u/${item.target_id}`}>用户 #{item.target_id}</Link>
+                    ) : item.target_type === "video" ? (
+                      <Link to={`/v/${item.target_id}`}>稿件 #{item.target_id}</Link>
+                    ) : (
+                      <span>评论 #{item.target_id}</span>
+                    )}
+                  </strong>
+                  <p>{item.reason}</p>
+                  <span className="hint">
+                    {item.reporter_name} · {formatDate(item.created_at)}
+                  </span>
+                </div>
+                <div className="report-actions">
+                  <button className="btn btn-quiet" onClick={() => resolveReport(item.id, "dismissed")}>
+                    忽略
+                  </button>
+                  <button className="btn" onClick={() => resolveReport(item.id, "resolved")}>
+                    已处理
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!loading && reports.length === 0 && (
+              <p className="hint" style={{ padding: "24px 0" }}>
+                没有待处理的举报。
+              </p>
+            )}
+          </div>
+        )}
+
         {!loading &&
           ((tab === "users" && users.length === 0) ||
             (tab === "videos" && videos.length === 0) ||
@@ -524,7 +586,7 @@ export default function Admin() {
           )}
       </div>
 
-      {tab !== "blocked" && tab !== "parse" && (
+      {tab !== "blocked" && tab !== "parse" && tab !== "reports" && (
       <div className="pagination">
         <span>
           共 {total} 条 · 第 {page} / {pages} 页

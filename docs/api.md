@@ -829,6 +829,16 @@ X-Api-Key2: hk1_...
 
 需要 Bearer 令牌。只能删当前画像自己的评论。成功 `204`。
 
+### `POST /api/reports`
+
+需要 Bearer 令牌和画像。举报稿件、评论或用户。
+
+```json
+{ "target_type": "video", "target_id": 4, "reason": "写清楚问题" }
+```
+
+`target_type` 为 `video`、`comment` 或 `user`；理由 1 到 500 字。同一账号对同一目标只能有一条待处理举报，重复返回 400。
+
 ## 通知
 
 ### `GET /api/notifications?page=1&page_size=20`
@@ -904,6 +914,18 @@ X-Api-Key2: hk1_...
 ### `GET /api/admin/audit/export?action=`
 
 仅 admin。导出审计日志 CSV，最多 10000 条，支持按 `action` 过滤。以 `=`、`+`、`-`、`@` 开头的单元格会加前导单引号，避免表格公式注入。
+
+### `GET /api/admin/reports?status=open`
+
+仅 admin。列出待处理举报，按时间倒序。`status` 可为 `open`、`resolved`、`dismissed`。
+
+### `PATCH /api/admin/reports/:id`
+
+```json
+{ "status": "resolved" }
+```
+
+`status` 为 `resolved` 或 `dismissed`，只能处理待处理的举报。
 
 ### `GET /api/admin/parse-failures`
 

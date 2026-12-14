@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
-import { MapPin, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
+import { Flag, MapPin, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
 import {
   ApiError,
   request,
@@ -12,6 +12,7 @@ import {
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
+import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
 
 function background(value: unknown): CSSProperties | undefined {
@@ -51,6 +52,7 @@ export default function Space() {
   const [postPage, setPostPage] = useState(1);
   const [postMore, setPostMore] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
@@ -415,6 +417,12 @@ export default function Space() {
                         {blocked ? "已拉黑" : "拉黑"}
                       </button>
                     )}
+                    {current && current.account.uid !== user.uid && (
+                      <button className="btn btn-quiet space-block" onClick={() => setReportOpen(true)}>
+                        <Flag size={14} strokeWidth={1.7} />
+                        举报
+                      </button>
+                    )}
                   </div>
                   <p className="space-bio">{user.bio || "还没有写简介。"}</p>
                   <div className="space-meta">
@@ -541,6 +549,13 @@ export default function Space() {
             </section>
           </div>
         </>
+      )}
+      {reportOpen && (
+        <ReportDialog
+          targetType="user"
+          targetId={user.uid}
+          onClose={() => setReportOpen(false)}
+        />
       )}
     </div>
   );

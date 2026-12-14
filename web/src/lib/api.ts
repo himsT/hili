@@ -394,3 +394,13 @@ export type ParseFailure = {
   count: number;
   last_seen: string;
 };
+export type AdminReport = {
+  id: number;
+  reporter_uid: number;
+  reporter_name: string;
+  target_type: "video" | "comment" | "user";
+  target_id: number;
+  reason: string;
+  status: "open" | "resolved" | "dismissed";
+  created_at: string;
+};

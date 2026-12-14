@@ -6,6 +6,7 @@ import {
   CircleDollarSign,
   ExternalLink,
   EyeOff,
+  Flag,
   Heart,
   MessageCircle,
   Play,
@@ -30,6 +31,7 @@ import { useSession } from "../lib/session";
 import { Avatar } from "../components/ui";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
+import { ReportDialog } from "../components/ReportDialog";
 
 const Player = lazy(() => import("../components/Player"));
 
@@ -85,6 +87,9 @@ export default function Watch() {
   const [danmakuText, setDanmakuText] = useState("");
   const [danmakuBusy, setDanmakuBusy] = useState(false);
   const [emojis, setEmojis] = useState<Emoji[]>([]);
+  const [reportTarget, setReportTarget] = useState<
+    { type: "video" | "comment"; id: number } | null
+  >(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
 
@@ -548,6 +553,15 @@ export default function Watch() {
                 回复
               </button>
             )}
+            {!c.is_mine && (
+              <button
+                type="button"
+                className="comment-reply"
+                onClick={() => setReportTarget({ type: "comment", id: c.id })}
+              >
+                举报
+              </button>
+            )}
             {c.is_mine && (
               <button
                 type="button"
@@ -791,6 +805,14 @@ export default function Watch() {
               <EyeOff size={17} strokeWidth={1.8} />
               不感兴趣
             </button>
+            <button
+              className="action-btn action-muted"
+              onClick={() => setReportTarget({ type: "video", id: video.id })}
+              title="举报这个稿件"
+            >
+              <Flag size={17} strokeWidth={1.8} />
+              举报
+            </button>
             {actionNote && <span className="action-note">{actionNote}</span>}
           </div>
 
@@ -1003,6 +1025,13 @@ export default function Watch() {
           )}
         </aside>
       </div>
+      {reportTarget && (
+        <ReportDialog
+          targetType={reportTarget.type}
+          targetId={reportTarget.id}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
     </div>
   );
 }
