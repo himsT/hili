@@ -961,7 +961,29 @@ X-Api-Key2: hk1_...
 
 ### `GET /api/admin/reports?status=open`
 
-仅 admin。列出待处理举报，按时间倒序。`status` 可为 `open`、`resolved`、`dismissed`。
+仅 admin。列出举报，按时间倒序。`status` 可为 `open`、`resolved`、`dismissed`。
+
+每条举报带目标上下文：`target_label` 是稿件标题、评论前 80 字或用户名；评论举报另有 `target_video_id`，用于跳到详情页定位。稿件已删除时标题可能为空，目标 ID 仍然保留。
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "reporter_uid": 2,
+      "reporter_name": "fan",
+      "target_type": "comment",
+      "target_id": 34,
+      "target_label": "评论正文",
+      "target_video_id": 4,
+      "reason": "不合适",
+      "status": "open",
+      "created_at": "..."
+    }
+  ],
+  "total": 1
+}
+```
 
 ### `PATCH /api/admin/reports/:id`
 

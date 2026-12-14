@@ -401,6 +401,8 @@ export type AdminReport = {
   reporter_name: string;
   target_type: "video" | "comment" | "user";
   target_id: number;
+  target_label: string;
+  target_video_id?: number;
   reason: string;
   status: "open" | "resolved" | "dismissed";
   created_at: string;

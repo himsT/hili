@@ -72,3 +72,74 @@ func TestReportsFlow(t *testing.T) {
 		t.Fatalf("resolved reports = %+v total=%d err=%v", items, total, err)
 	}
 }
+
+func TestAdminReportTargetContext(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the report context test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"ctx_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+	a := New(db, config.Config{})
+	post, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "被举报的文字稿", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	comment, err := a.AddComment(ctx, accountID, profileID, post.ID, "被举报的评论内容", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := a.CreateReport(ctx, accountID, profileID, "video", post.ID, "稿件原因", "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CreateReport(ctx, accountID, profileID, "comment", comment.ID, "评论原因", "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CreateReport(ctx, accountID, profileID, "user", uid, "用户原因", "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	items, total, err := a.AdminReports(ctx, "open", 50, 0)
+	if err != nil || total != 3 {
+		t.Fatalf("open reports = %+v total=%d err=%v", items, total, err)
+	}
+	byType := map[string]Report{}
+	for _, item := range items {
+		byType[item.TargetType] = item
+	}
+	if got := byType["video"].TargetLabel; got != "被举报的文字稿" {
+		t.Fatalf("video label = %q", got)
+	}
+	if got := byType["comment"].TargetLabel; got != "被举报的评论内容" {
+		t.Fatalf("comment label = %q", got)
+	}
+	if got := byType["comment"].TargetVideoID; got == nil || *got != post.ID {
+		t.Fatalf("comment video id = %v", got)
+	}
+	if got := byType["user"].TargetLabel; got == "" || got != "ctx_"+suffix {
+		t.Fatalf("user label = %q", got)
+	}
+}

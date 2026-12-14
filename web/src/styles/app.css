@@ -4475,9 +4475,17 @@
   min-width: 0;
 }
 
+.report-copy strong {
+  overflow-wrap: anywhere;
+}
+
 .report-copy strong a {
   color: var(--ink);
   font-size: 13px;
+}
+
+.report-status {
+  margin-right: auto;
 }
 
 .report-copy strong a:hover {

@@ -33,6 +33,7 @@ export default function Admin() {
   const [blockedTotal, setBlockedTotal] = useState(0);
   const [parseFailures, setParseFailures] = useState<ParseFailure[]>([]);
   const [reports, setReports] = useState<AdminReport[]>([]);
+  const [reportStatus, setReportStatus] = useState<"open" | "resolved" | "dismissed">("open");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
 
@@ -82,7 +83,7 @@ export default function Admin() {
         setParseFailures(data.items ?? []);
       } else {
         const data = await request<{ items: AdminReport[] }>(
-          "/api/admin/reports?status=open",
+          `/api/admin/reports?status=${reportStatus}`,
           { token: current!.token, profileId },
         );
         setReports(data.items ?? []);
@@ -92,7 +93,7 @@ export default function Admin() {
     } finally {
       setLoading(false);
     }
-  }, [current, profileId, tab, page, query]);
+  }, [current, profileId, tab, page, query, reportStatus]);
 
   useEffect(() => {
     load();
@@ -311,6 +312,23 @@ export default function Admin() {
           />
           <button className="btn btn-quiet">搜索</button>
         </form>
+        )}
+        {tab === "reports" && (
+          <div className="admin-tabs report-status" role="tablist" aria-label="举报状态">
+            {(["open", "resolved", "dismissed"] as const).map((status) => (
+              <button
+                key={status}
+                className="admin-tab"
+                data-active={reportStatus === status}
+                onClick={() => {
+                  setReportStatus(status);
+                  setPage(1);
+                }}
+              >
+                {status === "open" ? "待处理" : status === "resolved" ? "已处理" : "已忽略"}
+              </button>
+            ))}
+          </div>
         )}
         <button className="btn btn-quiet" onClick={load} disabled={loading}>
           <RefreshCw size={13} strokeWidth={1.7} className={loading ? "spin" : ""} />
@@ -546,11 +564,25 @@ export default function Admin() {
                 <div className="report-copy">
                   <strong>
                     {item.target_type === "user" ? (
-                      <Link to={`/u/${item.target_id}`}>用户 #{item.target_id}</Link>
+                      <Link to={`/u/${item.target_id}`}>
+                        用户 #{item.target_id}
+                        {item.target_label ? ` · ${item.target_label}` : ""}
+                      </Link>
                     ) : item.target_type === "video" ? (
-                      <Link to={`/v/${item.target_id}`}>稿件 #{item.target_id}</Link>
+                      <Link to={`/v/${item.target_id}`}>
+                        稿件 #{item.target_id}
+                        {item.target_label ? ` · ${item.target_label}` : ""}
+                      </Link>
+                    ) : item.target_video_id ? (
+                      <Link to={`/v/${item.target_video_id}?comment=${item.target_id}`}>
+                        评论 #{item.target_id}
+                        {item.target_label ? ` · ${item.target_label}` : ""}
+                      </Link>
                     ) : (
-                      <span>评论 #{item.target_id}</span>
+                      <span>
+                        评论 #{item.target_id}
+                        {item.target_label ? ` · ${item.target_label}` : ""}
+                      </span>
                     )}
                   </strong>
                   <p>{item.reason}</p>
@@ -570,7 +602,7 @@ export default function Admin() {
             ))}
             {!loading && reports.length === 0 && (
               <p className="hint" style={{ padding: "24px 0" }}>
-                没有待处理的举报。
+                {reportStatus === "open" ? "没有待处理的举报。" : "没有这一类的举报。"}
               </p>
             )}
           </div>

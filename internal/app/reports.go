@@ -11,14 +11,16 @@ import (
 )
 
 type Report struct {
-	ID           int64  `json:"id"`
-	ReporterUID  int64  `json:"reporter_uid"`
-	ReporterName string `json:"reporter_name"`
-	TargetType   string `json:"target_type"`
-	TargetID     int64  `json:"target_id"`
-	Reason       string `json:"reason"`
-	Status       string `json:"status"`
-	CreatedAt    string `json:"created_at"`
+	ID            int64  `json:"id"`
+	ReporterUID   int64  `json:"reporter_uid"`
+	ReporterName  string `json:"reporter_name"`
+	TargetType    string `json:"target_type"`
+	TargetID      int64  `json:"target_id"`
+	TargetLabel   string `json:"target_label"`
+	TargetVideoID *int64 `json:"target_video_id,omitempty"`
+	Reason        string `json:"reason"`
+	Status        string `json:"status"`
+	CreatedAt     string `json:"created_at"`
 }
 
 func (a *App) CreateReport(ctx context.Context, accountID int64, profileID uuid.UUID,
@@ -86,9 +88,15 @@ func (a *App) AdminReports(ctx context.Context, status string, limit, offset int
 		limit = 50
 	}
 	rows, err := a.DB.Admin.Query(ctx,
-		`SELECT r.id, a.uid, a.username, r.target_type, r.target_id, r.reason, r.status, r.created_at::text
+		`SELECT r.id, a.uid, a.username, r.target_type, r.target_id,
+		        coalesce(v.title, left(pc.content, 80), tu.username, ''),
+		        pc.video_id,
+		        r.reason, r.status, r.created_at::text
 		 FROM reports r
 		 JOIN accounts a ON a.id = r.reporter_account_id
+		 LEFT JOIN videos v ON r.target_type = 'video' AND v.id = r.target_id
+		 LEFT JOIN profile_comments pc ON r.target_type = 'comment' AND pc.id = r.target_id
+		 LEFT JOIN accounts tu ON r.target_type = 'user' AND tu.uid = r.target_id
 		 WHERE r.status = $1
 		 ORDER BY r.created_at DESC
 		 LIMIT $2 OFFSET $3`, status, limit, offset)
@@ -100,7 +108,8 @@ func (a *App) AdminReports(ctx context.Context, status string, limit, offset int
 	for rows.Next() {
 		var item Report
 		if err := rows.Scan(&item.ID, &item.ReporterUID, &item.ReporterName,
-			&item.TargetType, &item.TargetID, &item.Reason, &item.Status, &item.CreatedAt); err != nil {
+			&item.TargetType, &item.TargetID, &item.TargetLabel, &item.TargetVideoID,
+			&item.Reason, &item.Status, &item.CreatedAt); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, item)
