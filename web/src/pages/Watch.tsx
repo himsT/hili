@@ -87,6 +87,8 @@ export default function Watch() {
   const [danmakuText, setDanmakuText] = useState("");
   const [danmakuBusy, setDanmakuBusy] = useState(false);
   const [emojis, setEmojis] = useState<Emoji[]>([]);
+  const [playbackError, setPlaybackError] = useState(false);
+  const [playerVersion, setPlayerVersion] = useState(0);
   const [reportTarget, setReportTarget] = useState<
     { type: "video" | "comment"; id: number } | null
   >(null);
@@ -130,6 +132,7 @@ export default function Watch() {
           direct[0];
         if (picked) setQuality(picked.quality);
         setError("");
+        setPlaybackError(false);
       })
       .catch((err) => {
         if (!alive) return;
@@ -617,7 +620,7 @@ export default function Watch() {
             <Suspense fallback={<div className="player-loading">正在装载播放器</div>}>
               {selected ? (
                 <Player
-                  key={selected.quality}
+                  key={`${selected.quality}-${playerVersion}`}
                   src={src}
                   mode="direct"
                   poster={video.cover_url ?? undefined}
@@ -627,9 +630,11 @@ export default function Watch() {
                   danmakuOpacity={danmakuOpacity}
                   startTime={startTime}
                   autoplay={autoplay}
+                  onError={() => setPlaybackError(true)}
                 />
               ) : hasDash ? (
                 <Player
+                  key={`dash-${playerVersion}`}
                   src={`/api/manifest/${video.id}.mpd`}
                   mode="dash"
                   poster={video.cover_url ?? undefined}
@@ -639,11 +644,26 @@ export default function Watch() {
                   danmakuOpacity={danmakuOpacity}
                   startTime={startTime}
                   autoplay={autoplay}
+                  onError={() => setPlaybackError(true)}
                 />
               ) : (
                 <div className="player-loading">没有可用的播放流</div>
               )}
             </Suspense>
+            {playbackError && (
+              <div className="player-error">
+                <p>播放失败，源可能暂时不可用。</p>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setPlaybackError(false);
+                    setPlayerVersion((v) => v + 1);
+                  }}
+                >
+                  重试
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="danmaku-bar">

@@ -15,6 +15,7 @@ type Props = {
   danmakuOpacity?: number;
   startTime?: number;
   autoplay?: boolean;
+  onError?: () => void;
 };
 
 export default function Player({
@@ -27,6 +28,7 @@ export default function Player({
   danmakuOpacity = 0.85,
   startTime = 0,
   autoplay = false,
+  onError,
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
 
@@ -61,6 +63,7 @@ export default function Player({
               poster={poster}
               autoPlay={autoplay}
               onLoadedMetadata={seekStart}
+              onError={onError}
             />
           ) : (
             <Video
@@ -70,6 +73,7 @@ export default function Player({
               poster={poster}
               autoPlay={autoplay}
               onLoadedMetadata={seekStart}
+              onError={onError}
             />
           )}
         </NeutralVideoSkin>
