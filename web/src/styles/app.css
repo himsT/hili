@@ -4365,3 +4365,9 @@
 .space-post-bar .rank-switch {
   margin-bottom: 0;
 }
+
+.suggestion-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

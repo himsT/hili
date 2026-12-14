@@ -205,6 +205,15 @@ func (s *Server) rank(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"local": local, "total": total})
 }
 
+func (s *Server) suggest(c *gin.Context) {
+	items, err := s.App.Suggestions(c.Request.Context(), c.Query("q"), 6)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func (s *Server) publicVideo(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

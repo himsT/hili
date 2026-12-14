@@ -13,7 +13,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { request } from "../lib/api";
+import { request, type Suggestion } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "./ui";
 
@@ -42,6 +42,7 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const name = site?.site_name ?? "";
 
   useEffect(() => {
@@ -76,6 +77,28 @@ export function Shell({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [searchOpen]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!searchOpen || !q) {
+      setSuggestions([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      request<{ items: Suggestion[] }>(`/api/search/suggest?q=${encodeURIComponent(q)}`)
+        .then((data) => {
+          if (alive) setSuggestions(data.items ?? []);
+        })
+        .catch(() => {
+          if (alive) setSuggestions([]);
+        });
+    }, 180);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, searchOpen]);
 
   function rememberSearch(value: string) {
     const next = [value, ...recent.filter((item) => item !== value)].slice(0, 8);
@@ -189,7 +212,27 @@ export function Shell({ children }: { children: ReactNode }) {
               />
               <kbd>⌘K</kbd>
             </form>
-            {searchOpen && recent.length > 0 && (
+            {searchOpen && query.trim() && suggestions.length > 0 && (
+              <div className="search-recent">
+                {suggestions.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="search-recent-item"
+                    onClick={() => {
+                      setQuery(item.title);
+                      rememberSearch(item.title);
+                      navigate(`/?q=${encodeURIComponent(item.title)}`);
+                      setSearchOpen(false);
+                    }}
+                  >
+                    <Search size={12} strokeWidth={1.7} />
+                    <span className="suggestion-title">{item.title}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {searchOpen && !query.trim() && recent.length > 0 && (
               <div className="search-recent">
                 <div className="search-recent-head">
                   <span>最近搜索</span>

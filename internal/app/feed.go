@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,6 +48,42 @@ func (a *App) PublicFeedPage(ctx context.Context, limit, offset int, query strin
 // interactions decide the order instead of publish time.
 func (a *App) PublicFeedPopular(ctx context.Context, limit, offset int, query string, bl Blacklist) ([]FeedVideo, error) {
 	return a.publicVideos(ctx, limit, offset, query, 0, bl, nil, true)
+}
+
+type Suggestion struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
+func (a *App) Suggestions(ctx context.Context, query string, limit int) ([]Suggestion, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return []Suggestion{}, nil
+	}
+	if limit < 1 || limit > 10 {
+		limit = 6
+	}
+	rows, err := a.q(ctx).Query(ctx,
+		`SELECT id, title FROM videos
+		 WHERE deleted_at IS NULL AND visibility = 'public'
+		   AND (publish_at IS NULL OR publish_at <= now())
+		   AND title ILIKE '%' || $1 || '%'
+		 ORDER BY CASE WHEN title ILIKE $1 || '%' THEN 0 ELSE 1 END,
+		          created_at DESC
+		 LIMIT $2`, query, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Suggestion, 0, limit)
+	for rows.Next() {
+		var item Suggestion
+		if err := rows.Scan(&item.ID, &item.Title); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 func (a *App) publicVideos(ctx context.Context, limit, offset int, query string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID, popular bool) ([]FeedVideo, error) {

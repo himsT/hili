@@ -375,3 +375,8 @@ export type InteractionGroup = {
   name: string;
   count: number;
 };
+
+export type Suggestion = {
+  id: number;
+  title: string;
+};

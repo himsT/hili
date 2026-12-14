@@ -149,3 +149,55 @@ func TestPopularFallbackOrder(t *testing.T) {
 		t.Fatalf("popular feed should start with the interacted post")
 	}
 }
+
+func TestSuggestionsPrefixOrder(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the suggestion test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"suggest_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+	a := New(db, config.Config{})
+
+	keyword := "建议词" + suffix
+	prefix, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: keyword + "开头", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "中间" + keyword, BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := a.Suggestions(ctx, keyword, 6)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("suggestions = %+v err=%v", items, err)
+	}
+	if items[0].ID != prefix.ID || items[1].ID != contains.ID {
+		t.Fatalf("suggestion order = %+v", items)
+	}
+}

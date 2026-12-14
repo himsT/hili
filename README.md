@@ -1,219 +1,213 @@
-# hili
+# 开发进度与 TODO
 
-[![CI](https://github.com/himsT/hili/actions/workflows/ci.yml/badge.svg)](https://github.com/himsT/hili/actions/workflows/ci.yml)
+状态标记：`[x]` 已落地并通过 CI；`[~]` 代码落地但缺真实环境验收；`[ ]` 未做。
 
-不储存媒体文件的视频聚合平台。用户提交源平台链接，平台解析后在站内播放；点赞、评论、收藏、弹幕都记在本站，源平台保持只读。
+## 当前能做
 
-仓库名 `hili` 是代号。站名不写在代码里，首次启动时由建站引导写入 `site_settings.site_name`，所有界面从接口读取。
+- 建站、注册、登录、多账号、画像、双密钥、设置、日志、后台配置。
+- 发布源链接、解析、入库、公开详情、公开列表、搜索、MPD、受控流代理。
+- 点赞、收藏、投币、转发、观看者状态、评论、相关推荐。
+- 用户空间默认版：头像、简介、三层背景、投稿列表、编辑入口。
+- B 站公开 API 兜底与 DASH SegmentBase；YouTube 直链解析。
+- 白色极简前端，桌面侧栏 + 手机底部导航，Video.js 10 播放器。
+- CI：Go 检查、Postgres 迁移、RLS、发布/互动/空间测试、前端构建。
 
-当前进度：基础设施、认证、画像、API 密钥、设置、日志、建站引导、后台配置已经可用。解析、发布、播放、弹幕、评论、通知、收藏、稿件数据、排行、空间、表情包和后台管理都已接通。还剩推荐算法、私信、触发任务、位置和邮箱验证。逐项状态见 [docs/todo.md](docs/todo.md)。
+## P0 下一批：先把现有链路验完
 
-## 现在能跑什么
+- [ ] 用真实 Chrome 打开首页、`/v/4`、`/v/5`、`/u/1`，确认 1440 宽下无横向滚动。
+- [ ] 用 390 宽手机视口过一遍首页、播放页、评论框、设置页。
+- [ ] 点一次 B 站稿件的播放，确认 dash.js 请求 init/index range 后能出画面。
+- [ ] 点一次 YouTube 稿件，确认整文件 SegmentList 能播放，记录起播时间。
+- [ ] 在播放页点赞、取消、收藏、投币两次、评论、删除评论，确认刷新后状态还在。
+- [x] 我的收藏 / 点赞页，按互动时间倒序。
+- [ ] 修改空间头像/简介/上部背景，刷新 `/u/1`，确认三层背景叠加顺序。
+- [ ] 换一个不存在图片的头像，确认回退到首字，不出现破图。
+- [ ] 用未登录窗口打开 `/v/4`，确认能看详情和评论，点赞时跳登录。
+- [ ] 用未登录窗口打开 `/u/1`，确认能看空间和投稿。
+- [ ] 把 `/v/4` 评论翻到第二页，确认“加载更多”不重复。
 
-- 建站引导 `/setup`：设置站名，创建 UID 为 1 的管理员。
-- 注册、登录、多账号切换。一个浏览器可以同时存多个账号的令牌。
-- 画像的创建、改名、切换、软删除；默认画像不可删，单账号上限 20。
-- 双 API 密钥：两个槽位，各自 argon2id 哈希，明文只显示一次，可备注、可删除、可重生成。
-- 设置页：账号、空间、画像、API、表情、播放、隐私、日志，八组一页展示。
-- 审计日志：注册、登录、改名、改密、密钥操作、画像操作、后台配置，分页可查。
-- 后台全站设置：站名、注册开关、邮箱验证开关、日志保留、解析并发、限流、热度权重、半衰期、端口待生效值。
-- 响应式前端：桌面侧栏、手机底部导航、平板过渡布局。
-- 解析层：yt-dlp JSON 映射、视频/音频轨分类、direct 与 DASH 流选择、MPD 生成、危险 URL 拦截。
-- 稿件：提交链接、源快照、流地址入库、公开详情、公开列表、标题/作者/简介搜索、MPD 清单、受控流代理。
-- 文字稿与图文稿：`/publish/post` 写 Markdown，正文最多 100KB；服务端用 goldmark 渲染、bluemonday 按白名单过滤，原始 HTML 丢弃。
-- 详情页按内容类型切换：视频出播放器，文字和图文出文章版式，评论与互动共用。
-- 首页卡片区分视频、文字、图文；文字稿不出播放量，改为显示稿件类型。
-- 互动：点赞、收藏、投币、转发、观看者状态、本平台评论、相关推荐。
-- 评论：一层回复、点赞、最新/最热排序，顶层删除会连带隐藏回复。
-- 表情包：公开与私有表情，设置页添加删除，评论里用 `:名字:` 调用。
-- 通知：回复、评论、关注、点赞，顶栏未读角标，`/notifications` 列表。
-- 我的收藏与点赞：`/library` 两个页签，按互动时间倒序。
-- 收藏分组：设置页创建、改名、删除；收藏页按分组筛选，卡片上直接移动。
-- 稿件数据：作者可看总计与近 7/30 天播放趋势。
-- 黑名单：按账号名和关键词过滤首页、搜索与评论，设置页可编辑，匿名请求不过滤。
-- 不感兴趣：播放页和首页卡片都有入口，只对点击者当前画像降权；不删除、不隐藏稿件，其他画像和访客不受影响。设置里可清除。
-- 全站排行 `/rank`：本站热度与源加本站合计双榜，权重和半衰期由后台配置，结果缓存 60 秒。
-- 弹幕：发送、拉取、Canvas 叠加、显示开关、透明度跟随账号设置。
-- 播放进度：按画像保存，首页继续观看，详情页从上次位置接着播。
-- 用户空间：头像、简介、三层背景、投稿列表、关注/粉丝数，登录后可编辑和关注；空间内可切关注列表与粉丝列表，投稿可排序和加载更多。
-- 空间自定义 CSS：最多 8KB，在独立 iframe 里渲染，不加 `allow-same-origin`；访问者可在自定义与默认界面之间切换。
-- 后台管理：用户封禁/解封、稿件隐藏/恢复/批量、评论删除、源站受阻统计。
-- 白色极简前端：左侧导航、搜索、视频卡片流、播放页、发布页、设置页。
-- 两步发布：先解析预览，把源站标题、封面、简介、作者填进覆盖字段，改完再发布。
-- 发布页 `/publish` 与 `/publish/post`，详情页 `/v/:id`。播放器用 Video.js 10，直链走原生引擎，DASH 走 dash.js 适配器。
-- MPD 带视频/音频 codec 与 SegmentBase 范围，dash.js 才能正确建 SourceBuffer。
-- B 站走公开 API 兜底：视频页对机房 IP 常返回 412，API 仍然可用。
-- GitHub Actions：Go 检查、Postgres 迁移与 RLS 测试、前端生产构建、数据库流程测试。
+## P1 用户空间
 
-## 现在还不能跑什么
+- [x] 空间自定义 CSS：`space_settings.custom_css`，限制 8KB。
+- [x] 自定义 CSS 放进 iframe sandbox，不加 `allow-same-origin`。
+- [x] 空间提供“自定义 / 默认”切换，默认显示自定义版。
+- [ ] 全站默认空间模板由 admin 在 `site_settings.default_profile_template` 管理。
+- [ ] 空间背景图片下加可读性遮罩，避免白字压在白图上。
+- [x] 空间分页：投稿超过 24 条时显示“加载更多”。
+- [x] 空间排序：最新 / 最多播放。
+- [x] 粉丝数、关注数、关注按钮。
+- [x] 关注关系表 `follows` 与公开计数函数。
+- [x] 空间内的关注/粉丝页签与列表。
+- [x] 收藏分组：创建、改名、删除、筛选、移动稿件。
+- [~] 关注分组：接口和设置页已接通，空间关注列表还没放分组选择。
+- [ ] 空间举报入口与拉黑按钮。
 
-- 个性化推荐算法；现在只有时间流、黑名单和降权。
-- 私信。
-- 触发任务 CEL、定时调度器、位置数据源。
-- 邮箱验证发信、找回密码。
+## P1 播放与互动
 
-## 技术栈
+- [x] 播放进度写入 `watch_progress`；首次记录写一条 `watch` 事件。
+- [x] 首页显示“继续观看”，按画像读取最近进度。
+- [x] 继续观看链接带 `?t=`，播放器元数据加载后跳转。
+- [ ] 清晰度偏好从 `global_settings.player_quality` 读取并应用。
+- [ ] 自动播放设置应用到播放器。
+- [x] 弹幕发送、拉取、Canvas 渲染、显示开关、透明度。
+- [x] 弹幕按视频时间轴绘制，暂停/拖动后按当前时间重算。
+- [ ] 弹幕密度控制、屏蔽词、举报。
+- [ ] 全屏模式下弹幕层跟随播放器。
+- [x] 评论回复：使用 `parent_id`，只允许一层回复；删顶层会连带软删除回复。
+- [x] 评论点赞：`comment_likes` 表、RLS、计数与本人状态走 definer 函数。
+- [x] 评论排序：最新 / 最热（点赞数优先，再按时间）。
+- [x] 不感兴趣：播放页与首页卡片入口、按画像权重模型降权、不隐藏稿件，可在设置里清除。
+- [x] 关注作者事件。
+- [x] 关注/粉丝列表接口分页；前端首屏 30 条，后续补加载更多。
 
-| 组件 | 版本 | 用途 |
-| --- | --- | --- |
-| Go | 1.27 | API、解析调度、鉴权 |
-| Gin | 1.12 | HTTP 路由与中间件 |
-| PostgreSQL | 18（要求 16+） | 业务库，行级安全 |
-| pgx | 5.13 | 连接池与事务 |
-| golang-migrate | 4.20 | 迁移，SQL 内嵌进二进制 |
-| argon2id | x/crypto | 密码与 API 密钥哈希，m=64MiB t=3 p=2 |
-| JWT | jwt/v5 | 无状态登录令牌，多账号切换 |
-| React | 19.3 | 前端 |
-| Vite | 7 | 构建 |
-| Lucide | SVG 图标 | 全站图标，无 emoji |
-| yt-dlp（计划） | 最新 | 阶段 3 的解析核心 |
-| Gorse（计划） | 0.5.x | 阶段 5 的推荐引擎 |
+## P1 首页、搜索、排行
 
-## 快速开始
+- [x] 首页与搜索分页，单次 24 条，“加载更多”追加。
+- [x] 搜索结果按标题完全匹配、前缀、包含、作者/简介分层排序。
+- [x] 最近搜索（本机最多 8 条，可清除）。
+- [x] 搜索建议（标题前缀优先，顶栏输入时出现）。
+- [x] 全站排行：local_heat 与 total_heat 双榜。
+- [x] 关闭个性化推荐后，首页退回按站内互动热度排序。
+- [x] 热度公式读取 `site_settings.heat_weights` 与半衰期。
+- [x] 排行结果缓存 60 秒，后台改权重后下一轮生效。
+- [ ] 首页分类/标签筛选。
+- [x] 黑名单过滤：屏蔽用户在首页、搜索、评论区的可见性。
+- [x] 关键词过滤：评论、标题、简介。
+- [ ] 源域名屏蔽。
 
-### 1. 准备数据库
+## P1 管理与审计
 
-```bash
-sudo -u postgres psql <<'SQL'
-CREATE ROLE hili_app LOGIN PASSWORD 'change-me';
-CREATE ROLE hili_admin LOGIN BYPASSRLS PASSWORD 'change-me-too';
-CREATE DATABASE hili OWNER hili_admin;
-SQL
-```
+- [x] 后台用户列表：UID、账号名、状态、注册时间、稿件数。
+- [x] 后台封禁/解封，写 `disabled_at`、递增令牌版本与审计。
+- [x] 后台稿件列表：状态、来源、播放量。
+- [x] 后台批量隐藏/恢复/删除稿件，单事务。
+- [x] 后台评论列表与软删除。
+- [x] 后台受阻统计：按稿件汇总受阻次数和受阻流数量。
+- [ ] 日志保留清理任务，按 `audit_log_retention_days`。
+- [ ] 后台查看解析失败日志，不暴露源站敏感头。
+- [ ] 审计日志导出 CSV，仅 admin。
 
-两个角色必须分开。运行时不带 `BYPASSRLS`，后台写入才用 `hili_admin`。迁移由 `hili_admin` 执行，它同时是表 owner，所以数据库里开了 `FORCE ROW LEVEL SECURITY`，owner 也要过策略。
+## P2 解析层
 
-也可以用仓库自带的脚本，密码取自环境变量：
+- [ ] HLS 源支持：`mode=hls`，前端 HlsJsVideo 或 Video.js HLS。
+- [ ] 同一稿件多源合并：一个内容多个源平台地址。
+- [ ] 直链刷新状态机：5 分钟 2 次 403 且距上次 20 分钟。
+- [ ] 403/410 后在播放页提示“源暂时不可用”，并提供重试。
+- [ ] B 站登录 Cookie 配置（部署级，不落用户凭据）。
+- [ ] 源音乐、作者头像、作者简介的完整映射。
+- [ ] 源评论正文与弹幕，二期。
+- [ ] 解析失败的结构化错误码，前端分别提示。
+- [ ] yt-dlp 二进制固定版本与校验，禁用自动下载的部署开关。
 
-```bash
-HILI_APP_PASSWORD=... HILI_ADMIN_PASSWORD=... ./scripts/dev-db.sh
-```
+## P2 账号与安全
 
-如果本地没有 Postgres，`docker compose up -d db` 会起一个 18。
+- [ ] 邮箱验证：发信、令牌、未验证限制写操作。
+- [ ] 找回密码。
+- [ ] 登录设备列表与单设备撤销。
+- [ ] API Key 失败请求的 IP 限流。
+- [ ] CSP：`default-src 'self'`，图片/媒体白名单。
+- [x] Markdown 渲染：goldmark 渲染 + bluemonday 白名单过滤，原始 HTML 丢弃，外链加 nofollow。
+- [x] 空间 CSS 沙盒。
+- [ ] `accounts` 列级 GRANT，缩小 UPDATE 权限。
+- [x] `package-lock.json` 提交，CI 改 `npm ci`。
+- [ ] `govulncheck` 与 `npm audit` 进 CI。
+- [ ] 依赖许可证清单。
+- [x] LICENSE（MIT）。
 
-### 2. 配置
+## P2 数据与统计
 
-```bash
-cp config.example.toml config.toml
-```
+- [ ] `video_stats_daily` 按天汇总任务。
+- [x] 稿件统计接口：播放/点赞/评论/收藏时间序列。
+- [x] 作者后台图表：`/v/:id/stats`，总计卡片与按天柱状图。
+- [ ] 位置：城市数据源与 IP 属地。
+- [x] 通知表与站内通知：回复、评论、关注、点赞。
+- [ ] 触发任务 CEL：写入时 parse + check。
+- [ ] 定时发布调度器与失败重试。
+- [x] 表情包管理页与评论选择器。
+- [ ] 私信（首期不做）。
 
-至少改这三处：
+## P1 文字稿与图文稿
 
-- `database.url`：`hili_app` 的 DSN。
-- `database.admin_url`：`hili_admin` 的 DSN。
-- `auth.jwt_secret`：至少 32 字符，`openssl rand -base64 48` 生成。
+- [x] `POST /api/posts`：`text` 与 `image_text`，标题、正文、封面、简介、定时发布校验。
+- [x] 正文存 `body_md`，读取详情时渲染为 `body_html`。
+- [x] 原始 HTML、脚本、`javascript:` 链接过滤；图片只放行 http/https。
+- [x] 首页与空间包含文字稿；卡片区分视频、文字、图文。
+- [x] 详情页文章版式：封面、标题、作者、正文、互动、评论。
+- [x] 发布页 `/publish/post`：类型切换、Markdown 输入、定时发布。
+- [ ] 稿件编辑与重新渲染（发布后修改标题/正文）。
+- [ ] 图文正文内的图片统计与外链失效标记。
 
-环境变量可以覆盖：`HILI_DATABASE_URL`、`HILI_DATABASE_ADMIN_URL`、`HILI_JWT_SECRET`、`HILI_PORT`、`HILI_BASE_URL`、`HILI_CORS_ORIGINS`。
+## P2 前端工程
 
-### 3. 迁移并启动
+- [x] 路由级错误边界，页面懒加载，失败可重新加载。
+- [ ] 首页骨架到真实卡片切换不跳动。
+- [ ] 播放器 chunk 预加载策略：hover 卡片时预取。
+- [ ] 图片懒加载与 `decoding="async"`。
+- [ ] 评论区虚拟列表（超过 200 条时）。
+- [ ] 移动端播放器全屏与横屏处理。
+- [ ] 键盘快捷键帮助弹窗。
+- [ ] 深色播放器与白色页面之间切换时的对比度检查。
+- [ ] 组件测试：VideoCard、评论框、设置行。
+- [ ] 视觉回归截图：1440 / 1024 / 390。
 
-```bash
-go run ./cmd/hili migrate
-go run ./cmd/hili
-```
+## 已完成（按阶段）
 
-打开 `http://localhost:8080`。第一次会跳到 `/setup`。建站完成后 `/setup` 不再写入，`accounts` 表有数据时接口直接返回冲突。
+### 基础
 
-### 4. 前端开发
+- [x] Go + Gin + pgx + golang-migrate + PostgreSQL 18。
+- [x] 配置、日志、优雅关闭、统一错误、请求 ID、CORS、安全头。
+- [x] 迁移 0001 到 0006。
+- [x] 角色分离：`hili_app` 无 BYPASSRLS，`hili_admin` 有。
+- [x] RLS + FORCE + NULLIF 事务级作用域。
+- [x] CI 三段：Go、Postgres/RLS、前端构建。
 
-生产模式下 Go 直接服务 `web/dist`：
+### 账号
 
-```bash
-cd web
-npm install
-npm run build
-```
+- [x] 注册、登录、argon2id、JWT、改密踢旧令牌。
+- [x] 双 API Key、只显示一次、备注、删除、重生成。
+- [x] 多账号本地切换。
+- [x] 用户名 7 天冷却。
+- [x] 画像 CRUD、默认画像、上限 20、软删除。
+- [x] 审计日志：注册、登录、改名、改密、密钥、画像、设置、发布、互动、评论、空间。
 
-开发模式用 Vite，代理 `/api` 到 8080：
+### 内容
 
-```bash
-cd web
-npm run dev
-```
+- [x] 源链接校验、SSRF 防护、并发闸门、超时、不重试。
+- [x] yt-dlp 解析、统计 nil 映射、格式分类、直链/DASH。
+- [x] B 站公开 API 兜底、DASH SegmentBase、curl 兜底。
+- [x] MPD 生成、codec、音频 Content-Type。
+- [x] 发布、定时发布、公开详情、公开列表、搜索。
+- [x] 两步发布：先解析预览，再填覆盖字段发布。
+- [x] 受控流代理、Range、403 计数。
+- [x] 点赞、收藏、投币、转发、观看者状态。
+- [x] 评论发表、删除、公开列表、可选认证。
+- [x] 用户空间默认版、头像/简介/三层背景。
+- [x] Video.js 10：直链与 DASH 播放器。
+- [x] 白色极简 UI、响应式导航、视频卡片流。
+- [x] WebKit 无头截图验证首页、播放页、空间页 1440 宽。
 
-### 5. 测试
+### 测试
 
-```bash
-go test ./...
-go vet ./...
-```
+- [x] argon2id、JWT、用户名/密码校验。
+- [x] RLS 画像隔离。
+- [x] 发布流程、互动流程、空间流程。
+- [x] 格式分类、MPD 转义、危险 URL、代理头部过滤。
+- [x] CI 数据库测试与前端构建。
 
-RLS 验收测试需要真实数据库：
+## 已知阻塞
 
-```bash
-HILI_TEST_DATABASE_URL='postgres://hili_app:...@127.0.0.1:5432/hili?sslmode=disable' \
-HILI_TEST_ADMIN_URL='postgres://hili_admin:...@127.0.0.1:5432/hili?sslmode=disable' \
-go test ./internal/database -run TestProfileIsolation -v
-```
+- 本机 Postgres 无法启动，预览用 PGlite；生产验证靠 CI。
+- 本机没有 Chrome，只有 WebKitGTK；Safari 内核通过，Chrome 特定渲染还需一次实测。
+- B 站匿名 API 只给 480p/360p。
+- YouTube 部分源需要 PO Token 或登录 Cookie 才能稳定播放。
 
-它验证四件事：画像 A 只看到自己的事件；向画像 B 写入会被 `WITH CHECK` 拒绝；画像按账号过滤；事务结束后作用域自动消失，未设置作用域的事务看不到任何行。
+## 验收口径
 
-## 目录
+每个功能至少要有：
 
-```
-cmd/hili            入口，serve 与 migrate 两个命令
-internal/api        Gin 路由、中间件、处理器
-internal/app        业务逻辑：账号、画像、密钥、设置、日志、后台
-internal/auth       argon2id、JWT、API 密钥、输入校验
-internal/config     TOML 配置与环境变量覆盖
-internal/database   连接池、事务作用域、迁移执行
-migrations          全部 DDL、RLS、索引、种子
-web                 React 19 + Vite 前端
-docs                架构、接口、安全、设计、合规、进度
-scripts             本地数据库与启动辅助
-```
-
-## 安全要点
-
-- 每个请求一个事务，`set_config(..., true)` 把画像身份固定在事务里。连接池换手不会把上一个用户的行带过来。
-- 画像级表全部 `ENABLE` 加 `FORCE ROW LEVEL SECURITY`。策略里用 `NULLIF(current_setting(..., true), '')::uuid`，未设置和重置后都落到“不匹配任何行”。
-- 运行时角色与后台角色分开。`hili_admin` 有 `BYPASSRLS`，只由 `/setup`、`/admin` 和迁移使用。
-- 两把 API 密钥必须同时正确。所有失败返回同一个 `Unauthorized`，不区分是 UID 错、第一把错还是第二把错。
-- 密钥哈希用 argon2id，明文只在生成响应里出现一次，数据库不存明文，也没有“查看”接口。
-- 登录失败时对不存在的用户名也跑一次 argon2，避免用响应时间枚举账号。
-- 密码修改会递增 `token_version`，旧令牌立即失效；当前设备拿到新令牌。
-- 审计日志与业务写入在同一个事务里，动作失败不会留下假日志。
-
-细节和威胁模型见 [docs/security.md](docs/security.md)。
-
-## 文档
-
-- [架构](docs/architecture.md)
-- [使用说明](docs/usage.md)
-- [接口](docs/api.md)
-- [安全](docs/security.md)
-- [设计决定](docs/design-notes.md)
-- [合规声明](docs/compliance.md)
-- [开发进度与 TODO](docs/todo.md)
-- [审计记录](docs/audit.md)
-- [开发与部署](docs/development.md)
-
-## 开源项目
-
-现在用到的：
-
-- [Gin](https://github.com/gin-gonic/gin)
-- [pgx](https://github.com/jackc/pgx)
-- [golang-migrate](https://github.com/golang-migrate/migrate)
-- [golang-jwt](https://github.com/golang-jwt/jwt)
-- [Argon2 / x/crypto](https://pkg.go.dev/golang.org/x/crypto/argon2)
-- [React](https://react.dev)
-- [Vite](https://vite.dev)
-- [Lucide](https://lucide.dev)
-- [BurntSushi/toml](https://github.com/BurntSushi/toml)
-
-计划中使用：
-
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) 与 [lrstanley/go-ytdlp](https://github.com/lrstanley/go-ytdlp)
-- [Video.js](https://videojs.com) 与 dash.js
-- [Gorse](https://github.com/gorse-io/gorse)
-
-设计阶段参考过 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 与 [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) 的方法，不复制其资产。参考记录写在设计文档里。
-
-## 合规
-
-本项目不储存媒体文件，但解析与代理第三方内容仍可能受到当地法律和源平台条款约束。解析层默认开启，部署者自行承担合规责任。上线前请阅读 [docs/compliance.md](docs/compliance.md)，准备版权投诉渠道，并确认目标站点允许此类访问。
-
-## 许可证
-
-待定。在确定许可证之前，仓库内容不构成授权。
+1. 接口或页面能走到。
+2. 失败路径有明确提示。
+3. 写操作有审计。
+4. 有数据库 RLS 或权限检查。
+5. CI 能重复跑。
+6. 文档同步。
