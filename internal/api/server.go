@@ -91,6 +91,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.DELETE("/me/groups/:id", s.deleteGroup)
 	me.POST("/me/library/:id/group", s.assignFavoriteGroup)
 	me.POST("/me/follows/:uid/group", s.assignFollowGroup)
+	me.GET("/me/follow-groups", s.followGroupAssignments)
 	me.GET("/me/not-interested", s.notInterestedCount)
 	me.DELETE("/me/not-interested", s.clearNotInterested)
 	me.GET("/notifications", s.notifications)

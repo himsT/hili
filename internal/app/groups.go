@@ -62,6 +62,30 @@ func (a *App) Groups(ctx context.Context, profileID uuid.UUID, groupType string)
 	return out, rows.Err()
 }
 
+type FollowGroupAssignment struct {
+	UID     int64 `json:"uid"`
+	GroupID int64 `json:"group_id"`
+}
+
+func (a *App) FollowGroupAssignments(ctx context.Context, profileID uuid.UUID) ([]FollowGroupAssignment, error) {
+	rows, err := a.q(ctx).Query(ctx,
+		`SELECT target_uid, group_id FROM follows
+		 WHERE follower_profile_id = $1 AND group_id IS NOT NULL`, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]FollowGroupAssignment, 0, 16)
+	for rows.Next() {
+		var item FollowGroupAssignment
+		if err := rows.Scan(&item.UID, &item.GroupID); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (a *App) CreateGroup(ctx context.Context, accountID int64, profileID uuid.UUID,
 	groupType, name, ip string) (*InteractionGroup, error) {
 	if !validGroupType(groupType) {

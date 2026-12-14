@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MapPin, Pencil, UserCheck, UserPlus } from "lucide-react";
-import { ApiError, request, type FollowUser, type UserSpace } from "../lib/api";
+import { ApiError, request, type FollowUser, type InteractionGroup, type UserSpace } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 import { formatDate } from "../lib/format";
@@ -36,6 +36,8 @@ export default function Space() {
   const [followPage, setFollowPage] = useState(1);
   const [rowBusy, setRowBusy] = useState<number | null>(null);
   const [view, setView] = useState<"default" | "custom">("default");
+  const [followGroups, setFollowGroups] = useState<InteractionGroup[]>([]);
+  const [groupAssignments, setGroupAssignments] = useState<Record<number, number>>({});
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
@@ -53,6 +55,36 @@ export default function Space() {
   useEffect(() => {
     setView(customCss ? "custom" : "default");
   }, [uid, customCss]);
+
+  useEffect(() => {
+    if (!current || !space || current.account.uid !== space.user.uid) {
+      setFollowGroups([]);
+      setGroupAssignments({});
+      return;
+    }
+    let alive = true;
+    Promise.all([
+      request<{ items: InteractionGroup[] }>("/api/me/groups?type=follow", {
+        token: current.token,
+        profileId,
+      }),
+      request<{ items: { uid: number; group_id: number }[] }>("/api/me/follow-groups", {
+        token: current.token,
+        profileId,
+      }),
+    ])
+      .then(([groupData, assignmentData]) => {
+        if (!alive) return;
+        setFollowGroups(groupData.items ?? []);
+        const map: Record<number, number> = {};
+        for (const item of assignmentData.items ?? []) map[item.uid] = item.group_id;
+        setGroupAssignments(map);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId, space?.user.uid]);
 
   useEffect(() => {
     if (tab === "posts") return;
@@ -130,6 +162,7 @@ export default function Space() {
 
   const { user, videos, video_count, following: followingCount } = space;
   const settings = user.space_settings ?? {};
+  const isOwner = current?.account.uid === user.uid;
   const overallStyle = background(settings.overall_bg);
   const upper = background(settings.upper_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
   const lower = background(settings.lower_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
@@ -172,6 +205,26 @@ export default function Space() {
       // keep the previous state
     } finally {
       setRowBusy(null);
+    }
+  }
+
+  async function assignFollowGroup(targetUID: number, value: string) {
+    if (!current) return;
+    try {
+      await request(`/api/me/follows/${targetUID}/group`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { group_id: value ? Number(value) : null },
+      });
+      setGroupAssignments((prev) => {
+        const next = { ...prev };
+        if (value) next[targetUID] = Number(value);
+        else delete next[targetUID];
+        return next;
+      });
+    } catch {
+      // keep the previous select value
     }
   }
 
@@ -325,6 +378,21 @@ export default function Space() {
                           <Link to={`/u/${item.uid}`}>{item.username}</Link>
                           <p>{item.bio || `UID ${item.uid}`}</p>
                         </div>
+                        {isOwner && tab === "following" && (
+                          <select
+                            className="follow-group-select"
+                            value={groupAssignments[item.uid] ?? ""}
+                            onChange={(e) => assignFollowGroup(item.uid, e.target.value)}
+                            aria-label={`${item.username} 的关注分组`}
+                          >
+                            <option value="">未分组</option>
+                            {followGroups.map((group) => (
+                              <option key={group.id} value={group.id}>
+                                {group.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         {current && item.uid !== current.account.uid && (
                           <button
                             className={item.is_following ? "btn btn-quiet" : "btn"}

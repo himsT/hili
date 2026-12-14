@@ -17,6 +17,15 @@ func (s *Server) groups(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
+func (s *Server) followGroupAssignments(c *gin.Context) {
+	items, err := s.App.FollowGroupAssignments(c.Request.Context(), currentProfile(c))
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func (s *Server) createGroup(c *gin.Context) {
 	var body struct {
 		GroupType string `json:"group_type"`
