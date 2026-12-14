@@ -4464,3 +4464,11 @@
 .hili-player:fullscreen .player-fullscreen {
   opacity: 1;
 }
+
+.space-block {
+  color: var(--ink-3);
+}
+
+.space-block:hover:not(:disabled) {
+  color: var(--danger);
+}

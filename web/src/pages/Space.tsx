@@ -1,7 +1,15 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
-import { MapPin, Pencil, UserCheck, UserPlus } from "lucide-react";
-import { ApiError, request, type FeedVideo, type FollowUser, type InteractionGroup, type UserSpace } from "../lib/api";
+import { MapPin, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
+import {
+  ApiError,
+  request,
+  type Account,
+  type FeedVideo,
+  type FollowUser,
+  type InteractionGroup,
+  type UserSpace,
+} from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 import { formatDate } from "../lib/format";
@@ -21,7 +29,7 @@ function background(value: unknown): CSSProperties | undefined {
 
 export default function Space() {
   const { uid } = useParams();
-  const { current, profileId } = useSession();
+  const { current, profileId, setAccount } = useSession();
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -42,6 +50,7 @@ export default function Space() {
   const [postSort, setPostSort] = useState<"latest" | "views">("latest");
   const [postPage, setPostPage] = useState(1);
   const [postMore, setPostMore] = useState(false);
+  const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
@@ -50,7 +59,15 @@ export default function Space() {
 
   useEffect(() => {
     setTab("posts");
+    setBlocked(false);
   }, [uid]);
+
+  useEffect(() => {
+    const users = Array.isArray((current?.account.global_settings ?? {}).blacklist_users)
+      ? ((current?.account.global_settings ?? {}).blacklist_users as string[])
+      : [];
+    setBlocked(Boolean(space && users.includes(space.user.username)));
+  }, [current, space?.user.username]);
 
   const customCss = space
     ? String((space.user.space_settings as Record<string, unknown>).custom_css ?? "").trim()
@@ -221,6 +238,30 @@ export default function Space() {
     }
   }
 
+  async function blockUser() {
+    if (!current || !space) return;
+    if (!window.confirm(`拉黑 ${space.user.username}？拉黑后不会再看到对方的内容。`)) return;
+    const settings = current.account.global_settings ?? {};
+    const users = Array.isArray(settings.blacklist_users)
+      ? (settings.blacklist_users as string[])
+      : [];
+    const next = users.includes(space.user.username)
+      ? users
+      : [...users, space.user.username];
+    try {
+      const data = await request<{ account: Account }>("/api/me/settings", {
+        method: "PATCH",
+        token: current.token,
+        profileId,
+        body: { blacklist_users: next },
+      });
+      setAccount(data.account);
+      setBlocked(true);
+    } catch {
+      // leave the button as is
+    }
+  }
+
   async function assignFollowGroup(targetUID: number, value: string) {
     if (!current) return;
     try {
@@ -363,6 +404,16 @@ export default function Space() {
                         <UserPlus size={14} strokeWidth={1.7} />
                         登录后关注
                       </Link>
+                    )}
+                    {current && current.account.uid !== user.uid && (
+                      <button
+                        className="btn btn-quiet space-block"
+                        disabled={blocked}
+                        onClick={blockUser}
+                      >
+                        <UserX size={14} strokeWidth={1.7} />
+                        {blocked ? "已拉黑" : "拉黑"}
+                      </button>
                     )}
                   </div>
                   <p className="space-bio">{user.bio || "还没有写简介。"}</p>
