@@ -126,12 +126,16 @@ func TestNormalizeBlacklist(t *testing.T) {
 	bl := normalizeBlacklist(
 		[]string{"  Alice ", "alice", "", "bob"},
 		[]string{" 剧透 ", "剧透", ""},
+		[]string{" HTTPS://Bad.Example/path ", "bad.example", ""},
 	)
 	if len(bl.Users) != 2 || bl.Users[0] != "alice" || bl.Users[1] != "bob" {
 		t.Fatalf("users = %v", bl.Users)
 	}
 	if len(bl.Keywords) != 1 || bl.Keywords[0] != "剧透" {
 		t.Fatalf("keywords = %v", bl.Keywords)
+	}
+	if len(bl.Domains) != 1 || bl.Domains[0] != "bad.example" {
+		t.Fatalf("domains = %v", bl.Domains)
 	}
 }
 
@@ -324,5 +328,75 @@ func TestNotInterestedIsPerProfile(t *testing.T) {
 	aFeed = feedFor(profileA)
 	if pos(aFeed, down.ID) >= pos(aFeed, kept.ID) {
 		t.Fatal("clearing the signal did not restore chronological order")
+	}
+}
+
+func TestBlacklistDomainFilter(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the domain test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"domain_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+
+	a := New(db, config.Config{})
+	keep, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "域名保留稿", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "域名屏蔽稿", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Admin.Exec(ctx,
+		`UPDATE videos SET source_url = 'https://bad.example/video' WHERE id = $1`, blocked.ID); err != nil {
+		t.Fatalf("set source_url: %v", err)
+	}
+	if _, err := db.Admin.Exec(ctx,
+		`UPDATE accounts SET global_settings = jsonb_build_object('blacklist_domains', '["bad.example"]'::jsonb)
+		 WHERE id = $1`, accountID); err != nil {
+		t.Fatalf("set blacklist: %v", err)
+	}
+	bl, err := a.BlacklistFor(ctx, accountID)
+	if err != nil || len(bl.Domains) != 1 {
+		t.Fatalf("blacklist = %+v err=%v", bl, err)
+	}
+	feed, err := a.PublicFeedFiltered(ctx, 48, "", bl)
+	if err != nil {
+		t.Fatalf("feed: %v", err)
+	}
+	seen := map[int64]bool{}
+	for _, item := range feed {
+		seen[item.ID] = true
+	}
+	if seen[blocked.ID] {
+		t.Fatal("blocked source domain is still in the feed")
+	}
+	if !seen[keep.ID] {
+		t.Fatal("unrelated post was filtered out")
 	}
 }

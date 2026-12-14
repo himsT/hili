@@ -94,6 +94,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		offset = 0
 	}
 	users, keywords := bl.lists()
+	domains := bl.domainList()
 	rows, err := a.q(ctx).Query(ctx,
 		`SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
 		        coalesce(v.duration_seconds, 0),
@@ -124,6 +125,9 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		       WHERE position(kw in lower(v.title)) > 0
 		          OR position(kw in lower(coalesce(v.description,''))) > 0
 		   ))
+		   AND (cardinality($9::text[]) = 0 OR v.source_url IS NULL OR NOT (
+		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($9)
+		   ))
 		   AND ($2 = '' OR v.title ILIKE '%' || $2 || '%'
 		        OR coalesce(v.author_name,'') ILIKE '%' || $2 || '%'
 		        OR coalesce(v.description,'') ILIKE '%' || $2 || '%')
@@ -143,7 +147,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		       + coalesce(ls.shares, 0) * 2 + coalesce(ls.views, 0) * 0.1
 		   ELSE 0 END DESC,
 		   v.created_at DESC
-		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular)
+		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains)
 	if err != nil {
 		return nil, err
 	}

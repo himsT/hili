@@ -162,7 +162,8 @@ X-Api-Key2: hk1_...
 {
   "player_quality": "720p",
   "danmaku_opacity": 0.6,
-  "blacklist_keywords": ["剧透"]
+  "blacklist_keywords": ["剧透"],
+  "blacklist_domains": ["bad.example"]
 }
 ```
 
@@ -481,7 +482,7 @@ X-Api-Key2: hk1_...
 
 公开列表。`q` 为空时是首页流，按发布时间倒序；有值时匹配标题、作者名、简介，标题完全匹配、前缀匹配、包含匹配依次靠前，然后按时间倒序。`offset` 用于翻页，单次最多 48 条。返回 `{ "items": [...] }`。
 
-带有效令牌时按账号的 `blacklist_users` 和 `blacklist_keywords` 过滤：屏蔽账号的稿件不出现，标题或简介命中关键词的稿件也不出现。匿名请求不过滤。空间页不套这层过滤，作者自己的投稿始终可见。
+带有效令牌时按账号的 `blacklist_users`、`blacklist_keywords` 和 `blacklist_domains` 过滤：屏蔽账号的稿件不出现，标题或简介命中关键词的稿件不出现，源站域名命中的稿件也不出现。匿名请求不过滤。空间页不套这层过滤，作者自己的投稿始终可见。
 
 账号关闭个性化推荐后，首页改成按站内互动热度排序，并继续套黑名单。
 

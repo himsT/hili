@@ -12,6 +12,7 @@ import (
 type Blacklist struct {
 	Users    []string
 	Keywords []string
+	Domains  []string
 }
 
 const (
@@ -26,11 +27,12 @@ func (a *App) BlacklistFor(ctx context.Context, accountID int64) (Blacklist, err
 	if accountID <= 0 {
 		return Blacklist{Users: []string{}, Keywords: []string{}}, nil
 	}
-	var usersRaw, keywordsRaw []byte
+	var usersRaw, keywordsRaw, domainsRaw []byte
 	err := a.q(ctx).QueryRow(ctx,
 		`SELECT coalesce(global_settings->'blacklist_users', '[]'::jsonb),
-		        coalesce(global_settings->'blacklist_keywords', '[]'::jsonb)
-		 FROM accounts WHERE id = $1`, accountID).Scan(&usersRaw, &keywordsRaw)
+		        coalesce(global_settings->'blacklist_keywords', '[]'::jsonb),
+		        coalesce(global_settings->'blacklist_domains', '[]'::jsonb)
+		 FROM accounts WHERE id = $1`, accountID).Scan(&usersRaw, &keywordsRaw, &domainsRaw)
 	if isNoRows(err) {
 		return Blacklist{Users: []string{}, Keywords: []string{}}, nil
 	}
@@ -38,14 +40,15 @@ func (a *App) BlacklistFor(ctx context.Context, accountID int64) (Blacklist, err
 		return Blacklist{}, err
 	}
 
-	var users, keywords []string
+	var users, keywords, domains []string
 	_ = json.Unmarshal(usersRaw, &users)
 	_ = json.Unmarshal(keywordsRaw, &keywords)
-	return normalizeBlacklist(users, keywords), nil
+	_ = json.Unmarshal(domainsRaw, &domains)
+	return normalizeBlacklist(users, keywords, domains), nil
 }
 
-func normalizeBlacklist(users, keywords []string) Blacklist {
-	out := Blacklist{Users: []string{}, Keywords: []string{}}
+func normalizeBlacklist(users, keywords, domains []string) Blacklist {
+	out := Blacklist{Users: []string{}, Keywords: []string{}, Domains: []string{}}
 	seen := map[string]bool{}
 
 	for _, raw := range users {
@@ -73,6 +76,23 @@ func normalizeBlacklist(users, keywords []string) Blacklist {
 			break
 		}
 	}
+
+	for _, raw := range domains {
+		host := strings.ToLower(strings.TrimSpace(raw))
+		host = strings.TrimPrefix(host, "https://")
+		host = strings.TrimPrefix(host, "http://")
+		host = strings.SplitN(host, "/", 2)[0]
+		host = strings.TrimSpace(host)
+		if host == "" || seen["d:"+host] {
+			continue
+		}
+		host = truncateRunes(host, 100)
+		seen["d:"+host] = true
+		out.Domains = append(out.Domains, host)
+		if len(out.Domains) >= maxBlacklistUsers {
+			break
+		}
+	}
 	return out
 }
 
@@ -85,6 +105,13 @@ func truncateRunes(v string, n int) string {
 
 // lists returns non-nil slices so pgx sends empty arrays rather than NULL.
 // cardinality(NULL) would make the filter predicate NULL and hide every row.
+func (b Blacklist) domainList() []string {
+	if b.Domains == nil {
+		return []string{}
+	}
+	return b.Domains
+}
+
 func (b Blacklist) lists() ([]string, []string) {
 	users := b.Users
 	if users == nil {

@@ -97,6 +97,7 @@ export default function Settings() {
 
   const [blacklistUsers, setBlacklistUsers] = useState("");
   const [blacklistKeywords, setBlacklistKeywords] = useState("");
+  const [blacklistDomains, setBlacklistDomains] = useState("");
   const [savingBlacklist, setSavingBlacklist] = useState(false);
   const [avatar, setAvatar] = useState("");
   const [bio, setBio] = useState("");
@@ -215,6 +216,9 @@ export default function Settings() {
     );
     setBlacklistKeywords(
       Array.isArray(g.blacklist_keywords) ? (g.blacklist_keywords as string[]).join("\n") : "",
+    );
+    setBlacklistDomains(
+      Array.isArray(g.blacklist_domains) ? (g.blacklist_domains as string[]).join("\n") : "",
     );
   }, [current]);
 
@@ -634,6 +638,10 @@ export default function Settings() {
         .map((s) => s.trim())
         .filter(Boolean),
       blacklist_keywords: blacklistKeywords
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      blacklist_domains: blacklistDomains
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean),
@@ -1390,6 +1398,22 @@ export default function Settings() {
                   onChange={(e) => setBlacklistUsers(e.target.value)}
                   placeholder={"spam-account\n另一个账号名"}
                   rows={4}
+                />
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">屏蔽来源域名</div>
+                <p className="desc">一行一个域名，例如 bilibili.com。</p>
+              </div>
+              <div className="control">
+                <textarea
+                  className="textarea"
+                  value={blacklistDomains}
+                  onChange={(e) => setBlacklistDomains(e.target.value)}
+                  placeholder={"bad.example\nspam.example"}
+                  rows={3}
                 />
               </div>
             </div>
