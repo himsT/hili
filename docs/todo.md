@@ -108,7 +108,7 @@
 - [x] CSP：默认同源，图片/媒体白名单，禁止 object、base 和表单外跳。
 - [x] Markdown 渲染：goldmark 渲染 + bluemonday 白名单过滤，原始 HTML 丢弃，外链加 nofollow。
 - [x] 空间 CSS 沙盒。
-- [ ] `accounts` 列级 GRANT，缩小 UPDATE 权限。
+- [x] `accounts` 列级 GRANT，只允许更新用户字段，不能改 `uid`、`is_admin`。
 - [x] `package-lock.json` 提交，CI 改 `npm ci`。
 - [ ] `govulncheck` 与 `npm audit` 进 CI。
 - [ ] 依赖许可证清单。
