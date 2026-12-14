@@ -12,7 +12,7 @@
 - **HLS 被当直链。** YouTube 的 `hls_playlist` 地址会被过滤，只选可代理的直链格式。
 - **音频 Content-Type。** 源站把音频 m4s 标成 `video/mp4`，代理层按 `kind=audio` 强制返回 `audio/mp4`。
 - **评论 `is_mine`。** 公开评论列表增加可选认证 + 可选画像事务，登录用户能看到自己的评论并出现删除按钮。
-- **CSP。** 页面响应加 `default-src 'self'`，脚本只允许同源，图片/媒体放行外链，style 允许内联，worker 允许 blob。
+- **CSP。** 页面响应加 `default-src 'self'`，脚本、连接、frame 只允许同源；图片/媒体放行外链，style 允许内联，worker 允许 blob；`object-src 'none'`、`base-uri 'self'`、`form-action 'self'`。空间 iframe 单独用 `frame-ancestors 'self'` 和 `X-Frame-Options: SAMEORIGIN`。
 - **邮箱格式。** 注册与建站都走 `mail.ParseAddress`，拒绝显示名形式和空值。
 - **重复投稿竞态。** 并发插入命中唯一索引时返回已有稿件 ID，不再是 500。
 - **解析输出上限。** yt-dlp stdout 超过 8MB 直接拒绝。

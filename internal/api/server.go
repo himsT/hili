@@ -177,7 +177,9 @@ func securityHeaders() gin.HandlerFunc {
 			"default-src 'self'; img-src 'self' data: https: http:; "+
 				"media-src 'self' blob: https: http:; connect-src 'self'; "+
 				"style-src 'self' 'unsafe-inline'; script-src 'self'; "+
-				"font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'")
+				"font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; "+
+				"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		c.Next()
 	}
 }

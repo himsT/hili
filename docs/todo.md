@@ -105,7 +105,7 @@
 - [ ] 找回密码。
 - [ ] 登录设备列表与单设备撤销。
 - [ ] API Key 失败请求的 IP 限流。
-- [ ] CSP：`default-src 'self'`，图片/媒体白名单。
+- [x] CSP：默认同源，图片/媒体白名单，禁止 object、base 和表单外跳。
 - [x] Markdown 渲染：goldmark 渲染 + bluemonday 白名单过滤，原始 HTML 丢弃，外链加 nofollow。
 - [x] 空间 CSS 沙盒。
 - [ ] `accounts` 列级 GRANT，缩小 UPDATE 权限。

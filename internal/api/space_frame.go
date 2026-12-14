@@ -143,6 +143,7 @@ func (s *Server) spaceFrame(c *gin.Context) {
 
 	c.Header("Content-Security-Policy",
 		"default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline'; font-src http: https: data:; media-src http: https:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+	c.Header("X-Frame-Options", "SAMEORIGIN")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Referrer-Policy", "no-referrer")
 	c.Header("Cache-Control", "public, max-age=30")
