@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MapPin, Pencil, UserCheck, UserPlus } from "lucide-react";
-import { ApiError, request, type FollowUser, type InteractionGroup, type UserSpace } from "../lib/api";
+import { ApiError, request, type FeedVideo, type FollowUser, type InteractionGroup, type UserSpace } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 import { formatDate } from "../lib/format";
@@ -38,6 +38,10 @@ export default function Space() {
   const [view, setView] = useState<"default" | "custom">("default");
   const [followGroups, setFollowGroups] = useState<InteractionGroup[]>([]);
   const [groupAssignments, setGroupAssignments] = useState<Record<number, number>>({});
+  const [postItems, setPostItems] = useState<FeedVideo[]>([]);
+  const [postSort, setPostSort] = useState<"latest" | "views">("latest");
+  const [postPage, setPostPage] = useState(1);
+  const [postMore, setPostMore] = useState(false);
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
@@ -122,6 +126,9 @@ export default function Space() {
       .then((data) => {
         if (!alive) return;
         setSpace(data);
+        setPostItems(data.videos ?? []);
+        setPostSort("latest");
+        setPostPage(1);
         setError("");
       })
       .catch((err) => {
@@ -160,7 +167,7 @@ export default function Space() {
     );
   }
 
-  const { user, videos, video_count, following: followingCount } = space;
+  const { user, video_count, following: followingCount } = space;
   const settings = user.space_settings ?? {};
   const isOwner = current?.account.uid === user.uid;
   const overallStyle = background(settings.overall_bg);
@@ -225,6 +232,40 @@ export default function Space() {
       });
     } catch {
       // keep the previous select value
+    }
+  }
+
+  async function changePostSort(next: "latest" | "views") {
+    if (!space) return;
+    setPostSort(next);
+    setPostPage(1);
+    if (next === "latest") {
+      setPostItems(space.videos ?? []);
+      return;
+    }
+    try {
+      const data = await request<{ items: FeedVideo[] }>(
+        `/api/users/${space.user.uid}/videos?sort=views&page=1&page_size=24`,
+      );
+      setPostItems(data.items ?? []);
+    } catch {
+      // keep the current list on failure
+    }
+  }
+
+  async function loadMorePosts() {
+    if (!space || postMore) return;
+    setPostMore(true);
+    try {
+      const data = await request<{ items: FeedVideo[] }>(
+        `/api/users/${space.user.uid}/videos?sort=${postSort}&page=${postPage + 1}&page_size=24`,
+      );
+      setPostItems((prev) => [...prev, ...(data.items ?? [])]);
+      setPostPage((v) => v + 1);
+    } catch {
+      // keep the current page
+    } finally {
+      setPostMore(false);
     }
   }
 
@@ -346,18 +387,40 @@ export default function Space() {
               </div>
 
               {tab === "posts" ? (
-                videos.length === 0 ? (
-                  <div className="empty-block">
-                    <h2>还没有投稿</h2>
-                    <p>这个空间暂时是空的。</p>
+                <>
+                  <div className="space-post-bar">
+                    <div className="rank-switch" role="tablist" aria-label="投稿排序">
+                      <button data-active={postSort === "latest"} onClick={() => changePostSort("latest")}>
+                        最新
+                      </button>
+                      <button data-active={postSort === "views"} onClick={() => changePostSort("views")}>
+                        最多播放
+                      </button>
+                    </div>
+                    <span className="hint">{video_count} 条</span>
                   </div>
-                ) : (
-                  <div className="video-grid">
-                    {videos.map((v) => (
-                      <VideoCard key={v.id} video={v} />
-                    ))}
-                  </div>
-                )
+                  {postItems.length === 0 ? (
+                    <div className="empty-block">
+                      <h2>还没有投稿</h2>
+                      <p>这个空间暂时是空的。</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="video-grid">
+                        {postItems.map((v) => (
+                          <VideoCard key={v.id} video={v} />
+                        ))}
+                      </div>
+                      {postItems.length < video_count && (
+                        <div className="feed-more">
+                          <button className="btn" disabled={postMore} onClick={loadMorePosts}>
+                            {postMore ? "正在读取" : "加载更多"}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
               ) : (
                 <>
                   {listLoading && <p className="hint">正在读取</p>}

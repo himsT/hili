@@ -457,6 +457,10 @@ X-Api-Key2: hk1_...
 - `custom_css` 写进文档的 `<style>`，用户资料和稿件标题由 `html/template` 转义。
 - 响应头带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`，缓存 30 秒。
 
+### `GET /api/users/:uid/videos?sort=latest&page=1&page_size=24`
+
+公开。返回该用户某一页公开投稿，`sort` 为 `latest` 或 `views`。空间页用它做“最多播放”排序和加载更多。
+
 ### `GET /api/users/:uid/following?page=1&page_size=30`
 
 公开。返回该用户关注的人；带令牌时返回 `is_following`。

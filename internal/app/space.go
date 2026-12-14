@@ -75,6 +75,52 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	return &out, nil
 }
 
+// UserVideos returns a page of one user's public posts. The space page uses it
+// for sorting and loading past the first 24.
+func (a *App) UserVideos(ctx context.Context, uid int64, sortBy string, limit, offset int) ([]FeedVideo, error) {
+	if sortBy != "views" {
+		sortBy = "latest"
+	}
+	if limit < 1 || limit > 48 {
+		limit = 24
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := a.q(ctx).Query(ctx,
+		`SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
+		        coalesce(v.duration_seconds, 0),
+		        coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0) AS views,
+		        v.created_at
+		 FROM videos v
+		 LEFT JOIN source_snapshots s ON s.video_id = v.id
+		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
+		 WHERE v.uploader_uid = $1 AND v.deleted_at IS NULL AND v.visibility = 'public'
+		   AND v.content_type IN ('video', 'text', 'image_text')
+		   AND (v.publish_at IS NULL OR v.publish_at <= now())
+		 ORDER BY
+		   CASE WHEN $2 = 'views' THEN
+		     coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0)
+		   ELSE 0 END DESC,
+		   v.created_at DESC
+		 LIMIT $3 OFFSET $4`, uid, sortBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]FeedVideo, 0, limit)
+	for rows.Next() {
+		var v FeedVideo
+		if err := rows.Scan(&v.ID, &v.ContentType, &v.Title, &v.CoverURL, &v.Description, &v.AuthorName,
+			&v.SourcePlatform, &v.DurationSeconds, &v.Views, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 type SpaceInput struct {
 	AvatarURL     *string
 	Bio           *string
