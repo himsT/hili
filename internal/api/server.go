@@ -89,6 +89,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.PATCH("/me/settings", s.changeGlobalSettings)
 	me.PATCH("/me/space", s.updateSpace)
 	me.GET("/me/library", s.library)
+	me.GET("/me/history", s.watchHistory)
 	me.POST("/reports", s.createReport)
 	me.GET("/me/groups", s.groups)
 	me.POST("/me/groups", s.createGroup)

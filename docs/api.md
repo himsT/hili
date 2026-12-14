@@ -699,6 +699,10 @@ X-Api-Key2: hk1_...
 { "items": [ { "id": 4, "title": "标题", "saved_at": "..." } ], "total": 1, "page": 1 }
 ```
 
+### `GET /api/me/history?page=1&page_size=24`
+
+需要 Bearer 令牌和画像。返回所有有播放进度的稿件，包括看完的，按最近观看时间倒序。
+
 ### `GET /api/me/continue?limit=12`
 
 需要 Bearer 令牌。返回当前画像最近观看、未看完的稿件。

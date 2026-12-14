@@ -15,6 +15,7 @@ const Rank = lazy(() => import("./pages/Rank"));
 const Stats = lazy(() => import("./pages/Stats"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Library = lazy(() => import("./pages/Library"));
+const History = lazy(() => import("./pages/History"));
 const Publish = lazy(() => import("./pages/Publish"));
 const PublishPost = lazy(() => import("./pages/PublishPost"));
 const Watch = lazy(() => import("./pages/Watch"));
@@ -123,6 +124,14 @@ export default function App() {
         element={
           <Shell>
             <Space />
+          </Shell>
+        }
+      />
+      <Route
+        path="/history"
+        element={
+          <Shell>
+            <History />
           </Shell>
         }
       />

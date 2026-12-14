@@ -415,6 +415,20 @@ func (s *Server) library(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page})
 }
 
+func (s *Server) watchHistory(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("page_size", "24"))
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if page < 1 {
+		page = 1
+	}
+	items, total, err := s.App.WatchHistory(c.Request.Context(), currentProfile(c), limit, (page-1)*limit)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page})
+}
+
 func (s *Server) videoStats(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

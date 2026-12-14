@@ -3,6 +3,7 @@ import { useLocation, useNavigate, Link } from "react-router-dom";
 import {
   Bell,
   ChevronDown,
+  History as HistoryIcon,
   Home,
   Keyboard,
   LogOut,
@@ -350,6 +351,14 @@ export function Shell({ children }: { children: ReactNode }) {
                     >
                       <UserRound size={15} strokeWidth={1.7} />
                       <span>我的空间</span>
+                    </Link>
+                    <Link
+                      to="/history"
+                      className="account-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <HistoryIcon size={15} strokeWidth={1.7} />
+                      <span>观看历史</span>
                     </Link>
                     <Link
                       to="/library"
