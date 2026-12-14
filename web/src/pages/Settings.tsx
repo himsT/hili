@@ -99,6 +99,8 @@ export default function Settings() {
   const [blacklistKeywords, setBlacklistKeywords] = useState("");
   const [blacklistDomains, setBlacklistDomains] = useState("");
   const [savingBlacklist, setSavingBlacklist] = useState(false);
+  const [danmakuBlockWords, setDanmakuBlockWords] = useState("");
+  const [savingDanmakuWords, setSavingDanmakuWords] = useState(false);
   const [avatar, setAvatar] = useState("");
   const [locationCity, setLocationCity] = useState("");
   const [savingLocation, setSavingLocation] = useState(false);
@@ -135,6 +137,7 @@ export default function Settings() {
   const autoplay = global.player_autoplay !== false;
   const danmakuOn = global.danmaku_enabled !== false;
   const danmakuOpacity = Number(global.danmaku_opacity ?? 0.85);
+  const danmakuDensity = Number(global.danmaku_density ?? 1);
   const personalized = global.personalized_feed !== false;
   const [opacityDraft, setOpacityDraft] = useState(danmakuOpacity);
 
@@ -222,6 +225,9 @@ export default function Settings() {
     );
     setBlacklistDomains(
       Array.isArray(g.blacklist_domains) ? (g.blacklist_domains as string[]).join("\n") : "",
+    );
+    setDanmakuBlockWords(
+      Array.isArray(g.danmaku_block_words) ? (g.danmaku_block_words as string[]).join("\n") : "",
     );
   }, [current]);
 
@@ -651,6 +657,20 @@ export default function Settings() {
     } finally {
       setClearingPrefs(false);
     }
+  }
+
+  async function saveDanmakuWords(e: FormEvent) {
+    e.preventDefault();
+    if (!current) return;
+    setSavingDanmakuWords(true);
+    const ok = await patchGlobal({
+      danmaku_block_words: danmakuBlockWords
+        .split("\n")
+        .map((word) => word.trim())
+        .filter(Boolean),
+    });
+    setSavingDanmakuWords(false);
+    if (ok) toast.show("弹幕屏蔽词已保存");
   }
 
   async function saveBlacklist() {
@@ -1388,6 +1408,48 @@ export default function Settings() {
                 />
               </div>
             </div>
+            <div className="setting-row">
+              <div>
+                <div className="label">弹幕密度</div>
+                <p className="desc">只影响画面上的显示数量，弹幕本身不丢。</p>
+              </div>
+              <div className="control">
+                <select
+                  className="select"
+                  value={danmakuDensity}
+                  onChange={(e) => patchGlobal({ danmaku_density: Number(e.target.value) })}
+                  aria-label="弹幕密度"
+                >
+                  <option value={1}>全部</option>
+                  <option value={0.75}>较多</option>
+                  <option value={0.5}>一半</option>
+                  <option value={0.25}>较少</option>
+                </select>
+              </div>
+            </div>
+
+            <form onSubmit={saveDanmakuWords}>
+              <div className="setting-row">
+                <div>
+                  <div className="label">弹幕屏蔽词</div>
+                  <p className="desc">一行一个词，命中就不显示。</p>
+                </div>
+                <div className="control">
+                  <textarea
+                    className="textarea"
+                    value={danmakuBlockWords}
+                    onChange={(e) => setDanmakuBlockWords(e.target.value)}
+                    placeholder={"剧透\n广告"}
+                    rows={3}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button className="btn" disabled={savingDanmakuWords}>
+                      {savingDanmakuWords ? "保存中" : "保存屏蔽词"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
           </section>
 
           {/* ---------------------------------------------------------- */}

@@ -273,6 +273,20 @@ export default function Watch() {
     return () => window.clearTimeout(timer);
   }, [actionNote]);
 
+  const visibleDanmaku = useMemo(() => {
+    const settings = current?.account.global_settings ?? {};
+    const words = Array.isArray(settings.danmaku_block_words)
+      ? (settings.danmaku_block_words as string[]).map((word) => word.toLowerCase())
+      : [];
+    const density = Math.min(1, Math.max(0.1, Number(settings.danmaku_density ?? 1)));
+    const step = Math.max(1, Math.round(1 / density));
+    return danmaku.filter((item, index) => {
+      const text = item.content.toLowerCase();
+      if (words.some((word) => word && text.includes(word))) return false;
+      return index % step === 0;
+    });
+  }, [danmaku, current]);
+
   const streams = detail?.streams ?? [];
   const direct = useMemo(
     () => streams.filter((s) => s.mode === "direct" && s.available),
@@ -594,7 +608,7 @@ export default function Watch() {
                   mode="direct"
                   poster={video.cover_url ?? undefined}
                   videoRef={videoRef}
-                  danmaku={danmaku}
+                  danmaku={visibleDanmaku}
                   danmakuEnabled={danmakuOn}
                   danmakuOpacity={danmakuOpacity}
                   startTime={startTime}
@@ -606,7 +620,7 @@ export default function Watch() {
                   mode="dash"
                   poster={video.cover_url ?? undefined}
                   videoRef={videoRef}
-                  danmaku={danmaku}
+                  danmaku={visibleDanmaku}
                   danmakuEnabled={danmakuOn}
                   danmakuOpacity={danmakuOpacity}
                   startTime={startTime}
@@ -674,7 +688,7 @@ export default function Watch() {
                 发送
               </button>
             </form>
-            <span className="hint num">{danmaku.length} 条</span>
+            <span className="hint num">{visibleDanmaku.length} 条</span>
           </div>
 
         </>
