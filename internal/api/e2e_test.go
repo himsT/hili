@@ -1,0 +1,144 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"hili/internal/app"
+	"hili/internal/auth"
+	"hili/internal/config"
+	"hili/internal/database"
+)
+
+func TestHTTPRoutesEndToEnd(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the HTTP test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	username := "http_" + suffix
+	password := "http-test-password-123"
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	var accountID int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, $2) RETURNING id`,
+		username, hash).Scan(&accountID); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	if _, err := db.Admin.Exec(ctx,
+		`INSERT INTO profiles (account_id, name, is_default) VALUES ($1, 'p', true)`, accountID); err != nil {
+		t.Fatalf("insert profile: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+
+	cfg := config.Config{}
+	cfg.Auth.JWTSecret = "e2e-test-secret-that-is-long-enough-for-hs256"
+	cfg.Server.Mode = "test"
+	a := app.New(db, cfg)
+	router := New(a, cfg)
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	get := func(path, token string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, server.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	res := get("/api/health", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("health = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/site", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("site = %d", res.StatusCode)
+	}
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
+		t.Fatalf("missing CSP: %q", csp)
+	}
+	res.Body.Close()
+
+	res = get("/api/me", "")
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous me = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	loginBody, _ := json.Marshal(map[string]string{"username": username, "password": password})
+	res, err = http.Post(server.URL+"/api/auth/login", "application/json", bytes.NewReader(loginBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("login = %d", res.StatusCode)
+	}
+	var session struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&session); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if session.Token == "" {
+		t.Fatal("empty token")
+	}
+
+	res = get("/api/me", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("me = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/admin/users", session.Token)
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("non-admin admin route = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/videos?limit=5&type=text", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("public feed = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/search/suggest?q=x", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("suggest = %d", res.StatusCode)
+	}
+	res.Body.Close()
+}
