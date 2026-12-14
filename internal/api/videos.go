@@ -20,18 +20,10 @@ import (
 
 func parseFailureCode(err error) string {
 	var invalid *app.ValidationError
-	switch {
-	case errors.As(err, &invalid):
-		return "invalid"
-	case errors.Is(err, source.ErrTimeout):
-		return "timeout"
-	case errors.Is(err, source.ErrUnsafeURL):
-		return "unsafe_url"
-	case errors.Is(err, source.ErrNoFormats):
-		return "no_formats"
-	default:
-		return "parse_failed"
+	if errors.As(err, &invalid) && invalid.Code != "" {
+		return invalid.Code
 	}
+	return "parse_failed"
 }
 
 func parseVideoID(c *gin.Context) (int64, bool) {

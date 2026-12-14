@@ -19,6 +19,22 @@ import { useSession } from "../lib/session";
 import { ErrorLine } from "../components/ui";
 import { formatCount, formatDuration, formatViews } from "../lib/format";
 
+const parseMessages: Record<string, string> = {
+  unsafe_url: "这个链接不允许解析，换一条公开的源链接",
+  playlist: "暂不支持合集，请换成单个视频链接",
+  no_formats: "没有找到可播放的清晰度，点击“重试解析”再试一次",
+  parse_timeout: "源站响应超时，稍后再试",
+  parse_failed: "解析失败，源站可能暂时不可用",
+  invalid: "链接无效，检查后再试",
+};
+
+function parseErrorMessage(err: unknown) {
+  if (err instanceof ApiError) {
+    return parseMessages[err.code] ?? err.message;
+  }
+  return "解析失败，请稍后再试";
+}
+
 export default function Publish() {
   const { current, profileId } = useSession();
   const navigate = useNavigate();
@@ -73,7 +89,7 @@ export default function Publish() {
       setAuthor(data.author_name);
     } catch (err) {
       setPreview(null);
-      setParseError(err instanceof ApiError ? err.message : "解析失败，请稍后再试");
+      setParseError(parseErrorMessage(err));
     } finally {
       setParsing(false);
     }

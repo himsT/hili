@@ -42,7 +42,17 @@ func handleErr(c *gin.Context, err error) {
 	var v *app.ValidationError
 	switch {
 	case errors.As(err, &v):
-		fail(c, http.StatusBadRequest, "invalid", v.Message)
+		code := v.Code
+		status := http.StatusBadRequest
+		switch code {
+		case "":
+			code = "invalid"
+		case "no_formats":
+			status = http.StatusUnprocessableEntity
+		case "parse_timeout":
+			status = http.StatusGatewayTimeout
+		}
+		fail(c, status, code, v.Message)
 	case errors.Is(err, app.ErrUnauthorized):
 		unauthorized(c)
 	case errors.Is(err, app.ErrForbidden):

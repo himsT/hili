@@ -21,11 +21,19 @@ var (
 )
 
 // ValidationError carries a message meant for the person using the site.
-type ValidationError struct{ Message string }
+// ValidationError is a user-facing rejection. Code is optional and lets the
+// HTTP layer return a stable machine-readable reason instead of a generic
+// "invalid", so the client can explain what to fix.
+type ValidationError struct {
+	Message string
+	Code    string
+}
 
 func (e *ValidationError) Error() string { return e.Message }
 
 func Invalid(msg string) error { return &ValidationError{Message: msg} }
+
+func InvalidCode(code, msg string) error { return &ValidationError{Message: msg, Code: code} }
 
 type App struct {
 	DB       *database.DB

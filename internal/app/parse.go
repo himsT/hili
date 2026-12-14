@@ -120,13 +120,13 @@ func (a *App) PrepareParse(ctx context.Context, accountID int64, rawURL string) 
 	if err != nil {
 		switch {
 		case errors.Is(err, source.ErrUnsafeURL):
-			return nil, Invalid("this link is not allowed")
+			return nil, InvalidCode("unsafe_url", "this link is not allowed")
 		case errors.Is(err, source.ErrPlaylist):
-			return nil, Invalid("playlists are not supported yet")
+			return nil, InvalidCode("playlist", "playlists are not supported yet")
 		case errors.Is(err, source.ErrNoFormats):
-			return nil, Invalid("no playable stream was found")
+			return nil, InvalidCode("no_formats", "no playable stream was found")
 		case errors.Is(err, source.ErrTimeout):
-			return nil, Invalid("the source took too long to answer")
+			return nil, InvalidCode("parse_timeout", "the source took too long to answer")
 		default:
 			return nil, err
 		}

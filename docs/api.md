@@ -342,6 +342,18 @@ X-Api-Key2: hk1_...
 
 需要 Bearer 令牌。只解析，不写库。成功后返回预览和一个一次性 `parse_id`，10 分钟内有效。前端用它填覆盖字段。
 
+失败时返回 `{"error":{"code":"...","message":"..."}}`：
+
+| code | HTTP | 含义 |
+| --- | --- | --- |
+| `invalid` | 400 | 链接为空或其他校验失败 |
+| `unsafe_url` | 400 | 指向内网、本机或不允许的协议 |
+| `playlist` | 400 | 是合集/播放列表，暂不支持 |
+| `no_formats` | 422 | 源站没有可播放的直链 |
+| `parse_timeout` | 504 | 源站响应超时 |
+| `parse_failed` | 502 | 其他解析失败 |
+
+
 ```json
 { "url": "https://www.bilibili.com/video/BV..." }
 ```
