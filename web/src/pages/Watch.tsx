@@ -56,6 +56,25 @@ function duration(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+const draftKey = (id: string) => `hili.comment_draft.${id}`;
+
+function readDraft(id: string): string {
+  try {
+    return localStorage.getItem(draftKey(id)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveDraft(id: string, value: string) {
+  try {
+    if (value) localStorage.setItem(draftKey(id), value);
+    else localStorage.removeItem(draftKey(id));
+  } catch {
+    // private mode may block storage
+  }
+}
+
 function combine(local: LocalStats, sourceStats: SourceStats | undefined): LocalStats {
   if (!sourceStats) return local;
   return {
@@ -156,6 +175,10 @@ export default function Watch() {
     }, 2200);
     return () => window.clearTimeout(timer);
   }, [targetComment, comments]);
+
+  useEffect(() => {
+    if (id) setCommentText(readDraft(id));
+  }, [id]);
 
   useEffect(() => {
     lastSaved.current = 0;
@@ -416,6 +439,7 @@ export default function Watch() {
         body: { content: commentText.trim() },
       });
       setCommentText("");
+      if (id) saveDraft(id, "");
       await reloadThread();
       setDetail((prev) =>
         prev ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } } : prev,
@@ -880,7 +904,10 @@ export default function Watch() {
                 <textarea
                   className="textarea"
                   value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
+                  onChange={(e) => {
+                    setCommentText(e.target.value);
+                    if (id) saveDraft(id, e.target.value);
+                  }}
                   placeholder="说点什么，别吵架"
                   maxLength={1000}
                   rows={3}

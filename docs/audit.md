@@ -73,6 +73,8 @@
 
 - **Manifest 只有 SVG 图标。** `/manifest.webmanifest` 读站名，`start_url` 和 `scope` 都是 `/`；图标只有 favicon.svg，部分 Android 启动器更偏好 192/512 PNG，后续可补。
 
+- **评论草稿按稿件存在 localStorage。** 只保存当前输入内容，成功发送后删除；切换稿件时读取对应键，不会把 A 稿的草稿写进 B 稿。
+
 ## 仍然存在的风险
 
 ### 高
