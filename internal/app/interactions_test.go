@@ -132,3 +132,104 @@ func TestInteractionsFlow(t *testing.T) {
 		t.Fatalf("after delete total=%d err=%v", total, err)
 	}
 }
+
+func TestCommentPaginationNoDuplicates(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the pagination test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"page_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+	a := New(db, config.Config{})
+
+	post, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "分页测试", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+
+	ids := make([]int64, 0, 23)
+	for i := 0; i < 23; i++ {
+		c, err := a.AddComment(ctx, accountID, profileID, post.ID,
+			"分页评论 "+strconv.Itoa(i), "127.0.0.1")
+		if err != nil {
+			t.Fatalf("comment %d: %v", i, err)
+		}
+		ids = append(ids, c.ID)
+	}
+	// Give everything the same timestamp so ordering relies on the id
+	// tie-breaker; without it offset pages can repeat rows.
+	if _, err := db.Admin.Exec(ctx,
+		`UPDATE profile_comments SET created_at = '2026-01-01T00:00:00Z' WHERE video_id = $1`,
+		post.ID); err != nil {
+		t.Fatalf("tie timestamps: %v", err)
+	}
+	if _, err := a.AddCommentTo(ctx, accountID, profileID, post.ID, &ids[0],
+		"一条回复", "127.0.0.1"); err != nil {
+		t.Fatalf("reply: %v", err)
+	}
+
+	fetch := func(offset int) ([]Comment, int) {
+		t.Helper()
+		tx, err := db.BeginScoped(ctx, accountID, profileID)
+		if err != nil {
+			t.Fatalf("scope: %v", err)
+		}
+		items, total, err := a.Comments(database.WithTx(ctx, tx), post.ID, 10, offset)
+		_ = tx.Rollback(ctx)
+		if err != nil {
+			t.Fatalf("comments offset %d: %v", offset, err)
+		}
+		return items, total
+	}
+
+	seen := map[int64]bool{}
+	parents := 0
+	total := 0
+	for offset := 0; offset < 30; offset += 10 {
+		items, count := fetch(offset)
+		total = count
+		if len(items) == 0 {
+			break
+		}
+		for _, item := range items {
+			if seen[item.ID] {
+				t.Fatalf("comment %d repeated across pages", item.ID)
+			}
+			seen[item.ID] = true
+			if item.ParentID == nil {
+				parents++
+			}
+		}
+	}
+	if total != 24 {
+		t.Fatalf("total = %d, want 24 (23 top-level + 1 reply)", total)
+	}
+	if parents != 23 {
+		t.Fatalf("top-level = %d, want 23", parents)
+	}
+	if len(seen) != 24 {
+		t.Fatalf("unique = %d, want 24", len(seen))
+	}
+}
