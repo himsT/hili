@@ -4,6 +4,7 @@ import {
   Bell,
   ChevronDown,
   Home,
+  Keyboard,
   LogOut,
   Plus,
   Search,
@@ -16,6 +17,7 @@ import {
 import { request, type Suggestion } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "./ui";
+import { ShortcutHelp } from "./ShortcutHelp";
 
 export function BrandMark({ name }: { name: string }) {
   return <span className="brand-mark">{[...name][0] ?? "H"}</span>;
@@ -43,6 +45,7 @@ export function Shell({ children }: { children: ReactNode }) {
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [helpOpen, setHelpOpen] = useState(false);
   const name = site?.site_name ?? "";
 
   useEffect(() => {
@@ -54,6 +57,18 @@ export function Shell({ children }: { children: ReactNode }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         searchRef.current?.focus();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (!typing && e.key === "?") {
+        e.preventDefault();
+        setHelpOpen(true);
       }
     };
     document.addEventListener("keydown", onKey);
@@ -344,6 +359,16 @@ export function Shell({ children }: { children: ReactNode }) {
                       <Star size={15} strokeWidth={1.7} />
                       <span>我的收藏</span>
                     </Link>
+                    <button
+                      className="account-menu-item"
+                      onClick={() => {
+                        setHelpOpen(true);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <Keyboard size={15} strokeWidth={1.7} />
+                      <span>快捷键</span>
+                    </button>
                     <Link
                       to="/settings"
                       className="account-menu-item"
@@ -369,6 +394,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+        {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
         {mobileSearchOpen && (
           <form
             className="mobile-search-bar"

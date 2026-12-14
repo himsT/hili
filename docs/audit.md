@@ -55,6 +55,8 @@
 - **全站空间模板。** admin 的 `default_profile_template.custom_css` 在用户没有自定义 CSS 时生效；frame 接口和用户 CSS 走同一条 sanitize 与沙盒，不会因为来源不同放宽。
 - **空间模板读取又套了一层连接。** `UserSpace` 在画像事务里调用 `SiteSetting`，而设置缓存固定用连接池取新连接，PGlite 下直接卡死，生产也会多占连接。缓存读取改成优先复用 `database.Tx(ctx)`。
 
+- **快捷键帮助。** `?` 在非输入状态下打开列表，输入框聚焦时不拦截；播放器快捷键仍由 Video.js 处理，帮助只负责说明。
+
 ## 仍然存在的风险
 
 ### 高
