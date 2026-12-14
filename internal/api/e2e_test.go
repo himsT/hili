@@ -136,6 +136,21 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	res.Body.Close()
 
+	res = get("/robots.txt", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("robots = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/sitemap.xml", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("sitemap = %d", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); !strings.Contains(ct, "xml") {
+		t.Fatalf("sitemap content type = %q", ct)
+	}
+	res.Body.Close()
+
 	res = get("/api/search/suggest?q=x", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("suggest = %d", res.StatusCode)

@@ -29,6 +29,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors())
 	r.MaxMultipartMemory = 8 << 20
 
+	r.GET("/robots.txt", s.robots)
+	r.GET("/sitemap.xml", s.sitemap)
 	r.GET("/api/health", s.health)
 	r.GET("/api/site", s.site)
 	r.GET("/api/setup/status", s.setupStatus)
