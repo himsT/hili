@@ -9,6 +9,12 @@ type Props = {
   onNotInterested?: (id: number) => void;
 };
 
+let playerPrefetch: Promise<unknown> | null = null;
+
+function prefetchPlayer() {
+  if (!playerPrefetch) playerPrefetch = import("./Player");
+}
+
 export function VideoCard({ video, onNotInterested }: Props) {
   const [imageFailed, setImageFailed] = useState(false);
   const isText = video.content_type === "text";
@@ -25,7 +31,16 @@ export function VideoCard({ video, onNotInterested }: Props) {
 
   return (
     <div className="video-card">
-      <Link to={`/v/${video.id}`} className="video-card-link">
+      <Link
+        to={`/v/${video.id}`}
+        className="video-card-link"
+        onMouseEnter={() => {
+          if (video.content_type === "video") prefetchPlayer();
+        }}
+        onFocus={() => {
+          if (video.content_type === "video") prefetchPlayer();
+        }}
+      >
         <div className={isText ? "thumb thumb-doc" : "thumb"}>
           {isText ? (
             <div className="thumb-doc-inner">
