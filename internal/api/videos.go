@@ -18,6 +18,22 @@ import (
 	"hili/internal/source"
 )
 
+func parseFailureCode(err error) string {
+	var invalid *app.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		return "invalid"
+	case errors.Is(err, source.ErrTimeout):
+		return "timeout"
+	case errors.Is(err, source.ErrUnsafeURL):
+		return "unsafe_url"
+	case errors.Is(err, source.ErrNoFormats):
+		return "no_formats"
+	default:
+		return "parse_failed"
+	}
+}
+
 func parseVideoID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -34,8 +50,10 @@ func (s *Server) parseVideo(c *gin.Context) {
 	if !bind(c, &body) {
 		return
 	}
-	preview, err := s.App.PrepareParse(c.Request.Context(), currentAccount(c).ID, body.URL)
+	acc := currentAccount(c)
+	preview, err := s.App.PrepareParse(c.Request.Context(), acc.ID, body.URL)
 	if err != nil {
+		_ = s.App.RecordParseFailure(c.Request.Context(), acc.ID, body.URL, parseFailureCode(err))
 		handleErr(c, err)
 		return
 	}

@@ -387,3 +387,10 @@ export type Suggestion = {
   id: number;
   title: string;
 };
+
+export type ParseFailure = {
+  host: string;
+  error_code: string;
+  count: number;
+  last_seen: string;
+};

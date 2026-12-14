@@ -8,12 +8,13 @@ import {
   type AdminComment,
   type AdminUser,
   type AdminVideo,
+  type ParseFailure,
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useToast } from "../components/ui";
 import { formatCount, formatDate } from "../lib/format";
 
-type Tab = "users" | "videos" | "comments" | "blocked";
+type Tab = "users" | "videos" | "comments" | "blocked" | "parse";
 
 export default function Admin() {
   const { current, profileId } = useSession();
@@ -29,6 +30,7 @@ export default function Admin() {
   const [comments, setComments] = useState<AdminComment[]>([]);
   const [blocked, setBlocked] = useState<AdminBlocked[]>([]);
   const [blockedTotal, setBlockedTotal] = useState(0);
+  const [parseFailures, setParseFailures] = useState<ParseFailure[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
 
@@ -63,13 +65,19 @@ export default function Admin() {
         );
         setComments(data.items ?? []);
         setTotal(data.total ?? 0);
-      } else {
+      } else if (tab === "blocked") {
         const data = await request<{ items: AdminBlocked[]; total: number }>(
           "/api/admin/blocked",
           { token: current!.token, profileId },
         );
         setBlocked(data.items ?? []);
         setBlockedTotal(data.total ?? 0);
+      } else {
+        const data = await request<{ items: ParseFailure[] }>(
+          "/api/admin/parse-failures",
+          { token: current!.token, profileId },
+        );
+        setParseFailures(data.items ?? []);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "读取后台数据失败");
@@ -249,18 +257,26 @@ export default function Admin() {
 
       <div className="admin-toolbar">
         <div className="admin-tabs" role="tablist">
-          {(["users", "videos", "comments", "blocked"] as Tab[]).map((t) => (
+          {(["users", "videos", "comments", "blocked", "parse"] as Tab[]).map((t) => (
             <button
               key={t}
               className="admin-tab"
               data-active={tab === t}
               onClick={() => switchTab(t)}
             >
-              {t === "users" ? "用户" : t === "videos" ? "稿件" : t === "comments" ? "评论" : "受阻"}
+              {t === "users"
+                ? "用户"
+                : t === "videos"
+                  ? "稿件"
+                  : t === "comments"
+                    ? "评论"
+                    : t === "blocked"
+                      ? "受阻"
+                      : "解析"}
             </button>
           ))}
         </div>
-        {tab !== "blocked" && (
+        {tab !== "blocked" && tab !== "parse" && (
         <form className="admin-search" onSubmit={submitSearch}>
           <Search size={15} strokeWidth={1.6} />
           <input
@@ -476,6 +492,28 @@ export default function Admin() {
           </div>
         )}
 
+        {tab === "parse" && (
+          <div className="blocked-list">
+            <div className="blocked-head">
+              <span>域名</span>
+              <span>错误</span>
+              <span>次数</span>
+            </div>
+            {parseFailures.map((item) => (
+              <div className="blocked-row" key={`${item.host}-${item.error_code}`}>
+                <span>{item.host}</span>
+                <span className="muted">{item.error_code}</span>
+                <span className="blocked-count num">{item.count}</span>
+              </div>
+            ))}
+            {!loading && parseFailures.length === 0 && (
+              <p className="hint" style={{ padding: "24px 0" }}>
+                还没有解析失败记录。
+              </p>
+            )}
+          </div>
+        )}
+
         {!loading &&
           ((tab === "users" && users.length === 0) ||
             (tab === "videos" && videos.length === 0) ||
@@ -486,7 +524,7 @@ export default function Admin() {
           )}
       </div>
 
-      {tab !== "blocked" && (
+      {tab !== "blocked" && tab !== "parse" && (
       <div className="pagination">
         <span>
           共 {total} 条 · 第 {page} / {pages} 页

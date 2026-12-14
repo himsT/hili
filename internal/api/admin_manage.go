@@ -69,6 +69,15 @@ func (s *Server) adminBlocked(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total})
 }
 
+func (s *Server) adminParseFailures(c *gin.Context) {
+	items, err := s.App.AdminParseFailures(c.Request.Context(), 50)
+	if err != nil {
+		internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func (s *Server) adminVideos(c *gin.Context) {
 	page := queryInt(c, "page", 1)
 	limit := queryInt(c, "page_size", 30)
