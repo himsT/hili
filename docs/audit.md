@@ -71,6 +71,8 @@
 
 - **RSS。** `/feed.xml` 输出最新 20 条公开稿件，标题、链接、时间、简介；没有 enclosure，不把源站媒体地址写进订阅。
 
+- **Manifest 只有 SVG 图标。** `/manifest.webmanifest` 读站名，`start_url` 和 `scope` 都是 `/`；图标只有 favicon.svg，部分 Android 启动器更偏好 192/512 PNG，后续可补。
+
 ## 仍然存在的风险
 
 ### 高

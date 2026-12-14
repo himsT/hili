@@ -68,7 +68,7 @@
 - [x] 搜索结果按标题完全匹配、前缀、包含、作者/简介分层排序。
 - [x] 最近搜索（本机最多 8 条，可清除）。
 - [x] 搜索建议（标题前缀优先，顶栏输入时出现）。
-- [x] `robots.txt`、`sitemap.xml` 和 RSS `/feed.xml`。
+- [x] `robots.txt`、`sitemap.xml`、RSS `/feed.xml` 和 Web App Manifest。
 - [x] 全站排行：local_heat 与 total_heat 双榜。
 - [x] 关闭个性化推荐后，首页退回按站内互动热度排序。
 - [x] 热度公式读取 `site_settings.heat_weights` 与半衰期。

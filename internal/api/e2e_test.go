@@ -160,6 +160,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	res.Body.Close()
 
+	res = get("/manifest.webmanifest", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("manifest = %d", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); !strings.Contains(ct, "manifest") {
+		t.Fatalf("manifest content type = %q", ct)
+	}
+	res.Body.Close()
+
 	res = get("/api/search/suggest?q=x", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("suggest = %d", res.StatusCode)
