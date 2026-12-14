@@ -8,8 +8,9 @@ import { formatDuration } from "../lib/format";
 
 export default function Home() {
   const { current, profileId } = useSession();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const q = params.get("q")?.trim() ?? "";
+  const type = params.get("type") ?? "";
   const popular = current
     ? (current.account.global_settings ?? {}).personalized_feed === false
     : false;
@@ -27,14 +28,14 @@ export default function Home() {
     setOffset(0);
     setItems([]);
     setHasMore(false);
-  }, [q, current, profileId, feedVersion]);
+  }, [q, type, current, profileId, feedVersion]);
 
   useEffect(() => {
     let alive = true;
     const first = offset === 0;
     if (first) setLoading(true);
     else setLoadingMore(true);
-    const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+    const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}${type ? `&type=${type}` : ""}`;
     request<{ items: FeedVideo[] }>(url, current ? { token: current.token, profileId } : {})
       .then((data) => {
         if (!alive) return;
@@ -56,7 +57,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, current, profileId, feedVersion, offset]);
+  }, [q, type, current, profileId, feedVersion, offset]);
 
   useEffect(() => {
     if (!current) return;
@@ -97,7 +98,7 @@ export default function Home() {
 
   return (
     <div className="feed-page">
-      {!q && continueItems.length > 0 && (
+      {!q && !type && continueItems.length > 0 && (
         <section className="continue-section">
           <div className="continue-head">
             <h2>继续观看</h2>
@@ -133,6 +134,28 @@ export default function Home() {
       )}
 
       <div className="feed-bar">
+        <div className="chips" role="tablist" aria-label="稿件类型">
+          {[
+            ["", "全部"],
+            ["video", "视频"],
+            ["text", "文字"],
+            ["image_text", "图文"],
+          ].map(([value, label]) => (
+            <button
+              key={value || "all"}
+              className="chip"
+              data-active={type === value}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                if (value) next.set("type", value);
+                else next.delete("type");
+                setParams(next, { replace: true });
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <h2 className="feed-title">{q ? "搜索结果" : popular ? "热门" : "最新发布"}</h2>
         {note && <span className="feed-note">{note}</span>}
         <div className="feed-right">

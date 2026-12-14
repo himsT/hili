@@ -179,12 +179,19 @@ func (s *Server) publicFeed(c *gin.Context) {
 		}
 	}
 	query := strings.TrimSpace(c.Query("q"))
+	contentType := c.Query("type")
+	switch contentType {
+	case "", "video", "text", "image_text":
+	default:
+		fail(c, http.StatusBadRequest, "invalid_type", "Content type is not valid")
+		return
+	}
 	var items []app.FeedVideo
 	var err error
 	if popular {
-		items, err = s.App.PublicFeedPopular(c.Request.Context(), limit, offset, query, bl)
+		items, err = s.App.PublicFeedPopular(c.Request.Context(), limit, offset, query, contentType, bl)
 	} else {
-		items, err = s.App.PublicFeedPage(c.Request.Context(), limit, offset, query, bl, profileID)
+		items, err = s.App.PublicFeedPage(c.Request.Context(), limit, offset, query, contentType, bl, profileID)
 	}
 	if err != nil {
 		handleErr(c, err)

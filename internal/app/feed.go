@@ -22,13 +22,13 @@ type FeedVideo struct {
 }
 
 func (a *App) PublicFeed(ctx context.Context, limit int, query string) ([]FeedVideo, error) {
-	return a.PublicFeedPage(ctx, limit, 0, query, Blacklist{}, nil)
+	return a.PublicFeedPage(ctx, limit, 0, query, "", Blacklist{}, nil)
 }
 
 // PublicFeedFiltered applies the viewer's blacklist to the home feed and
 // search results. Spaces stay unfiltered: they show what the owner published.
 func (a *App) PublicFeedFiltered(ctx context.Context, limit int, query string, bl Blacklist) ([]FeedVideo, error) {
-	return a.PublicFeedPage(ctx, limit, 0, query, bl, nil)
+	return a.PublicFeedPage(ctx, limit, 0, query, "", bl, nil)
 }
 
 // PublicFeedFor lowers videos the profile marked as not interested: the exact
@@ -36,18 +36,18 @@ func (a *App) PublicFeedFiltered(ctx context.Context, limit int, query string, b
 // hidden; the caller passes nil when personalization is off or the visitor is
 // not signed in.
 func (a *App) PublicFeedFor(ctx context.Context, limit int, query string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
-	return a.PublicFeedPage(ctx, limit, 0, query, bl, profileID)
+	return a.PublicFeedPage(ctx, limit, 0, query, "", bl, profileID)
 }
 
 // PublicFeedPage adds an offset for the home feed and search results.
-func (a *App) PublicFeedPage(ctx context.Context, limit, offset int, query string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
-	return a.publicVideos(ctx, limit, offset, query, 0, bl, profileID, false)
+func (a *App) PublicFeedPage(ctx context.Context, limit, offset int, query, contentType string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
+	return a.publicVideos(ctx, limit, offset, query, contentType, 0, bl, profileID, false)
 }
 
 // PublicFeedPopular is the fallback when a viewer turns personalization off:
 // interactions decide the order instead of publish time.
-func (a *App) PublicFeedPopular(ctx context.Context, limit, offset int, query string, bl Blacklist) ([]FeedVideo, error) {
-	return a.publicVideos(ctx, limit, offset, query, 0, bl, nil, true)
+func (a *App) PublicFeedPopular(ctx context.Context, limit, offset int, query, contentType string, bl Blacklist) ([]FeedVideo, error) {
+	return a.publicVideos(ctx, limit, offset, query, contentType, 0, bl, nil, true)
 }
 
 type Suggestion struct {
@@ -86,7 +86,7 @@ func (a *App) Suggestions(ctx context.Context, query string, limit int) ([]Sugge
 	return out, rows.Err()
 }
 
-func (a *App) publicVideos(ctx context.Context, limit, offset int, query string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID, popular bool) ([]FeedVideo, error) {
+func (a *App) publicVideos(ctx context.Context, limit, offset int, query, contentType string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID, popular bool) ([]FeedVideo, error) {
 	if limit < 1 || limit > 48 {
 		limit = 24
 	}
@@ -128,6 +128,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		   AND (cardinality($9::text[]) = 0 OR v.source_url IS NULL OR NOT (
 		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($9)
 		   ))
+		   AND ($10 = '' OR v.content_type = $10)
 		   AND ($2 = '' OR v.title ILIKE '%' || $2 || '%'
 		        OR coalesce(v.author_name,'') ILIKE '%' || $2 || '%'
 		        OR coalesce(v.description,'') ILIKE '%' || $2 || '%')
@@ -147,7 +148,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query string,
 		       + coalesce(ls.shares, 0) * 2 + coalesce(ls.views, 0) * 0.1
 		   ELSE 0 END DESC,
 		   v.created_at DESC
-		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains)
+		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType)
 	if err != nil {
 		return nil, err
 	}

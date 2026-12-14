@@ -57,7 +57,7 @@ func TestSearchOrderAndPaging(t *testing.T) {
 	described := makePost("标题无关", keyword)
 	_ = makePost("完全无关", "")
 
-	items, err := a.PublicFeedPage(ctx, 10, 0, keyword, Blacklist{}, nil)
+	items, err := a.PublicFeedPage(ctx, 10, 0, keyword, "", Blacklist{}, nil)
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -73,11 +73,11 @@ func TestSearchOrderAndPaging(t *testing.T) {
 			pos[prefix.ID], pos[contains.ID], pos[described.ID])
 	}
 
-	first, err := a.PublicFeedPage(ctx, 1, 0, keyword, Blacklist{}, nil)
+	first, err := a.PublicFeedPage(ctx, 1, 0, keyword, "", Blacklist{}, nil)
 	if err != nil || len(first) != 1 {
 		t.Fatalf("page one: %+v err=%v", first, err)
 	}
-	second, err := a.PublicFeedPage(ctx, 1, 1, keyword, Blacklist{}, nil)
+	second, err := a.PublicFeedPage(ctx, 1, 1, keyword, "", Blacklist{}, nil)
 	if err != nil || len(second) != 1 {
 		t.Fatalf("page two: %+v err=%v", second, err)
 	}
@@ -131,11 +131,11 @@ func TestPopularFallbackOrder(t *testing.T) {
 		t.Fatalf("comment: %v", err)
 	}
 
-	chrono, err := a.publicVideos(ctx, 10, 0, "", uid, Blacklist{}, nil, false)
+	chrono, err := a.publicVideos(ctx, 10, 0, "", "", uid, Blacklist{}, nil, false)
 	if err != nil {
 		t.Fatalf("chrono feed: %v", err)
 	}
-	popular, err := a.publicVideos(ctx, 10, 0, "", uid, Blacklist{}, nil, true)
+	popular, err := a.publicVideos(ctx, 10, 0, "", "", uid, Blacklist{}, nil, true)
 	if err != nil {
 		t.Fatalf("popular feed: %v", err)
 	}
@@ -199,5 +199,51 @@ func TestSuggestionsPrefixOrder(t *testing.T) {
 	}
 	if items[0].ID != prefix.ID || items[1].ID != contains.ID {
 		t.Fatalf("suggestion order = %+v", items)
+	}
+}
+
+func TestFeedContentTypeFilter(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the type filter test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"type_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+	a := New(db, config.Config{})
+	keyword := "类型筛选" + suffix
+	post, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: keyword, BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	texts, err := a.PublicFeedPage(ctx, 10, 0, keyword, "text", Blacklist{}, nil)
+	if err != nil || len(texts) != 1 || texts[0].ID != post.ID {
+		t.Fatalf("text filter = %+v err=%v", texts, err)
+	}
+	videos, err := a.PublicFeedPage(ctx, 10, 0, keyword, "video", Blacklist{}, nil)
+	if err != nil || len(videos) != 0 {
+		t.Fatalf("video filter = %+v err=%v", videos, err)
 	}
 }
