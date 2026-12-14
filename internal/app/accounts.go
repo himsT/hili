@@ -235,14 +235,25 @@ func (a *App) sessionFor(ctx context.Context, acc *Account, profileID uuid.UUID)
 }
 
 func (a *App) defaultProfileID(ctx context.Context, accountID int64) (uuid.UUID, error) {
+	tx, err := a.DB.BeginAccountTx(ctx, accountID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
 	var id uuid.UUID
-	err := a.queryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`SELECT id FROM profiles WHERE account_id = $1 AND is_default AND deleted_at IS NULL`,
 		accountID).Scan(&id)
 	if isNoRows(err) {
 		return uuid.Nil, ErrNotFound
 	}
-	return id, err
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
 }
 
 func (a *App) ChangeUsername(ctx context.Context, accountID int64, profileID uuid.UUID, newName, ip string) (*Account, error) {
