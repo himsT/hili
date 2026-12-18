@@ -196,6 +196,14 @@ export type VideoDetail = {
   }[];
   body_html?: string;
   image_count?: number;
+  alternate_sources?: AlternateSource[];
+};
+
+export type AlternateSource = {
+  id: number;
+  platform: string;
+  video_id: string;
+  source_url: string;
 };
 
 export type FeedVideo = {

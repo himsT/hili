@@ -31,7 +31,7 @@ import {
   type ViewerState,
 } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Avatar } from "../components/ui";
+import { Avatar, ErrorLine } from "../components/ui";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
 import { ReportDialog } from "../components/ReportDialog";
@@ -135,6 +135,9 @@ export default function Watch() {
   const [replyText, setReplyText] = useState("");
   const [replyBusy, setReplyBusy] = useState(false);
   const [actionNote, setActionNote] = useState("");
+  const [altURL, setAltURL] = useState("");
+  const [altError, setAltError] = useState("");
+  const [altBusy, setAltBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -629,6 +632,52 @@ export default function Watch() {
       setSourceCommentsError("源评论暂时无法读取");
     } finally {
       setSourceCommentsBusy(false);
+    }
+  }
+
+  async function addAlternateSource(e: FormEvent) {
+    e.preventDefault();
+    if (!current || !altURL.trim()) return;
+    setAltBusy(true);
+    setAltError("");
+    try {
+      const data = await request<{ source: { id: number; platform: string; video_id: string; source_url: string } }>(
+        `/api/videos/${video.id}/sources`,
+        { method: "POST", token: current.token, profileId, body: { url: altURL.trim() } },
+      );
+      setDetail((prev) =>
+        prev
+          ? { ...prev, alternate_sources: [...(prev.alternate_sources ?? []), data.source] }
+          : prev,
+      );
+      setAltURL("");
+      setActionNote("已添加备用源");
+    } catch (err) {
+      setAltError(err instanceof ApiError ? err.message : "添加失败");
+    } finally {
+      setAltBusy(false);
+    }
+  }
+
+  async function removeAlternateSource(sourceID: number) {
+    if (!current || !window.confirm("移除这个备用源？对应清晰度会一起消失。")) return;
+    try {
+      await request(`/api/videos/${video.id}/sources/${sourceID}`, {
+        method: "DELETE",
+        token: current.token,
+        profileId,
+      });
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              alternate_sources: (prev.alternate_sources ?? []).filter((item) => item.id !== sourceID),
+            }
+          : prev,
+      );
+      setActionNote("已移除备用源");
+    } catch (err) {
+      setAltError(err instanceof ApiError ? err.message : "移除失败");
     }
   }
 
@@ -1266,6 +1315,36 @@ export default function Watch() {
                   {source.fetched_at ? new Date(source.fetched_at).toLocaleDateString("zh-CN") : "--"}
                 </span>
               </div>
+              {current?.account.uid === video.uploader_uid && (
+                <div className="alt-source">
+                  <span className="kicker">备用源</span>
+                  {(detail.alternate_sources ?? []).map((item) => (
+                    <div className="alt-source-row" key={item.id}>
+                      <span>{item.platform}</span>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={() => removeAlternateSource(item.id)}
+                      >
+                        移除
+                      </button>
+                    </div>
+                  ))}
+                  <form onSubmit={addAlternateSource}>
+                    <input
+                      className="input"
+                      value={altURL}
+                      onChange={(e) => setAltURL(e.target.value)}
+                      placeholder="另一个平台的链接"
+                      aria-label="备用源链接"
+                    />
+                    <ErrorLine>{altError}</ErrorLine>
+                    <button className="btn" disabled={altBusy || !altURL.trim()}>
+                      {altBusy ? "解析中" : "添加"}
+                    </button>
+                  </form>
+                </div>
+              )}
             </div>
           )}
         </aside>

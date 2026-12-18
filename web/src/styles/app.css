@@ -846,6 +846,28 @@
   overflow-wrap: anywhere;
 }
 
+.alt-source {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.alt-source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.alt-source form {
+  display: grid;
+  gap: 8px;
+}
+
 .source-comments {
   display: grid;
   gap: 10px;
@@ -1171,6 +1193,28 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.alt-source {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.alt-source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.alt-source form {
+  display: grid;
+  gap: 8px;
 }
 
 .source-comments {

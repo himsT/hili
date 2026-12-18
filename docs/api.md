@@ -787,6 +787,20 @@ X-Api-Key2: hk1_...
 
 公开接口。返回 B 站源弹幕（`time_seconds`、`mode`、`color`、`content`），缓存 10 分钟；非 B 站稿件返回空数组。
 
+### `POST /api/videos/:id/sources`
+
+需要 Bearer 令牌、邮箱验证，且是稿件作者。给视频添加一个备用源链接：
+
+```json
+{ "url": "https://www.bilibili.com/video/BV..." }
+```
+
+解析后把流的清晰度标签加平台前缀（例如 `bilibili-720p`）合并进稿件，返回 `201 { "source": { ... } }`。重复源返回 `400`，非作者返回 `404`。
+
+### `DELETE /api/videos/:id/sources/:sourceID`
+
+作者删除备用源；对应的平台前缀流一起删除。返回 204。
+
 ### `POST /api/videos/:id/reactions`
 
 需要 Bearer 令牌。`type` 为 `like`、`favorite`、`coin`、`share`。

@@ -75,6 +75,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	publish := r.Group("/api/videos", s.requireAuth(), s.requireVerifiedEmail())
 	publish.POST("/parse", s.parseVideo)
 	publish.POST("", s.publishVideo)
+	publish.POST("/:id/sources", s.addAlternateSource)
+	publish.DELETE("/:id/sources/:sourceID", s.deleteAlternateSource)
 
 	posts := r.Group("/api/posts", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
 	posts.POST("", s.publishPost)
