@@ -15,7 +15,7 @@ type FollowState struct {
 
 func (a *App) ToggleFollow(ctx context.Context, accountID, uid, targetUID int64, profileID uuid.UUID, ip string) (*FollowState, error) {
 	if targetUID == uid {
-		return nil, Invalid("you cannot follow yourself")
+		return nil, Invalid("不能关注自己")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -94,7 +94,7 @@ func (a *App) FollowList(ctx context.Context, uid int64, kind string, limit, off
 		query = `SELECT uid, username, avatar_url, bio, is_following, followed_at
 		         FROM user_followers_public($1, $2, $3)`
 	default:
-		return nil, 0, Invalid("unknown follow list")
+		return nil, 0, Invalid("不支持这个关注列表")
 	}
 
 	q := a.q(ctx)

@@ -26,14 +26,14 @@ func validGroupType(kind string) bool {
 func cleanGroupName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if n := utf8.RuneCountInString(name); n < 1 || n > 20 {
-		return "", Invalid("group name must be 1 to 20 characters")
+		return "", Invalid("分组名需为 1 到 20 个字符")
 	}
 	return name, nil
 }
 
 func (a *App) Groups(ctx context.Context, profileID uuid.UUID, groupType string) ([]InteractionGroup, error) {
 	if !validGroupType(groupType) {
-		return nil, Invalid("unknown group type")
+		return nil, Invalid("不支持这个分组类型")
 	}
 	rows, err := a.q(ctx).Query(ctx,
 		`SELECT g.id, g.group_type, g.name,
@@ -89,7 +89,7 @@ func (a *App) FollowGroupAssignments(ctx context.Context, profileID uuid.UUID) (
 func (a *App) CreateGroup(ctx context.Context, accountID int64, profileID uuid.UUID,
 	groupType, name, ip string) (*InteractionGroup, error) {
 	if !validGroupType(groupType) {
-		return nil, Invalid("unknown group type")
+		return nil, Invalid("不支持这个分组类型")
 	}
 	name, err := cleanGroupName(name)
 	if err != nil {
@@ -109,7 +109,7 @@ func (a *App) CreateGroup(ctx context.Context, accountID int64, profileID uuid.U
 		return nil, err
 	}
 	if count >= maxGroupsPerType {
-		return nil, Invalid("this profile already has 20 groups of this type")
+		return nil, Invalid("当前画像的这类分组最多 20 个")
 	}
 
 	var g InteractionGroup
@@ -120,7 +120,7 @@ func (a *App) CreateGroup(ctx context.Context, accountID int64, profileID uuid.U
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, Invalid("a group with this name already exists")
+			return nil, Invalid("已经有同名分组了")
 		}
 		return nil, err
 	}
@@ -152,7 +152,7 @@ func (a *App) RenameGroup(ctx context.Context, accountID int64, profileID uuid.U
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return Invalid("a group with this name already exists")
+			return Invalid("已经有同名分组了")
 		}
 		return err
 	}
@@ -193,7 +193,7 @@ func ensureGroup(ctx context.Context, tx queryer, profileID uuid.UUID, groupID i
 		`SELECT true FROM interaction_groups
 		 WHERE id = $1 AND profile_id = $2 AND group_type = $3`, groupID, profileID, groupType).Scan(&ok)
 	if isNoRows(err) {
-		return Invalid("group not found")
+		return Invalid("分组不存在")
 	}
 	return err
 }
@@ -219,7 +219,7 @@ func (a *App) AssignFavoriteGroup(ctx context.Context, accountID int64, profileI
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return Invalid("favorite this video first")
+		return Invalid("请先收藏这条稿件")
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "favorite.group", "video", videoID,
 		map[string]any{"group_id": groupID}, ip); err != nil {
@@ -249,7 +249,7 @@ func (a *App) AssignFollowGroup(ctx context.Context, accountID int64, profileID 
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return Invalid("follow this user first")
+		return Invalid("请先关注这个用户")
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "follow.group", "user", targetUID,
 		map[string]any{"group_id": groupID}, ip); err != nil {

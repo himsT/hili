@@ -73,7 +73,7 @@ func (a *App) ResolveProfile(ctx context.Context, accountID int64, requested str
 func (a *App) CreateProfile(ctx context.Context, accountID int64, name, ip string) (*Profile, error) {
 	name = strings.TrimSpace(name)
 	if n := len([]rune(name)); n < 1 || n > 24 {
-		return nil, Invalid("profile name must be 1 to 24 characters")
+		return nil, Invalid("画像名需为 1 到 24 个字符")
 	}
 
 	tx, err := a.DB.BeginAccountTx(ctx, accountID)
@@ -95,7 +95,7 @@ func (a *App) CreateProfile(ctx context.Context, accountID int64, name, ip strin
 		return nil, err
 	}
 	if count >= maxProfilesPerAccount {
-		return nil, Invalid("an account can hold at most 20 profiles")
+		return nil, Invalid("一个账号最多创建 20 个画像")
 	}
 
 	var p Profile
@@ -106,7 +106,7 @@ func (a *App) CreateProfile(ctx context.Context, accountID int64, name, ip strin
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, Invalid("a profile with that name already exists")
+			return nil, Invalid("已经有同名画像了")
 		}
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func (a *App) CreateProfile(ctx context.Context, accountID int64, name, ip strin
 func (a *App) RenameProfile(ctx context.Context, accountID int64, profileID uuid.UUID, name, ip string) (*Profile, error) {
 	name = strings.TrimSpace(name)
 	if n := len([]rune(name)); n < 1 || n > 24 {
-		return nil, Invalid("profile name must be 1 to 24 characters")
+		return nil, Invalid("画像名需为 1 到 24 个字符")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -146,7 +146,7 @@ func (a *App) RenameProfile(ctx context.Context, accountID int64, profileID uuid
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, Invalid("a profile with that name already exists")
+			return nil, Invalid("已经有同名画像了")
 		}
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (a *App) DeleteProfile(ctx context.Context, accountID int64, profileID uuid
 		return err
 	}
 	if isDefault {
-		return Invalid("the default profile cannot be deleted")
+		return Invalid("默认画像不能删除")
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE profiles SET deleted_at = now() WHERE id = $1 AND account_id = $2`,

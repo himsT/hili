@@ -26,14 +26,14 @@ type Report struct {
 func (a *App) CreateReport(ctx context.Context, accountID int64, profileID uuid.UUID,
 	targetType string, targetID int64, reason, ip string) error {
 	if targetType != "video" && targetType != "comment" && targetType != "danmaku" && targetType != "user" {
-		return Invalid("target_type must be video, comment, danmaku or user")
+		return Invalid("举报对象只能是稿件、评论、弹幕或用户")
 	}
 	if targetID <= 0 {
-		return Invalid("target id is not valid")
+		return Invalid("举报对象 ID 无效")
 	}
 	reason = strings.TrimSpace(reason)
 	if n := utf8.RuneCountInString(reason); n < 1 || n > 500 {
-		return Invalid("reason must be 1 to 500 characters")
+		return Invalid("举报原因需为 1 到 500 个字符")
 	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
@@ -61,7 +61,7 @@ func (a *App) CreateReport(ctx context.Context, accountID int64, profileID uuid.
 		err = tx.QueryRow(ctx, `SELECT true FROM accounts WHERE uid = $1`, targetID).Scan(&exists)
 	}
 	if isNoRows(err) {
-		return Invalid("the reported item does not exist")
+		return Invalid("被举报的内容不存在")
 	}
 	if err != nil {
 		return err
@@ -74,7 +74,7 @@ func (a *App) CreateReport(ctx context.Context, accountID int64, profileID uuid.
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return Invalid("you already reported this item")
+			return Invalid("你已经举报过这项内容")
 		}
 		return err
 	}
@@ -134,7 +134,7 @@ func (a *App) AdminReports(ctx context.Context, status string, limit, offset int
 func (a *App) AdminResolveReport(ctx context.Context, adminAccountID int64, profileID uuid.UUID,
 	reportID int64, status, ip string) error {
 	if status != "resolved" && status != "dismissed" {
-		return Invalid("status must be resolved or dismissed")
+		return Invalid("处理状态只能是已处理或已忽略")
 	}
 	tag, err := a.DB.Admin.Exec(ctx,
 		`UPDATE reports SET status = $2, handled_at = now(), handled_by = $3

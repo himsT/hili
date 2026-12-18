@@ -43,7 +43,7 @@ func (a *App) SaveWatchProgress(ctx context.Context, accountID int64, profileID 
 		return err
 	}
 	if !isVideo {
-		return Invalid("watch progress only applies to videos")
+		return Invalid("只有视频稿件会记录观看进度")
 	}
 
 	tag, err := tx.Exec(ctx,

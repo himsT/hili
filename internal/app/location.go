@@ -11,7 +11,7 @@ import (
 func (a *App) UpdateLocation(ctx context.Context, accountID int64, profileID uuid.UUID, city, ip string) (*Account, error) {
 	city = strings.TrimSpace(city)
 	if utf8.RuneCountInString(city) > 40 {
-		return nil, Invalid("city must be 40 characters or fewer")
+		return nil, Invalid("城市名称最多 40 个字符")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {

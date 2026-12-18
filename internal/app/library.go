@@ -23,7 +23,7 @@ func (a *App) Library(ctx context.Context, profileID uuid.UUID, kind string, lim
 func (a *App) LibraryFiltered(ctx context.Context, profileID uuid.UUID, kind string,
 	groupID *int64, ungrouped bool, limit, offset int) ([]LibraryItem, int, error) {
 	if kind != "favorite" && kind != "like" {
-		return nil, 0, Invalid("unknown library kind")
+		return nil, 0, Invalid("不支持的收藏类型")
 	}
 	if limit < 1 || limit > 48 {
 		limit = 24

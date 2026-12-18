@@ -170,10 +170,10 @@ func (a *App) SendMessage(ctx context.Context, accountID, uid int64, profileID u
 	otherUID int64, content, ip string) (*DirectMessage, error) {
 	content = strings.TrimSpace(content)
 	if n := utf8.RuneCountInString(content); n < 1 || n > 2000 {
-		return nil, Invalid("message must be 1 to 2000 characters")
+		return nil, Invalid("私信需为 1 到 2000 个字符")
 	}
 	if otherUID == uid {
-		return nil, Invalid("you cannot message yourself")
+		return nil, Invalid("不能给自己发私信")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {

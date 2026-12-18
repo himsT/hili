@@ -74,7 +74,7 @@ func (a *App) ToggleReaction(ctx context.Context, accountID int64, profileID uui
 	switch kind {
 	case "like", "favorite", "coin", "share":
 	default:
-		return nil, false, Invalid("unknown reaction")
+		return nil, false, Invalid("不支持这个互动类型")
 	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
@@ -116,7 +116,7 @@ func (a *App) ToggleReaction(ctx context.Context, accountID int64, profileID uui
 			return nil, false, err
 		}
 		if coins >= 2 {
-			return nil, false, Invalid("two coins is the maximum")
+			return nil, false, Invalid("最多投 2 枚硬币")
 		}
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO profile_events (profile_id, video_id, event_type)
@@ -184,7 +184,7 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 	parentID *int64, content, ip string) (*Comment, error) {
 	content = strings.TrimSpace(content)
 	if n := len([]rune(content)); n < 1 || n > 1000 {
-		return nil, Invalid("comment must be 1 to 1000 characters")
+		return nil, Invalid("评论需为 1 到 1000 个字符")
 	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
@@ -204,13 +204,13 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 			 WHERE id = $1 AND video_id = $2 AND deleted_at IS NULL`,
 			*parentID, videoID).Scan(&grandParent)
 		if isNoRows(err) {
-			return nil, Invalid("the comment being replied to does not exist")
+			return nil, Invalid("要回复的评论不存在")
 		}
 		if err != nil {
 			return nil, err
 		}
 		if grandParent != nil {
-			return nil, Invalid("replies can only go one level deep")
+			return nil, Invalid("回复只支持一层")
 		}
 	}
 

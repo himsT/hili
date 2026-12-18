@@ -53,11 +53,11 @@ func (a *App) CreateEmoji(ctx context.Context, accountID int64, profileID uuid.U
 	name, rawURL string, isPublic bool, ip string) (*Emoji, error) {
 	name = strings.TrimSpace(name)
 	if !emojiNamePattern.MatchString(name) {
-		return nil, Invalid("emoji name must be 1 to 32 letters, digits, _ or -")
+		return nil, Invalid("表情名需为 1 到 32 个字母、数字、下划线或连字符")
 	}
 	rawURL = strings.TrimSpace(rawURL)
 	if !validHTTPURL(rawURL, 500) {
-		return nil, Invalid("emoji URL must be http or https")
+		return nil, Invalid("表情地址需为 http 或 https 链接")
 	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
@@ -72,7 +72,7 @@ func (a *App) CreateEmoji(ctx context.Context, accountID int64, profileID uuid.U
 		return nil, err
 	}
 	if count >= maxEmojisPerProfile {
-		return nil, Invalid("this profile already has 100 emojis")
+		return nil, Invalid("当前画像最多添加 100 个表情")
 	}
 
 	var e Emoji

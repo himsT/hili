@@ -49,22 +49,22 @@ func (a *App) Danmaku(ctx context.Context, videoID int64) ([]Danmaku, error) {
 func (a *App) SendDanmaku(ctx context.Context, accountID int64, profileID uuid.UUID, videoID int64, timeSeconds float64, content, color, mode, ip string) (*Danmaku, error) {
 	content = strings.TrimSpace(content)
 	if n := len([]rune(content)); n < 1 || n > 100 {
-		return nil, Invalid("danmaku must be 1 to 100 characters")
+		return nil, Invalid("弹幕需为 1 到 100 个字符")
 	}
 	if color == "" {
 		color = "#ffffff"
 	}
 	if !danmakuColor.MatchString(color) {
-		return nil, Invalid("color must be #rrggbb")
+		return nil, Invalid("颜色需为 #rrggbb 格式")
 	}
 	if mode == "" {
 		mode = "scroll"
 	}
 	if mode != "scroll" && mode != "top" && mode != "bottom" {
-		return nil, Invalid("unknown danmaku mode")
+		return nil, Invalid("不支持的弹幕模式")
 	}
 	if timeSeconds < 0 || timeSeconds > 86400 {
-		return nil, Invalid("time is out of range")
+		return nil, Invalid("弹幕时间超出范围")
 	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)

@@ -31,7 +31,7 @@ func (a *App) ListAPIKeys(ctx context.Context, accountID int64) ([]APIKeyInfo, e
 // never stored. Replacing a slot invalidates the old key at the same instant.
 func (a *App) IssueAPIKey(ctx context.Context, accountID int64, profileID uuid.UUID, slot int, ip string) (string, error) {
 	if slot != 1 && slot != 2 {
-		return "", Invalid("key slot must be 1 or 2")
+		return "", Invalid("密钥槽位只能是 1 或 2")
 	}
 	plain, hash, err := auth.GenerateAPIKey()
 	if err != nil {
@@ -67,7 +67,7 @@ func (a *App) IssueAPIKey(ctx context.Context, accountID int64, profileID uuid.U
 
 func (a *App) DeleteAPIKey(ctx context.Context, accountID int64, profileID uuid.UUID, slot int, ip string) error {
 	if slot != 1 && slot != 2 {
-		return Invalid("key slot must be 1 or 2")
+		return Invalid("密钥槽位只能是 1 或 2")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -100,10 +100,10 @@ func (a *App) DeleteAPIKey(ctx context.Context, accountID int64, profileID uuid.
 
 func (a *App) SetAPIKeyNote(ctx context.Context, accountID int64, profileID uuid.UUID, slot int, note string, ip string) error {
 	if slot != 1 && slot != 2 {
-		return Invalid("key slot must be 1 or 2")
+		return Invalid("密钥槽位只能是 1 或 2")
 	}
 	if len(note) > 120 {
-		return Invalid("note must be 120 characters or fewer")
+		return Invalid("备注最多 120 个字符")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
