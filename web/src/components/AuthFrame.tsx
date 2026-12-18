@@ -17,6 +17,9 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           {site?.site_name ?? ""}
         </Link>
         {children}
+        <p className="auth-about">
+          <Link to="/about">关于本站与开源声明</Link>
+        </p>
       </main>
     </div>
   );

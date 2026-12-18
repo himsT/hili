@@ -25,6 +25,7 @@ const Publish = lazy(() => import("./pages/Publish"));
 const PublishPost = lazy(() => import("./pages/PublishPost"));
 const Watch = lazy(() => import("./pages/Watch"));
 const Space = lazy(() => import("./pages/Space"));
+const About = lazy(() => import("./pages/About"));
 
 function Boot() {
   return (
@@ -58,7 +59,8 @@ export default function App() {
   const isWatch = location.pathname.startsWith("/v/");
   const isSpace = location.pathname.startsWith("/u/");
   const isRank = location.pathname.startsWith("/rank");
-  const isPublic = isAuthPage || isWatch || isSpace || isRank;
+  const isAbout = location.pathname === "/about";
+  const isPublic = isAuthPage || isWatch || isSpace || isRank || isAbout;
   const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   if (!current && !isPublic) {
@@ -140,6 +142,14 @@ export default function App() {
         element={
           <Shell>
             <Space />
+          </Shell>
+        }
+      />
+      <Route
+        path="/about"
+        element={
+          <Shell>
+            <About />
           </Shell>
         }
       />

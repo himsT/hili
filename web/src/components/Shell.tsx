@@ -5,6 +5,7 @@ import {
   ChevronDown,
   History as HistoryIcon,
   Home,
+  Info,
   Keyboard,
   LogOut,
   Mail,
@@ -409,6 +410,14 @@ export function Shell({ children }: { children: ReactNode }) {
                     >
                       <Star size={15} strokeWidth={1.7} />
                       <span>我的收藏</span>
+                    </Link>
+                    <Link
+                      to="/about"
+                      className="account-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <Info size={15} strokeWidth={1.7} />
+                      <span>关于本站</span>
                     </Link>
                     <button
                       className="account-menu-item"

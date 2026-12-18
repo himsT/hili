@@ -324,6 +324,9 @@ export default function Me() {
           </Link>
         </section>
       </div>
+      <p className="me-about-link">
+        <Link to="/about">关于本站与开源声明</Link>
+      </p>
     </div>
   );
 }

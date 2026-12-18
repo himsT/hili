@@ -172,6 +172,8 @@
 
 - **慢速 SegmentList 不再无限重试。** 排查 YouTube `/v/5` 时发现 dash.js 默认 `fragmentRequestTimeout=20000`，整文件单段超过 20 秒会被主动中断，代理返回 200 但只写出一部分，播放器反复重试永远拿不到完整分片。现在通过 `DashVideo` 的 `source.engine.dashJs` 把 `fragmentRequestTimeout` 设为 0，让慢速整段下载自然完成；Chrome 复测 B 站 `/v/4` 仍在 11.3 秒就绪（853×480，分片请求不变），YouTube `/v/5` 在临时只保留 144p 流、上游限速约 20-30KB/s 的条件下 117.5 秒 `readyState` 到 4、256×144 开始播放并截到画面，随后恢复全部清晰度。默认高清晰度整段文件更大，起播时间仍取决于上游带宽。
 
+- **网站开源声明页。** 原需求要求使用的开源项目同时在文档和网站标明，网站此前没有入口。新增 `/about`（无需登录）：三条原则卡片说明不储存媒体文件、源平台只读和版权合规，下面列出 Go、Gin、pgx、PostgreSQL、golang-migrate、cel-go、yt-dlp、goldmark、bluemonday、React、Vite、Video.js、dash.js、hls.js、Lucide 的用途、许可证和官网链接。认证页底部、`/me` 页底部和账号菜单都加入口；新增组件测试，Chrome 实测 1440 和 390 宽无横向溢出，标题为“关于 · 站名”。
+
 ## 仍然存在的风险
 
 ### 高

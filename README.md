@@ -97,7 +97,7 @@ npm run build
 - [使用说明](docs/usage.md)
 - [开发进度与 TODO](docs/todo.md)
 - [审计记录](docs/audit.md)
-- [依赖许可证](docs/licenses.md)
+- [依赖许可证](docs/licenses.md)；站内 `/about` 也能直接查看开源项目清单和合规说明
 
 ## 还没做与已知限制
 
