@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Flag, Mail, MapPin, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
 import {
@@ -11,7 +11,7 @@ import {
   type UserSpace,
 } from "../lib/api";
 import { useSession } from "../lib/session";
-import { AvatarImage } from "../components/ui";
+import { AvatarImage, ErrorLine, Modal } from "../components/ui";
 import { VideoCard } from "../components/VideoCard";
 import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
@@ -53,6 +53,15 @@ export default function Space() {
   const [postMore, setPostMore] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editAvatar, setEditAvatar] = useState("");
+  const [editBio, setEditBio] = useState("");
+  const [editUpper, setEditUpper] = useState("");
+  const [editLower, setEditLower] = useState("");
+  const [editOverall, setEditOverall] = useState("");
+  const [editCss, setEditCss] = useState("");
+  const [editError, setEditError] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
@@ -333,6 +342,53 @@ export default function Space() {
     }
   }
 
+  function openSpaceEditor() {
+    if (!space) return;
+    const s = (space.user.space_settings ?? {}) as Record<string, unknown>;
+    setEditAvatar(space.user.avatar_url ?? "");
+    setEditBio(space.user.bio ?? "");
+    setEditUpper(typeof s.upper_bg === "string" ? s.upper_bg : "");
+    setEditLower(typeof s.lower_bg === "string" ? s.lower_bg : "");
+    setEditOverall(typeof s.overall_bg === "string" ? s.overall_bg : "");
+    setEditCss(typeof s.custom_css === "string" ? s.custom_css : "");
+    setEditError("");
+    setEditOpen(true);
+  }
+
+  async function saveSpaceEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!current) return;
+    setEditError("");
+    setSavingEdit(true);
+    try {
+      const data = await request<{ account: Account }>("/api/me/space", {
+        method: "PATCH",
+        token: current.token,
+        profileId,
+        body: {
+          avatar_url: editAvatar.trim(),
+          bio: editBio.trim(),
+          space_settings: {
+            upper_bg: editUpper.trim(),
+            lower_bg: editLower.trim(),
+            overall_bg: editOverall.trim(),
+            custom_css: editCss.trim(),
+          },
+        },
+      });
+      setAccount(data.account);
+      const fresh = await request<UserSpace>(`/api/users/${uid}`);
+      setSpace(fresh);
+      setPostItems(fresh.videos ?? []);
+      setPostSort("latest");
+      setEditOpen(false);
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : "保存空间失败");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   return (
     <div className="space-page">
       {hasCustomSpace && (
@@ -373,10 +429,14 @@ export default function Space() {
                   <div className="space-name-row">
                     <h1>{user.username}</h1>
                     {current?.account.uid === user.uid ? (
-                      <Link to="/settings#space" className="btn btn-quiet">
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={openSpaceEditor}
+                      >
                         <Pencil size={13} strokeWidth={1.7} />
                         编辑空间
-                      </Link>
+                      </button>
                     ) : current ? (
                       <button
                         className={following ? "btn" : "btn btn-primary"}
@@ -554,6 +614,86 @@ export default function Space() {
           targetId={user.uid}
           onClose={() => setReportOpen(false)}
         />
+      )}
+      {editOpen && (
+        <Modal title="编辑空间" onClose={() => setEditOpen(false)} wide>
+          <form className="form-stack" onSubmit={saveSpaceEdit}>
+            <div className="field">
+              <label htmlFor="space-edit-avatar">头像地址</label>
+              <input
+                id="space-edit-avatar"
+                className="input"
+                value={editAvatar}
+                onChange={(e) => setEditAvatar(e.target.value)}
+                placeholder="https://...，留空显示首字"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="space-edit-bio">简介</label>
+              <textarea
+                id="space-edit-bio"
+                className="textarea"
+                rows={2}
+                maxLength={200}
+                value={editBio}
+                onChange={(e) => setEditBio(e.target.value)}
+                placeholder="写一句介绍"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="space-edit-upper">上部背景</label>
+              <input
+                id="space-edit-upper"
+                className="input"
+                value={editUpper}
+                onChange={(e) => setEditUpper(e.target.value)}
+                placeholder="#f6f6f7 或 https://..."
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="space-edit-lower">下部背景</label>
+              <input
+                id="space-edit-lower"
+                className="input"
+                value={editLower}
+                onChange={(e) => setEditLower(e.target.value)}
+                placeholder="#ffffff 或 https://..."
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="space-edit-overall">整体背景</label>
+              <input
+                id="space-edit-overall"
+                className="input"
+                value={editOverall}
+                onChange={(e) => setEditOverall(e.target.value)}
+                placeholder="#fafafa 或 https://..."
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="space-edit-css">自定义 CSS</label>
+              <textarea
+                id="space-edit-css"
+                className="textarea textarea-mono"
+                rows={6}
+                maxLength={8192}
+                value={editCss}
+                onChange={(e) => setEditCss(e.target.value)}
+                placeholder={".space { padding: 48px 24px; }"}
+              />
+              <span className="hint">{editCss.length} / 8192，保存后以沙盒 iframe 渲染</span>
+            </div>
+            <ErrorLine>{editError}</ErrorLine>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" className="btn btn-quiet" onClick={() => setEditOpen(false)}>
+                取消
+              </button>
+              <button className="btn btn-primary" disabled={savingEdit}>
+                {savingEdit ? "保存中" : "保存空间"}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

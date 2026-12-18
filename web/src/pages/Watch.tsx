@@ -19,6 +19,7 @@ import {
 import {
   ApiError,
   request,
+  type Account,
   type Comment,
   type Danmaku,
   type Emoji,
@@ -95,7 +96,7 @@ export default function Watch() {
   const [searchParams] = useSearchParams();
   const startTime = Math.max(0, Number(searchParams.get("t") ?? 0) || 0);
   const targetComment = Math.max(0, Number(searchParams.get("comment") ?? 0) || 0);
-  const { current, profileId } = useSession();
+  const { current, profileId, setAccount } = useSession();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<VideoDetail | null>(null);
   const [error, setError] = useState("");
@@ -107,6 +108,10 @@ export default function Watch() {
   const [sourceDanmaku, setSourceDanmaku] = useState<Danmaku[]>([]);
   const [danmakuOn, setDanmakuOn] = useState(true);
   const [danmakuOpacity, setDanmakuOpacity] = useState(0.85);
+  const [danmakuDensity, setDanmakuDensity] = useState(1);
+  const [danmakuBlockWords, setDanmakuBlockWords] = useState("");
+  const [danmakuSettingsOpen, setDanmakuSettingsOpen] = useState(false);
+  const opacityTimer = useRef<number | null>(null);
   const [danmakuText, setDanmakuText] = useState("");
   const [danmakuBusy, setDanmakuBusy] = useState(false);
   const [danmakuListOpen, setDanmakuListOpen] = useState(false);
@@ -334,7 +339,19 @@ export default function Watch() {
     const settings = current?.account.global_settings ?? {};
     setDanmakuOn(settings.danmaku_enabled !== false);
     setDanmakuOpacity(Number(settings.danmaku_opacity ?? 0.85));
+    setDanmakuDensity(Number(settings.danmaku_density ?? 1));
+    setDanmakuBlockWords(
+      Array.isArray(settings.danmaku_block_words)
+        ? (settings.danmaku_block_words as string[]).join("\n")
+        : "",
+    );
   }, [current]);
+
+  useEffect(() => {
+    return () => {
+      if (opacityTimer.current) window.clearTimeout(opacityTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!current) {
@@ -388,18 +405,18 @@ export default function Watch() {
 
   const allDanmaku = useMemo(() => [...danmaku, ...sourceDanmaku], [danmaku, sourceDanmaku]);
   const visibleDanmaku = useMemo(() => {
-    const settings = current?.account.global_settings ?? {};
-    const words = Array.isArray(settings.danmaku_block_words)
-      ? (settings.danmaku_block_words as string[]).map((word) => word.toLowerCase())
-      : [];
-    const density = Math.min(1, Math.max(0.1, Number(settings.danmaku_density ?? 1)));
+    const words = danmakuBlockWords
+      .split("\n")
+      .map((word) => word.trim().toLowerCase())
+      .filter(Boolean);
+    const density = Math.min(1, Math.max(0.1, danmakuDensity));
     const step = Math.max(1, Math.round(1 / density));
     return allDanmaku.filter((item, index) => {
       const text = item.content.toLowerCase();
-      if (words.some((word) => word && text.includes(word))) return false;
+      if (words.some((word) => text.includes(word))) return false;
       return index % step === 0;
     });
-  }, [allDanmaku, current]);
+  }, [allDanmaku, danmakuBlockWords, danmakuDensity]);
 
   const streams = detail?.streams ?? [];
   const direct = useMemo(
@@ -681,6 +698,35 @@ export default function Watch() {
     }
   }
 
+  async function saveDanmakuSettings(patch: Record<string, unknown>) {
+    if (!current) return;
+    try {
+      const data = await request<{ account: Account }>("/api/me/settings", {
+        method: "PATCH",
+        token: current.token,
+        profileId,
+        body: patch,
+      });
+      setAccount(data.account);
+    } catch (err) {
+      setActionNote(err instanceof ApiError ? err.message : "弹幕设置保存失败");
+    }
+  }
+
+  function toggleDanmaku() {
+    const next = !danmakuOn;
+    setDanmakuOn(next);
+    void saveDanmakuSettings({ danmaku_enabled: next });
+  }
+
+  function changeDanmakuOpacity(value: number) {
+    setDanmakuOpacity(value);
+    if (opacityTimer.current) window.clearTimeout(opacityTimer.current);
+    opacityTimer.current = window.setTimeout(() => {
+      void saveDanmakuSettings({ danmaku_opacity: value });
+    }, 350);
+  }
+
   function insertEmoji(target: "comment" | "reply", name: string) {
     const token = `:${name}: `;
     if (target === "comment") {
@@ -862,7 +908,7 @@ export default function Watch() {
               type="button"
               className="btn btn-quiet"
               data-active={danmakuOn}
-              onClick={() => setDanmakuOn((v) => !v)}
+              onClick={toggleDanmaku}
             >
               {danmakuOn ? "弹幕开" : "弹幕关"}
             </button>
@@ -921,7 +967,74 @@ export default function Watch() {
             >
               {danmakuListOpen ? "收起弹幕" : "弹幕列表"}
             </button>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              data-active={danmakuSettingsOpen}
+              onClick={() => setDanmakuSettingsOpen((v) => !v)}
+            >
+              {danmakuSettingsOpen ? "收起设置" : "弹幕设置"}
+            </button>
           </div>
+          {danmakuSettingsOpen && (
+            <div className="inline-settings">
+              <div className="inline-setting-row">
+                <span>透明度 {Math.round(danmakuOpacity * 100)}%</span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1}
+                  step={0.05}
+                  value={danmakuOpacity}
+                  onChange={(e) => changeDanmakuOpacity(Number(e.target.value))}
+                  aria-label="弹幕透明度"
+                />
+              </div>
+              <div className="inline-setting-row">
+                <span>显示密度</span>
+                <select
+                  className="select"
+                  value={danmakuDensity}
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    setDanmakuDensity(value);
+                    void saveDanmakuSettings({ danmaku_density: value });
+                  }}
+                  aria-label="弹幕密度"
+                >
+                  <option value={1}>全部</option>
+                  <option value={0.75}>较多</option>
+                  <option value={0.5}>一半</option>
+                  <option value={0.25}>较少</option>
+                </select>
+              </div>
+              <div className="inline-setting-row inline-setting-column">
+                <span>屏蔽词（一行一个）</span>
+                <textarea
+                  className="textarea"
+                  rows={2}
+                  value={danmakuBlockWords}
+                  onChange={(e) => setDanmakuBlockWords(e.target.value)}
+                  placeholder={"剧透\n引战"}
+                  aria-label="弹幕屏蔽词"
+                />
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() =>
+                    void saveDanmakuSettings({
+                      danmaku_block_words: danmakuBlockWords
+                        .split("\n")
+                        .map((word) => word.trim())
+                        .filter(Boolean),
+                    }).then(() => setActionNote("弹幕屏蔽词已保存"))
+                  }
+                >
+                  保存屏蔽词
+                </button>
+              </div>
+            </div>
+          )}
           {danmakuListOpen && (
             <div className="danmaku-list">
               {danmaku.length === 0 ? (
