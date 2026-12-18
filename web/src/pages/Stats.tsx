@@ -62,6 +62,7 @@ export default function Stats() {
             ) : (
               "读取中"
             )}
+            {data?.video.image_count ? ` · 正文图片 ${data.video.image_count} 张` : ""}
           </p>
         </div>
         <div className="head-meta">

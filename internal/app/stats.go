@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"time"
+
+	"hili/internal/markdown"
 )
 
 type StatDay struct {
@@ -20,6 +22,7 @@ type StatsVideo struct {
 	ContentType string  `json:"content_type"`
 	Title       string  `json:"title"`
 	CoverURL    *string `json:"cover_url"`
+	ImageCount  int     `json:"image_count,omitempty"`
 }
 
 type VideoStats struct {
@@ -37,17 +40,21 @@ func (a *App) VideoStats(ctx context.Context, uploaderUID, videoID int64, days i
 	}
 
 	var out VideoStats
+	var bodyMD *string
 	err := a.DB.App.QueryRow(ctx,
-		`SELECT id, content_type, title, cover_url
+		`SELECT id, content_type, title, cover_url, body_md
 		 FROM videos
 		 WHERE id = $1 AND uploader_uid = $2 AND deleted_at IS NULL`,
 		videoID, uploaderUID).
-		Scan(&out.Video.ID, &out.Video.ContentType, &out.Video.Title, &out.Video.CoverURL)
+		Scan(&out.Video.ID, &out.Video.ContentType, &out.Video.Title, &out.Video.CoverURL, &bodyMD)
 	if isNoRows(err) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
+	}
+	if bodyMD != nil {
+		out.Video.ImageCount = markdown.CountImages(markdown.Render(*bodyMD))
 	}
 
 	if err := a.DB.App.QueryRow(ctx,

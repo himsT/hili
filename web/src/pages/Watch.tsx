@@ -168,6 +168,31 @@ export default function Watch() {
   }, [id, current]);
 
   useEffect(() => {
+    const prose = document.querySelector(".prose");
+    if (!prose) return;
+    const images = Array.from(prose.querySelectorAll("img"));
+    const cleanups: (() => void)[] = [];
+    images.forEach((img) => {
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      const markBroken = () => {
+        img.classList.add("image-broken");
+        img.alt = "图片加载失败";
+        img.title = "图片加载失败";
+      };
+      if (img.complete && img.naturalWidth === 0) {
+        markBroken();
+        return;
+      }
+      const onError = () => markBroken();
+      img.addEventListener("error", onError);
+      cleanups.push(() => img.removeEventListener("error", onError));
+    });
+    return () => cleanups.forEach((fn) => fn());
+  }, [detail?.body_html, detail?.video.id]);
+
+  useEffect(() => {
     if (!targetComment) return;
     const el = document.getElementById(`comment-${targetComment}`);
     if (!el) return;

@@ -195,6 +195,7 @@ export type VideoDetail = {
     bandwidth?: number;
   }[];
   body_html?: string;
+  image_count?: number;
 };
 
 export type FeedVideo = {
@@ -364,6 +365,7 @@ export type VideoStats = {
     content_type: "video" | "text" | "image_text";
     title: string;
     cover_url: string | null;
+    image_count?: number;
   };
   totals: LocalStats;
   days: StatDay[];

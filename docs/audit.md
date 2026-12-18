@@ -118,6 +118,8 @@
 
 - **定时发布调度器。** 迁移 0028 给 `videos` 增加 `publish_notified_at`，并给通知 kind 加 `publish`；迁移时把已到点的历史稿件标记为已通知，避免部署后补发一堆旧通知。`DispatchScheduledPublish` 每分钟用 `FOR UPDATE SKIP LOCKED` 锁定最多 20 条到点未通知的公开稿件，在同一事务里写 `publish_notified_at` 并给关注者插入通知，失败回滚后下一轮自动重试；多实例也不会重复。测试覆盖到点通知、未到点不通知、第二次执行幂等。
 
+- **图文图片统计与失效标记。** 渲染后的正文按 `<img>` 统计图片数，`VideoDetail.image_count` 和作者数据页 `video.image_count` 都可读。前端渲染文章后给正文图片统一加 `loading="lazy"`、`decoding="async"`、`no-referrer`；图片加载失败（含已缓存但自然宽度为 0）时加 `image-broken` 类、改写 alt/title 并用虚线占位样式显示“图片加载失败”，不依赖服务端抓外链，避免 SSRF。
+
 ## 仍然存在的风险
 
 ### 高

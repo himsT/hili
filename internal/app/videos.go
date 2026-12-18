@@ -81,12 +81,13 @@ type StreamInfo struct {
 }
 
 type VideoDetail struct {
-	Video    Video        `json:"video"`
-	Source   SourceInfo   `json:"source"`
-	Local    LocalStats   `json:"local"`
-	Combined LocalStats   `json:"combined"`
-	Streams  []StreamInfo `json:"streams"`
-	BodyHTML string       `json:"body_html,omitempty"`
+	Video      Video        `json:"video"`
+	Source     SourceInfo   `json:"source"`
+	Local      LocalStats   `json:"local"`
+	Combined   LocalStats   `json:"combined"`
+	Streams    []StreamInfo `json:"streams"`
+	BodyHTML   string       `json:"body_html,omitempty"`
+	ImageCount int          `json:"image_count,omitempty"`
 }
 
 type StreamSource struct {
@@ -298,6 +299,7 @@ func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 	}
 	if bodyMD != nil {
 		detail.BodyHTML = markdown.Render(*bodyMD)
+		detail.ImageCount = markdown.CountImages(detail.BodyHTML)
 	}
 
 	var sourceStats, sourceData []byte

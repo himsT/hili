@@ -59,3 +59,9 @@ func Render(source string) string {
 	}
 	return string(ugcPolicy().SanitizeBytes(out.Bytes()))
 }
+
+var imgTagPattern = regexp.MustCompile(`(?i)<img\b`)
+
+func CountImages(html string) int {
+	return len(imgTagPattern.FindAllStringIndex(html, -1))
+}

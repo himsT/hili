@@ -59,3 +59,13 @@ func TestRenderEmpty(t *testing.T) {
 		t.Fatalf("empty input returned %q", got)
 	}
 }
+
+func TestCountImages(t *testing.T) {
+	html := Render("![a](https://cdn.example/a.png)\n\n正文\n\n![b](https://cdn.example/b.png)")
+	if got := CountImages(html); got != 2 {
+		t.Fatalf("image count = %d html=%s", got, html)
+	}
+	if got := CountImages(`<p>no images</p>`); got != 0 {
+		t.Fatalf("empty image count = %d", got)
+	}
+}
