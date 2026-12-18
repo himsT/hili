@@ -204,6 +204,8 @@
 
 - **分组和黑名单表单 Chrome 走查。** 设置页新建收藏分组、原地改名、删除，分组列表状态和接口一致；隐私区的关键词过滤填入临时词点击“保存黑名单”后 `/api/me` 返回 `["临时验收词"]`，清空再保存恢复为空数组。全程控制台无错误，临时分组已清理。
 
+- **播放器按播放模式分包。** 原来 `Player.tsx` 静态导入 `DashVideo`，整个 1.14MB 播放器 chunk 都包含 dash.js，直链和 HLS 稿件也要下载。现在只保留 `import type`，运行时在 `mode === "dash"` 时动态 import `@videojs/react/media/dash-video`，加载期间显示“正在装载播放器”；DashVideo 的错误转发、清晰度记忆和全屏逻辑不变。构建后 Player 主 chunk 268KB / 76KB gzip，dash-video 独立 chunk 876KB / 260KB gzip；Chrome 实测 `/v/1` 只请求 index + Player 并 960×540 播放，`/v/4` 额外请求 dash-video chunk 后 853×480 播放，控制台无错误。
+
 ## 仍然存在的风险
 
 ### 高
@@ -232,7 +234,7 @@
 
 ## 性能观察
 
-- 首屏 JS 约 295KB 原始 / 94KB gzip；播放器单独拆成约 1.14MB / 336KB gzip 的懒加载 chunk，hls.js 再单独拆成约 597KB / 186KB gzip，只在 HLS 播放时加载。
+- 首屏 JS 约 299KB 原始 / 96KB gzip；Player 主 chunk 约 268KB / 76KB gzip；DASH 适配器和 dash.js 按需拆成约 876KB / 260KB gzip，只在 DASH 稿件的播放页加载；hls.js 拆成约 597KB / 186KB gzip，只在 HLS 播放时加载。
 - 首页列表对每条稿件调用一次 `video_local_stats`，属于 N+1。稿件量上千后要改成批量聚合或物化统计。
 - 播放代理不缓冲响应体，关闭压缩，复用连接；Range 直通。
 - 解析并发 5，总超时 20 秒，失败不重试。

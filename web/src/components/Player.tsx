@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Ref, type RefObject, type SyntheticEvent } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { Video, VideoPlayer, NeutralVideoSkin } from "@videojs/react/video";
-import { DashVideo } from "@videojs/react/media/dash-video";
+import type { DashVideoProps } from "@videojs/react/media/dash-video";
 import "@videojs/react/video/neutral-skin.css";
 import type { Danmaku } from "../lib/api";
 import { DanmakuLayer } from "./DanmakuLayer";
@@ -32,6 +32,8 @@ type DashAdapterLike = {
   };
   videoRenditions?: DashRenditionList;
 };
+
+type LazyDashVideo = ComponentType<DashVideoProps & { ref?: Ref<HTMLVideoElement> }>;
 
 type Props = {
   src: string;
@@ -125,6 +127,7 @@ export default function Player({
   onError,
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const [DashVideoComp, setDashVideoComp] = useState<LazyDashVideo | null>(null);
   const [dashAdapter, setDashAdapter] = useState<DashAdapterLike | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -137,6 +140,21 @@ export default function Player({
   const attachDash = useCallback((adapter: DashAdapterLike | null) => {
     setDashAdapter(adapter);
   }, []);
+
+  useEffect(() => {
+    if (mode !== "dash" || DashVideoComp) return;
+    let alive = true;
+    import("@videojs/react/media/dash-video")
+      .then(({ DashVideo }) => {
+        if (alive) setDashVideoComp(() => DashVideo as LazyDashVideo);
+      })
+      .catch(() => {
+        if (alive) onErrorRef.current?.();
+      });
+    return () => {
+      alive = false;
+    };
+  }, [mode, DashVideoComp]);
 
   useEffect(() => {
     const engine = dashAdapter?.engine;
@@ -342,32 +360,50 @@ export default function Player({
     );
   }
 
+  if (mode === "dash") {
+    return (
+      <div className="hili-player" ref={rootRef}>
+        {DashVideoComp ? (
+          <VideoPlayer poster={poster}>
+            <NeutralVideoSkin>
+              <DashVideoComp
+                ref={attach}
+                mediaRef={attachDash}
+                source={dashSource}
+                playsInline
+                poster={poster}
+                autoPlay={autoplay}
+                onLoadedMetadata={seekStart}
+                onError={onError}
+              />
+            </NeutralVideoSkin>
+          </VideoPlayer>
+        ) : (
+          <div className="player-loading">正在装载播放器</div>
+        )}
+        <DanmakuLayer
+          video={videoEl}
+          items={danmaku}
+          enabled={danmakuEnabled}
+          opacity={danmakuOpacity}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="hili-player" ref={rootRef}>
       <VideoPlayer poster={poster}>
         <NeutralVideoSkin>
-          {mode === "dash" ? (
-            <DashVideo
-              ref={attach}
-              mediaRef={attachDash}
-              source={dashSource}
-              playsInline
-              poster={poster}
-              autoPlay={autoplay}
-              onLoadedMetadata={seekStart}
-              onError={onError}
-            />
-          ) : (
-            <Video
-              ref={attach}
-              src={src}
-              playsInline
-              poster={poster}
-              autoPlay={autoplay}
-              onLoadedMetadata={seekStart}
-              onError={onError}
-            />
-          )}
+          <Video
+            ref={attach}
+            src={src}
+            playsInline
+            poster={poster}
+            autoPlay={autoplay}
+            onLoadedMetadata={seekStart}
+            onError={onError}
+          />
         </NeutralVideoSkin>
       </VideoPlayer>
       <DanmakuLayer

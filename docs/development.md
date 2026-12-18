@@ -167,7 +167,7 @@ docker run --rm -p 8080:8080 \
 | API P95 读 | ≤ 400ms |
 | API P95 写 | ≤ 800ms |
 
-当前首屏主包约 295KB 原始 / 94KB gzip，播放器懒加载 chunk 约 1.1MB 原始 / 336KB gzip，HLS 的 hls.js 再单独拆成约 597KB / 186KB gzip，只有播放对应类型时才加载。每次加依赖前先看 gzip 体积。
+当前首屏主包约 299KB 原始 / 96KB gzip，播放器主 chunk 约 268KB / 76KB gzip；DASH 适配器与 dash.js 单独拆成约 876KB / 260KB gzip，HLS 的 hls.js 单独约 597KB / 186KB gzip，只在播放对应类型时才加载。每次加依赖前先看 gzip 体积。
 
 双密钥校验每次两次 argon2id，约 100ms。如果账号 API 的 P95 超了，先量再决定是否换 HMAC。
 
