@@ -452,8 +452,11 @@ func (a *App) StreamSource(ctx context.Context, id int64, quality, kind string) 
 }
 
 func (a *App) MarkStreamBlocked(ctx context.Context, streamID int64) {
-	_, _ = a.DB.App.Exec(ctx,
-		`UPDATE video_streams SET blocked_count = blocked_count + 1 WHERE id = $1`, streamID)
+	videoID, shouldRefresh, err := a.recordStreamBlocked(context.WithoutCancel(ctx), streamID)
+	if err != nil || !shouldRefresh || videoID == 0 {
+		return
+	}
+	a.startStreamRefresh(videoID)
 }
 
 func combineStats(local LocalStats, sourceStats []byte) LocalStats {
