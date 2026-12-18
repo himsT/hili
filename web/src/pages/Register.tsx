@@ -27,6 +27,10 @@ export default function Register() {
       setError("两次输入的密码不一样");
       return;
     }
+    if (site?.email_verification_enabled && !email.trim()) {
+      setError("本站开启了邮箱验证，先填一个邮箱");
+      return;
+    }
     setBusy(true);
     try {
       await register(username.trim(), password, email.trim());
@@ -102,14 +106,16 @@ export default function Register() {
               />
             </div>
             <div className="field">
-              <label htmlFor="reg-email">邮箱（可选）</label>
+              <label htmlFor="reg-email">
+                {site?.email_verification_enabled ? "邮箱（用于验证）" : "邮箱（可选）"}
+              </label>
               <input
                 id="reg-email"
                 className="input"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="只在找回密码时使用"
+                placeholder="用于验证和找回密码"
               />
             </div>
             <ErrorLine>{error}</ErrorLine>

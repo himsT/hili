@@ -41,6 +41,10 @@ const actionLabels: Record<string, string> = {
   "account.login": "登录",
   "account.username_change": "修改账号名",
   "account.password_change": "修改密码",
+  "account.verify_email": "验证邮箱",
+  "account.email_change": "修改邮箱",
+  "account.reset_password": "重置密码",
+  "account.password_reset_request": "申请重置密码",
   "account.settings_change": "修改设置",
   "apikey.issue": "生成密钥",
   "apikey.delete": "删除密钥",
@@ -56,6 +60,7 @@ export default function Settings() {
   const {
     current,
     profileId,
+    site,
     sessions,
     switchAccount,
     selectProfile,
@@ -104,6 +109,11 @@ export default function Settings() {
   const [avatar, setAvatar] = useState("");
   const [locationCity, setLocationCity] = useState("");
   const [savingLocation, setSavingLocation] = useState(false);
+  const [email, setEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [sendingVerify, setSendingVerify] = useState(false);
   const [bio, setBio] = useState("");
   const [upperBg, setUpperBg] = useState("");
   const [lowerBg, setLowerBg] = useState("");
@@ -157,6 +167,7 @@ export default function Settings() {
     if (!current) return;
     setUsername(current.account.username);
     setLocationCity(current.account.location_city ?? "");
+    setEmail(current.account.email ?? "");
   }, [current]);
 
   useEffect(() => {
@@ -353,6 +364,49 @@ export default function Settings() {
       setNameError(err instanceof ApiError ? err.message : "改名失败");
     } finally {
       setSavingName(false);
+    }
+  }
+
+  async function saveEmail(e: FormEvent) {
+    e.preventDefault();
+    setEmailError("");
+    if (!email.trim() || !emailPassword) {
+      setEmailError("填写邮箱和当前密码");
+      return;
+    }
+    setSavingEmail(true);
+    try {
+      const data = await request<{ account: Account }>("/api/me/email", {
+        method: "PATCH",
+        token: authToken,
+        profileId,
+        body: { email: email.trim(), password: emailPassword },
+      });
+      setAccount(data.account);
+      setEmailPassword("");
+      toast.show(
+        site?.email_verification_enabled ? "邮箱已更新，验证邮件已发出" : "邮箱已更新",
+      );
+    } catch (err) {
+      setEmailError(err instanceof ApiError ? err.message : "保存邮箱失败");
+    } finally {
+      setSavingEmail(false);
+    }
+  }
+
+  async function resendVerification() {
+    setSendingVerify(true);
+    try {
+      await request("/api/me/verify-email/resend", {
+        method: "POST",
+        token: authToken,
+        profileId,
+      });
+      toast.show("验证邮件已发出，请检查收件箱");
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "发送失败");
+    } finally {
+      setSendingVerify(false);
     }
   }
 
@@ -791,9 +845,54 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">邮箱</div>
-                <p className="desc">用于找回密码。</p>
+                <p className="desc">
+                  用于验证和找回密码。
+                  {account.email
+                    ? account.email_verified_at
+                      ? "当前邮箱已验证。"
+                      : "当前邮箱还没验证。"
+                    : "当前未绑定。"}
+                </p>
               </div>
-              <div className="readonly-value">{account.email ?? "未绑定"}</div>
+              <form className="control" onSubmit={saveEmail}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <input
+                    className="input"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    aria-label="邮箱"
+                    style={{ flex: 1, minWidth: 160 }}
+                  />
+                  <input
+                    className="input"
+                    type="password"
+                    value={emailPassword}
+                    onChange={(e) => setEmailPassword(e.target.value)}
+                    placeholder="当前密码"
+                    autoComplete="current-password"
+                    aria-label="当前密码"
+                    style={{ width: 150 }}
+                  />
+                </div>
+                <ErrorLine>{emailError}</ErrorLine>
+                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                  {account.email && !account.email_verified_at && (
+                    <button
+                      className="btn btn-quiet"
+                      type="button"
+                      onClick={resendVerification}
+                      disabled={sendingVerify}
+                    >
+                      {sendingVerify ? "发送中" : "重发验证邮件"}
+                    </button>
+                  )}
+                  <button className="btn" disabled={savingEmail || !email.trim() || !emailPassword}>
+                    {savingEmail ? "保存中" : "保存邮箱"}
+                  </button>
+                </div>
+              </form>
             </div>
 
             <form onSubmit={saveLocation}>

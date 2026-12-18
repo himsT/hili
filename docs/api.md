@@ -124,6 +124,34 @@ X-Api-Key2: hk1_...
 
 成功返回与注册相同的结构。失败一律 `401 unauthorized`。
 
+### `POST /api/auth/verify-email`
+
+```json
+{ "token": "邮件里的令牌" }
+```
+
+验证成功返回 `200 {"verified": true}`。令牌过期、已用或邮箱已改时返回 `400 invalid_token`。
+
+### `POST /api/auth/forgot-password`
+
+```json
+{ "email": "you@example.com" }
+```
+
+总是返回 `200 {"sent": true}`，不暴露邮箱是否注册。邮箱已注册时发一封 30 分钟内有效的重置邮件。
+
+### `POST /api/auth/reset-password`
+
+```json
+{ "token": "邮件里的令牌", "password": "新密码" }
+```
+
+成功返回 `200 {"reset": true}`，同时递增令牌版本，所有旧登录失效。令牌无效或过期返回 `400 invalid_token`，密码不合规返回 `400 invalid`。
+
+### `GET /api/site`
+
+包含 `email_verification_enabled`。开启后未验证账号调用发布、评论、互动、举报、分组和生成 API Key 等写接口会返回 `403 {"error":{"code":"email_unverified","message":"..."}}`。登录、读取、修改账号设置和修改邮箱不受限制。
+
 ## 当前账号
 
 以下接口需要 Bearer 令牌，且经过画像事务。
@@ -137,6 +165,20 @@ X-Api-Key2: hk1_...
   "default_profile_id": "uuid"
 }
 ```
+
+### `PATCH /api/me/email`
+
+需要 Bearer 令牌和画像，同时填写邮箱和当前密码：
+
+```json
+{ "email": "new@example.com", "password": "当前密码" }
+```
+
+修改后 `email_verified_at` 清空；站点开启邮箱验证时会自动发送新的验证邮件。当前密码不对返回 `400 wrong_password`。
+
+### `POST /api/me/verify-email/resend`
+
+需要 Bearer 令牌和画像。给当前绑定的邮箱重发验证邮件。未绑定返回 `400 email_missing`，已验证返回 `400 email_verified`。
 
 ### `PATCH /api/me/username`
 

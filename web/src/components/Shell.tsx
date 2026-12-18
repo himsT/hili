@@ -427,6 +427,16 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
           </form>
         )}
+        {current && site?.email_verification_enabled && !current.account.email_verified_at && (
+          <div className="verify-banner" role="status">
+            <span>
+              {current.account.email
+                ? "邮箱还没验证，发布、评论和互动会被限制。"
+                : "还没绑定邮箱，发布、评论和互动会被限制。"}
+            </span>
+            <Link to="/settings">{current.account.email ? "重发验证邮件" : "去绑定邮箱"}</Link>
+          </div>
+        )}
         <main className="content">{children}</main>
       </div>
     </div>

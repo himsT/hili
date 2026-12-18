@@ -9,6 +9,7 @@ import (
 
 	"hili/internal/config"
 	"hili/internal/database"
+	"hili/internal/mail"
 	"hili/internal/source"
 )
 
@@ -39,6 +40,7 @@ type App struct {
 	DB       *database.DB
 	Cfg      config.Config
 	Source   SourceResolver
+	Mail     mail.Mailer
 	settings *settingsCache
 	parsed   *parseCache
 	rank     *rankCache
@@ -56,6 +58,7 @@ func New(db *database.DB, cfg config.Config) *App {
 		settings: newSettingsCache(db, 30*time.Second),
 		parsed:   newParseCache(),
 		rank:     newRankCache(time.Minute),
+		Mail:     mail.New(cfg.Mail),
 	}
 	a.Source = source.NewYTDLP(
 		cfg.Parsing.YtdlpConcurrency,

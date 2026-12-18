@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -17,26 +18,27 @@ import (
 )
 
 type Account struct {
-	ID             int64           `json:"-"`
-	UID            int64           `json:"uid"`
-	Username       string          `json:"username"`
-	Email          *string         `json:"email"`
-	IsAdmin        bool            `json:"is_admin"`
-	DisabledAt     *time.Time      `json:"-"`
-	TokenVersion   int             `json:"-"`
-	PasswordHash   string          `json:"-"`
-	APIKeyHash     *string         `json:"-"`
-	APIKey2Hash    *string         `json:"-"`
-	APIKeyNote     *string         `json:"-"`
-	APIKey2Note    *string         `json:"-"`
-	APIKeyCreated  *time.Time      `json:"-"`
-	APIKey2Created *time.Time      `json:"-"`
-	GlobalSettings json.RawMessage `json:"global_settings"`
-	LocationCity   *string         `json:"location_city"`
-	AvatarURL      *string         `json:"avatar_url"`
-	Bio            *string         `json:"bio"`
-	SpaceSettings  json.RawMessage `json:"space_settings"`
-	CreatedAt      time.Time       `json:"created_at"`
+	ID              int64           `json:"-"`
+	UID             int64           `json:"uid"`
+	Username        string          `json:"username"`
+	Email           *string         `json:"email"`
+	EmailVerifiedAt *time.Time      `json:"email_verified_at"`
+	IsAdmin         bool            `json:"is_admin"`
+	DisabledAt      *time.Time      `json:"-"`
+	TokenVersion    int             `json:"-"`
+	PasswordHash    string          `json:"-"`
+	APIKeyHash      *string         `json:"-"`
+	APIKey2Hash     *string         `json:"-"`
+	APIKeyNote      *string         `json:"-"`
+	APIKey2Note     *string         `json:"-"`
+	APIKeyCreated   *time.Time      `json:"-"`
+	APIKey2Created  *time.Time      `json:"-"`
+	GlobalSettings  json.RawMessage `json:"global_settings"`
+	LocationCity    *string         `json:"location_city"`
+	AvatarURL       *string         `json:"avatar_url"`
+	Bio             *string         `json:"bio"`
+	SpaceSettings   json.RawMessage `json:"space_settings"`
+	CreatedAt       time.Time       `json:"created_at"`
 }
 
 type Profile struct {
@@ -60,7 +62,7 @@ type RegisterInput struct {
 	Email    string
 }
 
-const accountColumns = `id, uid, username, email, is_admin, disabled_at, token_version,
+const accountColumns = `id, uid, username, email, email_verified_at, is_admin, disabled_at, token_version,
 	coalesce(password_hash, ''), apikey_hash, apikey2_hash, apikey_note, apikey2_note,
 	apikey_created_at, apikey2_created_at, global_settings, location_city,
 	avatar_url, bio, space_settings, created_at`
@@ -68,7 +70,7 @@ const accountColumns = `id, uid, username, email, is_admin, disabled_at, token_v
 func scanAccount(row pgx.Row) (*Account, error) {
 	var a Account
 	var spaceSettings []byte
-	err := row.Scan(&a.ID, &a.UID, &a.Username, &a.Email, &a.IsAdmin, &a.DisabledAt,
+	err := row.Scan(&a.ID, &a.UID, &a.Username, &a.Email, &a.EmailVerifiedAt, &a.IsAdmin, &a.DisabledAt,
 		&a.TokenVersion, &a.PasswordHash, &a.APIKeyHash, &a.APIKey2Hash,
 		&a.APIKeyNote, &a.APIKey2Note, &a.APIKeyCreated, &a.APIKey2Created,
 		&a.GlobalSettings, &a.LocationCity, &a.AvatarURL, &a.Bio, &spaceSettings, &a.CreatedAt)
@@ -187,6 +189,12 @@ func (a *App) Register(ctx context.Context, in RegisterInput, ip string) (*Sessi
 	acc, err := a.AccountByID(ctx, accountID)
 	if err != nil {
 		return nil, err
+	}
+	var verify bool
+	if err := a.SiteSetting(ctx, "email_verification_enabled", &verify); err == nil && verify && email != nil {
+		if err := a.SendVerificationEmail(ctx, accountID, ip); err != nil {
+			log.Printf("send verification email: %v", err)
+		}
 	}
 	return a.sessionFor(ctx, acc, profileID)
 }

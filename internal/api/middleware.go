@@ -152,6 +152,26 @@ func (s *Server) optionalProfileScope() gin.HandlerFunc {
 	}
 }
 
+func (s *Server) requireVerifiedEmail() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		acc := currentAccount(c)
+		if acc == nil {
+			unauthorized(c)
+			return
+		}
+		var enabled bool
+		if err := s.App.SiteSetting(c.Request.Context(), "email_verification_enabled", &enabled); err != nil {
+			internal(c, err)
+			return
+		}
+		if enabled && acc.EmailVerifiedAt == nil {
+			fail(c, http.StatusForbidden, "email_unverified", "Verify your email before publishing or interacting")
+			return
+		}
+		c.Next()
+	}
+}
+
 func (s *Server) requireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		acc := currentAccount(c)

@@ -65,7 +65,12 @@ export default function Login() {
             />
           </div>
           <div className="field">
-            <label htmlFor="login-pass">密码</label>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <label htmlFor="login-pass">密码</label>
+              <Link to="/forgot-password" style={{ fontSize: 12, color: "var(--ink-3)" }}>
+                忘记密码
+              </Link>
+            </div>
             <div className="input-affix">
               <input
                 id="login-pass"

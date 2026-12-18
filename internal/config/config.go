@@ -17,6 +17,7 @@ type Config struct {
 	Auth     Auth     `toml:"auth"`
 	Parsing  Parsing  `toml:"parsing"`
 	HTTP     HTTP     `toml:"http"`
+	Mail     Mail     `toml:"mail"`
 }
 
 type Server struct {
@@ -51,6 +52,15 @@ type HTTP struct {
 	PublicRateLimitPerMin int      `toml:"public_rate_limit_per_minute"`
 }
 
+type Mail struct {
+	Mode     string `toml:"mode"`
+	Host     string `toml:"host"`
+	Port     int    `toml:"port"`
+	Username string `toml:"username"`
+	Password string `toml:"password"`
+	From     string `toml:"from"`
+}
+
 func Default() Config {
 	return Config{
 		Server:   Server{Host: "0.0.0.0", Port: 8080, BaseURL: "http://localhost:8080", Mode: "release", StaticDir: "./web/dist"},
@@ -58,6 +68,7 @@ func Default() Config {
 		Auth:     Auth{TokenTTLHours: 168},
 		Parsing:  Parsing{YtdlpConcurrency: 5, ParseTimeoutSeconds: 20, SocketTimeoutSeconds: 15, BinDir: "./data/bin"},
 		HTTP:     HTTP{PublicRateLimitPerMin: 3},
+		Mail:     Mail{Mode: "smtp", Port: 587},
 	}
 }
 
@@ -127,6 +138,26 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("HILI_CORS_ORIGINS"); v != "" {
 		cfg.HTTP.CORSOrigins = splitList(v)
 	}
+	if v := os.Getenv("HILI_MAIL_MODE"); v != "" {
+		cfg.Mail.Mode = v
+	}
+	if v := os.Getenv("HILI_SMTP_HOST"); v != "" {
+		cfg.Mail.Host = v
+	}
+	if v := os.Getenv("HILI_SMTP_PORT"); v != "" {
+		if port, err := strconv.Atoi(v); err == nil && port > 0 {
+			cfg.Mail.Port = port
+		}
+	}
+	if v := os.Getenv("HILI_SMTP_USERNAME"); v != "" {
+		cfg.Mail.Username = v
+	}
+	if v := os.Getenv("HILI_SMTP_PASSWORD"); v != "" {
+		cfg.Mail.Password = v
+	}
+	if v := os.Getenv("HILI_MAIL_FROM"); v != "" {
+		cfg.Mail.From = v
+	}
 }
 
 func splitList(v string) []string {
@@ -155,6 +186,12 @@ func (c Config) Validate() error {
 	}
 	if c.Server.Mode != "debug" && c.Server.Mode != "release" {
 		return errors.New(`server.mode must be "debug" or "release"`)
+	}
+	if c.Mail.Mode != "smtp" && c.Mail.Mode != "log" {
+		return errors.New(`mail.mode must be "smtp" or "log"`)
+	}
+	if c.Mail.Port < 1 || c.Mail.Port > 65535 {
+		return errors.New("mail.port out of range")
 	}
 	return nil
 }

@@ -7,6 +7,9 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 const Setup = lazy(() => import("./pages/Setup"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const Home = lazy(() => import("./pages/Home"));
 const Settings = lazy(() => import("./pages/Settings"));
 const AdminSettings = lazy(() => import("./pages/AdminSettings"));
@@ -48,7 +51,7 @@ export default function App() {
     );
   }
 
-  const authPaths = ["/login", "/register"];
+  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"];
   const isAuthPage = authPaths.includes(location.pathname);
   const isWatch = location.pathname.startsWith("/v/");
   const isSpace = location.pathname.startsWith("/u/");
@@ -60,7 +63,7 @@ export default function App() {
     return <Navigate to={`/login${location.pathname === "/" ? "" : `?next=${encodeURIComponent(location.pathname)}`}`} replace />;
   }
 
-  if (current && isAuthPage && !addingAccount) {
+  if (current && (location.pathname === "/login" || location.pathname === "/register") && !addingAccount) {
     return <Navigate to="/" replace />;
   }
 
@@ -71,6 +74,9 @@ export default function App() {
       <Route path="/setup" element={<Setup />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route
         path="/"
         element={

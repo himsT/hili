@@ -27,19 +27,21 @@ func bind(c *gin.Context, dst any) bool {
 
 func (s *Server) site(c *gin.Context) {
 	ctx := c.Request.Context()
-	var registrationOpen, personalized bool
+	var registrationOpen, personalized, emailVerification bool
 	_ = s.App.SiteSetting(ctx, "registration_open", &registrationOpen)
 	_ = s.App.SiteSetting(ctx, "personalized_feed_enabled", &personalized)
+	_ = s.App.SiteSetting(ctx, "email_verification_enabled", &emailVerification)
 	required, err := s.App.SetupRequired(ctx)
 	if err != nil {
 		internal(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"site_name":                 s.App.SiteName(ctx),
-		"registration_open":         registrationOpen,
-		"personalized_feed_enabled": personalized,
-		"setup_required":            required,
+		"site_name":                  s.App.SiteName(ctx),
+		"registration_open":          registrationOpen,
+		"personalized_feed_enabled":  personalized,
+		"email_verification_enabled": emailVerification,
+		"setup_required":             required,
 	})
 }
 

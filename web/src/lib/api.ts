@@ -2,6 +2,7 @@ export type Account = {
   uid: number;
   username: string;
   email: string | null;
+  email_verified_at: string | null;
   is_admin: boolean;
   global_settings: Record<string, unknown>;
   location_city: string | null;
@@ -30,6 +31,7 @@ export type Site = {
   site_name: string;
   registration_open: boolean;
   personalized_feed_enabled: boolean;
+  email_verification_enabled: boolean;
   setup_required: boolean;
 };
 
@@ -264,6 +266,7 @@ export type AdminUser = {
   uid: number;
   username: string;
   email: string | null;
+  email_verified_at: string | null;
   is_admin: boolean;
   disabled_at: string | null;
   video_count: number;
