@@ -11,6 +11,16 @@ import (
 	"hili/internal/database"
 )
 
+func reportTotal(t *testing.T, ctx context.Context, db *database.DB, status string) int {
+	t.Helper()
+	var total int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM reports WHERE status = $1`, status).Scan(&total); err != nil {
+		t.Fatalf("count %s reports: %v", status, err)
+	}
+	return total
+}
+
 func TestReportsFlow(t *testing.T) {
 	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
 	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
@@ -39,6 +49,8 @@ func TestReportsFlow(t *testing.T) {
 	}()
 	profileID := mustProfile(t, ctx, db, accountID)
 	a := New(db, config.Config{})
+	openBefore := reportTotal(t, ctx, db, "open")
+	resolvedBefore := reportTotal(t, ctx, db, "resolved")
 	post, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
 		ContentType: "text", Title: "举报测试", BodyMD: "正文",
 	}, "127.0.0.1")
@@ -56,20 +68,40 @@ func TestReportsFlow(t *testing.T) {
 		t.Fatal("missing target accepted")
 	}
 
-	items, total, err := a.AdminReports(ctx, "open", 50, 0)
-	if err != nil || total != 1 || len(items) != 1 || items[0].Reason != "不合适" {
+	items, total, err := a.AdminReports(ctx, "open", 100, 0)
+	if err != nil || total != openBefore+1 {
 		t.Fatalf("open reports = %+v total=%d err=%v", items, total, err)
 	}
-	if err := a.AdminResolveReport(ctx, accountID, profileID, items[0].ID, "resolved", "127.0.0.1"); err != nil {
+	var created *Report
+	for i := range items {
+		if items[i].ReporterUID == uid && items[i].TargetType == "video" && items[i].TargetID == post.ID {
+			created = &items[i]
+			break
+		}
+	}
+	if created == nil || created.Reason != "不合适" {
+		t.Fatalf("created report missing from open reports: %+v", items)
+	}
+	if err := a.AdminResolveReport(ctx, accountID, profileID, created.ID, "resolved", "127.0.0.1"); err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	items, total, err = a.AdminReports(ctx, "open", 50, 0)
-	if err != nil || total != 0 || len(items) != 0 {
+	items, total, err = a.AdminReports(ctx, "open", 100, 0)
+	if err != nil || total != openBefore {
 		t.Fatalf("open after resolve = %+v total=%d err=%v", items, total, err)
 	}
-	items, total, err = a.AdminReports(ctx, "resolved", 50, 0)
-	if err != nil || total != 1 || items[0].Status != "resolved" {
+	items, total, err = a.AdminReports(ctx, "resolved", 100, 0)
+	if err != nil || total != resolvedBefore+1 {
 		t.Fatalf("resolved reports = %+v total=%d err=%v", items, total, err)
+	}
+	found := false
+	for _, item := range items {
+		if item.ID == created.ID {
+			found = item.Status == "resolved"
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("resolved report %d missing: %+v", created.ID, items)
 	}
 }
 
@@ -101,6 +133,7 @@ func TestAdminReportTargetContext(t *testing.T) {
 	}()
 	profileID := mustProfile(t, ctx, db, accountID)
 	a := New(db, config.Config{})
+	openBefore := reportTotal(t, ctx, db, "open")
 	post, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
 		ContentType: "text", Title: "被举报的文字稿", BodyMD: "正文",
 	}, "127.0.0.1")
@@ -129,13 +162,15 @@ func TestAdminReportTargetContext(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, total, err := a.AdminReports(ctx, "open", 50, 0)
-	if err != nil || total != 4 {
+	items, total, err := a.AdminReports(ctx, "open", 100, 0)
+	if err != nil || total != openBefore+4 {
 		t.Fatalf("open reports = %+v total=%d err=%v", items, total, err)
 	}
 	byType := map[string]Report{}
 	for _, item := range items {
-		byType[item.TargetType] = item
+		if item.ReporterUID == uid {
+			byType[item.TargetType] = item
+		}
 	}
 	if got := byType["video"].TargetLabel; got != "被举报的文字稿" {
 		t.Fatalf("video label = %q", got)
