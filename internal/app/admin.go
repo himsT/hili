@@ -51,20 +51,20 @@ func (a *App) ListSiteSettings(ctx context.Context) ([]SiteSetting, error) {
 
 func (a *App) UpdateSiteSettings(ctx context.Context, accountID int64, profileID uuid.UUID, updates map[string]any, ip string) error {
 	if len(updates) == 0 {
-		return Invalid("no settings supplied")
+		return Invalid("没有提交任何设置")
 	}
 	for key, value := range updates {
 		kind, ok := editableSettings[key]
 		if !ok {
-			return Invalid("unknown setting: " + key)
+			return Invalid("未知设置项：" + key)
 		}
 		if !valueMatches(kind, value) {
-			return Invalid("wrong value type for " + key)
+			return Invalid("设置项取值类型错误：" + key)
 		}
 		if key == "site_name" {
 			name, _ := value.(string)
 			if len([]rune(name)) < 1 || len([]rune(name)) > 40 {
-				return Invalid("site name must be 1 to 40 characters")
+				return Invalid("站点名称需为 1 到 40 个字符")
 			}
 		}
 	}

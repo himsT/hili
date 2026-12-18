@@ -91,7 +91,7 @@ func (a *App) AdminSetUserDisabled(ctx context.Context, adminAccountID int64, pr
 		return err
 	}
 	if adminUID == targetUID {
-		return Invalid("you cannot disable your own account")
+		return Invalid("不能封禁自己的账号")
 	}
 
 	if disabled {
@@ -199,7 +199,7 @@ func (a *App) AdminVideos(ctx context.Context, query string, limit, offset int) 
 
 func (a *App) AdminSetVideoVisibility(ctx context.Context, adminAccountID int64, profileID uuid.UUID, videoID int64, visibility, ip string) error {
 	if visibility != "public" && visibility != "unlisted" && visibility != "private" {
-		return Invalid("unknown visibility")
+		return Invalid("不支持的可见性")
 	}
 	tag, err := a.DB.Admin.Exec(ctx,
 		`UPDATE videos SET visibility = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL`,
@@ -216,10 +216,10 @@ func (a *App) AdminSetVideoVisibility(ctx context.Context, adminAccountID int64,
 
 func (a *App) AdminBulkVideos(ctx context.Context, adminAccountID int64, profileID uuid.UUID, ids []int64, action, ip string) (int64, error) {
 	if len(ids) == 0 {
-		return 0, Invalid("no video ids")
+		return 0, Invalid("没有选择稿件")
 	}
 	if len(ids) > 100 {
-		return 0, Invalid("at most 100 videos per batch")
+		return 0, Invalid("单次最多批量操作 100 条稿件")
 	}
 	var tag pgconn.CommandTag
 	var err error
@@ -237,7 +237,7 @@ func (a *App) AdminBulkVideos(ctx context.Context, adminAccountID int64, profile
 			`UPDATE videos SET deleted_at = now(), visibility = 'private', updated_at = now()
 			 WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL`, ids)
 	default:
-		return 0, Invalid("unknown batch action")
+		return 0, Invalid("不支持的批量操作")
 	}
 	if err != nil {
 		return 0, err

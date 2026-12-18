@@ -111,22 +111,22 @@ type StreamPreview struct {
 func (a *App) PrepareParse(ctx context.Context, accountID int64, rawURL string) (*SourcePreview, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
-		return nil, Invalid("a source link is required")
+		return nil, Invalid("请填写源链接")
 	}
 	if a.Source == nil {
-		return nil, Invalid("source resolver is not configured")
+		return nil, Invalid("源解析服务未配置")
 	}
 	resolved, err := a.Source.Resolve(ctx, rawURL)
 	if err != nil {
 		switch {
 		case errors.Is(err, source.ErrUnsafeURL):
-			return nil, InvalidCode("unsafe_url", "this link is not allowed")
+			return nil, InvalidCode("unsafe_url", "这个链接不允许解析")
 		case errors.Is(err, source.ErrPlaylist):
-			return nil, InvalidCode("playlist", "playlists are not supported yet")
+			return nil, InvalidCode("playlist", "暂不支持播放列表链接")
 		case errors.Is(err, source.ErrNoFormats):
-			return nil, InvalidCode("no_formats", "no playable stream was found")
+			return nil, InvalidCode("no_formats", "没有找到可播放的视频流")
 		case errors.Is(err, source.ErrTimeout):
-			return nil, InvalidCode("parse_timeout", "the source took too long to answer")
+			return nil, InvalidCode("parse_timeout", "源站响应超时")
 		default:
 			return nil, err
 		}

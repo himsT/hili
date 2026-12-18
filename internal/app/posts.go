@@ -84,36 +84,36 @@ func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID u
 func normalizePostInput(contentType string, in PostInput) (PostInput, error) {
 	contentType = strings.TrimSpace(contentType)
 	if contentType != "text" && contentType != "image_text" {
-		return in, Invalid("content_type must be text or image_text")
+		return in, Invalid("内容类型只能是文字或图文")
 	}
 
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
-		return in, Invalid("a title is required")
+		return in, Invalid("请填写标题")
 	}
 	if utf8.RuneCountInString(title) > maxPostTitle {
-		return in, Invalid("the title is too long")
+		return in, Invalid("标题过长")
 	}
 
 	body := strings.TrimSpace(in.BodyMD)
 	if body == "" {
-		return in, Invalid("the body is empty")
+		return in, Invalid("正文不能为空")
 	}
 	if len(body) > maxPostBody {
-		return in, Invalid("the body is over 100KB")
+		return in, Invalid("正文不能超过 100KB")
 	}
 
 	cover := strings.TrimSpace(in.CoverURL)
 	if cover != "" && !validHTTPURL(cover, 2048) {
-		return in, Invalid("the cover must be an http or https link")
+		return in, Invalid("封面需为 http 或 https 链接")
 	}
 	if contentType == "image_text" && cover == "" {
-		return in, Invalid("an image post needs a cover")
+		return in, Invalid("图文稿需要设置封面")
 	}
 
 	description := strings.TrimSpace(in.Description)
 	if utf8.RuneCountInString(description) > 300 {
-		return in, Invalid("the description is too long")
+		return in, Invalid("简介过长")
 	}
 
 	return PostInput{
@@ -188,7 +188,7 @@ func (a *App) UpdatePost(ctx context.Context, accountID, uid int64, profileID uu
 		return nil, err
 	}
 	if contentType != "text" && contentType != "image_text" {
-		return nil, Invalid("only text posts can be edited")
+		return nil, Invalid("只有文字稿可以编辑")
 	}
 
 	normalized, err := normalizePostInput(contentType, in)

@@ -160,16 +160,16 @@ func SanitizeSpaceCSS(raw string) (string, error) {
 		return "", nil
 	}
 	if len(css) > 8*1024 {
-		return "", Invalid("custom CSS is limited to 8KB")
+		return "", Invalid("自定义 CSS 最多 8KB")
 	}
 	lower := strings.ToLower(css)
 	switch {
 	case strings.Contains(lower, "</style"):
-		return "", Invalid("custom CSS contains a disallowed closing tag")
+		return "", Invalid("自定义 CSS 包含不允许的闭合标签")
 	case strings.Contains(lower, "@import"):
-		return "", Invalid("custom CSS cannot import external stylesheets")
+		return "", Invalid("自定义 CSS 不能引用外部样式表")
 	case strings.Contains(lower, "javascript:"):
-		return "", Invalid("custom CSS contains a disallowed URL")
+		return "", Invalid("自定义 CSS 包含不允许的地址")
 	}
 	return css, nil
 }
@@ -178,14 +178,14 @@ func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.U
 	if in.Bio != nil {
 		bio := strings.TrimSpace(*in.Bio)
 		if len([]rune(bio)) > 200 {
-			return nil, Invalid("bio must be 200 characters or fewer")
+			return nil, Invalid("简介最多 200 个字符")
 		}
 		in.Bio = &bio
 	}
 	if in.AvatarURL != nil {
 		avatar := strings.TrimSpace(*in.AvatarURL)
 		if avatar != "" && !validHTTPURL(avatar, 500) {
-			return nil, Invalid("avatar must be an http/https URL")
+			return nil, Invalid("头像需为 http 或 https 链接")
 		}
 		in.AvatarURL = &avatar
 	}
@@ -210,11 +210,11 @@ func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.U
 			switch key {
 			case "upper_bg", "lower_bg", "overall_bg", "custom_css":
 			default:
-				return nil, Invalid("unknown space setting: " + key)
+				return nil, Invalid("不支持的空间设置项：" + key)
 			}
 			text, ok := value.(string)
 			if !ok {
-				return nil, Invalid("space settings must be strings")
+				return nil, Invalid("空间设置项必须是字符串")
 			}
 			if key == "custom_css" {
 				css, err := SanitizeSpaceCSS(text)
@@ -234,7 +234,7 @@ func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.U
 				continue
 			}
 			if len(text) > 500 || !backgroundPattern.MatchString(text) {
-				return nil, Invalid("background must be a color or http/https image URL")
+				return nil, Invalid("背景需为颜色值或 http/https 图片链接")
 			}
 			merged[key] = text
 		}
@@ -244,7 +244,7 @@ func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.U
 		return nil, err
 	}
 	if len(encoded) > 12*1024 {
-		return nil, Invalid("space settings are too large")
+		return nil, Invalid("空间设置内容过大")
 	}
 
 	acc, err := scanAccount(tx.QueryRow(ctx,

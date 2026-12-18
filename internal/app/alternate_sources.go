@@ -25,17 +25,17 @@ func (a *App) AddAlternateSource(ctx context.Context, accountID, uid int64, prof
 	videoID int64, rawURL, ip string) (*AlternateSource, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
-		return nil, Invalid("a source link is required")
+		return nil, Invalid("请填写源链接")
 	}
 	if a.Source == nil {
-		return nil, Invalid("source resolver is not configured")
+		return nil, Invalid("源解析服务未配置")
 	}
 	resolved, err := a.Source.Resolve(ctx, rawURL)
 	if err != nil {
-		return nil, Invalid("could not resolve that source link")
+		return nil, Invalid("无法解析这条源链接")
 	}
 	if len(resolved.Streams) == 0 {
-		return nil, Invalid("no playable stream was found")
+		return nil, Invalid("没有找到可播放的视频流")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -70,7 +70,7 @@ func (a *App) AddAlternateSource(ctx context.Context, accountID, uid int64, prof
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if isUniqueViolation(err, &pgErr) {
-			return nil, Invalid("this source is already attached")
+			return nil, Invalid("这个源已经添加过了")
 		}
 		return nil, err
 	}

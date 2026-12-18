@@ -45,7 +45,7 @@ func (a *App) CompleteSetup(ctx context.Context, in SetupInput, ip, userAgent st
 	in.AdminUsername = strings.TrimSpace(in.AdminUsername)
 	in.AdminEmail = strings.TrimSpace(in.AdminEmail)
 	if n := len([]rune(in.SiteName)); n < 1 || n > 40 {
-		return nil, Invalid("site name must be 1 to 40 characters")
+		return nil, Invalid("站点名称需为 1 到 40 个字符")
 	}
 	if err := auth.ValidUsername(in.AdminUsername); err != nil {
 		return nil, Invalid(err.Error())

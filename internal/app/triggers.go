@@ -82,7 +82,7 @@ func compileTriggerCondition(condition string) (*cel.Ast, error) {
 		return nil, issues.Err()
 	}
 	if ast.OutputType() != cel.BoolType {
-		return nil, errors.New("condition must evaluate to bool")
+		return nil, errors.New("条件表达式必须返回布尔值")
 	}
 	return ast, nil
 }
@@ -90,33 +90,33 @@ func compileTriggerCondition(condition string) (*cel.Ast, error) {
 func validateTriggerInput(in *TriggerInput) (string, []byte, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if n := utf8.RuneCountInString(in.Name); n < 1 || n > 80 {
-		return "", nil, Invalid("rule name must be 1 to 80 characters")
+		return "", nil, Invalid("规则名称需为 1 到 80 个字符")
 	}
 	in.Condition = strings.TrimSpace(in.Condition)
 	if in.Condition == "" {
-		return "", nil, Invalid("condition is required")
+		return "", nil, Invalid("请填写条件表达式")
 	}
 	if utf8.RuneCountInString(in.Condition) > 1000 {
-		return "", nil, Invalid("condition is too long")
+		return "", nil, Invalid("条件表达式过长")
 	}
 	if _, err := compileTriggerCondition(in.Condition); err != nil {
-		return "", nil, InvalidCode("invalid_condition", "condition failed to compile: "+err.Error())
+		return "", nil, InvalidCode("invalid_condition", "条件编译失败："+err.Error())
 	}
 	if in.Action != "log" && in.Action != "notify" {
-		return "", nil, Invalid("action must be log or notify")
+		return "", nil, Invalid("动作只能是记录日志或发送通知")
 	}
 	if in.ActionConfig == nil {
 		in.ActionConfig = map[string]any{}
 	}
 	config, err := json.Marshal(in.ActionConfig)
 	if err != nil {
-		return "", nil, Invalid("action_config is not valid JSON")
+		return "", nil, Invalid("动作配置不是有效的 JSON")
 	}
 	if len(config) > 4096 {
-		return "", nil, Invalid("action_config is over 4KB")
+		return "", nil, Invalid("动作配置不能超过 4KB")
 	}
 	if in.VideoID != nil && *in.VideoID <= 0 {
-		return "", nil, Invalid("video_id is not valid")
+		return "", nil, Invalid("稿件 ID 无效")
 	}
 	return in.Condition, config, nil
 }

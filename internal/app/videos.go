@@ -104,23 +104,23 @@ type StreamSource struct {
 func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID uuid.UUID, in PublishVideoInput, ip string) (*Video, error) {
 	in.URL = strings.TrimSpace(in.URL)
 	if in.URL == "" {
-		return nil, Invalid("a source link is required")
+		return nil, Invalid("请填写源链接")
 	}
 	if a.Source == nil {
-		return nil, errors.New("source resolver is not configured")
+		return nil, errors.New("源解析服务未配置")
 	}
 
 	resolved, err := a.Source.Resolve(ctx, in.URL)
 	if err != nil {
 		switch {
 		case errors.Is(err, source.ErrUnsafeURL):
-			return nil, Invalid("this link is not allowed")
+			return nil, Invalid("这个链接不允许解析")
 		case errors.Is(err, source.ErrPlaylist):
-			return nil, Invalid("playlists are not supported yet")
+			return nil, Invalid("暂不支持播放列表链接")
 		case errors.Is(err, source.ErrNoFormats):
-			return nil, Invalid("no playable stream was found")
+			return nil, Invalid("没有找到可播放的视频流")
 		case errors.Is(err, source.ErrTimeout):
-			return nil, Invalid("the source took too long to answer")
+			return nil, Invalid("源站响应超时")
 		default:
 			return nil, err
 		}
