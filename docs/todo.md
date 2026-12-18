@@ -202,6 +202,11 @@
 - [x] 组件测试：VideoCard（链接/文字稿/封面失败回退）、AvatarImage 回退、CommentText 表情替换；CI 跑 `npm test`。
 - [~] 视觉回归：Chrome 实测 1440/1024/390 宽 18 张主路由截图无横向溢出，WebKit `npm run visual` 另测 18 张；390 为视口模拟，真实触屏设备仍待测。
 
+## 文档同步
+
+- [x] 更新 README、usage、architecture、security、design-notes、development、api：补齐认证/设备、空间自定义视图和可视化编辑、DASH/HLS 与刷新状态机、视频源/私信/举报/触发规则/定时发布、CSP/Markdown/沙盒、CI 检查项和当前限制。
+- [x] 修正文档中过期的“未接入”描述：全屏弹幕、举报入口、对比度/边界检查、视觉脚本基线、npm ci 和性能预算。
+
 ## 已完成（按阶段）
 
 ### 基础

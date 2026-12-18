@@ -31,7 +31,7 @@ CREATE POLICY ... TO hili_app
 
 `profile_comments` 和 `danmaku` 的 `SELECT` 策略是 `true`：评论和弹幕是公开内容，未登录用户也要能看。写入、更新、删除仍按画像隔离。
 
-公开统计（点赞数、评论数）后续通过 `SECURITY DEFINER` 聚合函数暴露，不给 `profile_events` 开全表可读。现在还没有公开统计接口。
+公开统计（点赞数、评论数、收藏、投币、播放等）通过 `SECURITY DEFINER` 聚合函数和视图读取，不给 `profile_events` 开全表可读。
 
 ## 认证
 
@@ -47,7 +47,7 @@ CREATE POLICY ... TO hili_app
 
 - HS256，`iss=hili`，必须有过期时间。
 - 载荷只有账号 ID、UID、`token_version`、会话 ID、签发/过期时间。不放用户名、邮箱、权限。
-- 每个请求回表加载账号，检查 `disabled_at` 与 `token_version`。改密会递增版本，旧令牌立即失效。
+- 每个请求回表加载账号，检查 `disabled_at` 与 `token_version`，并用 definer 函数校验 `account_sessions` 中该 `sid` 未撤销。改密会递增版本并撤销旧会话，旧令牌立即失效。
 - 令牌存 localStorage。代价是 XSS 能读走；对策是 CSP、Markdown 过滤、用户 CSS 沙盒，登录态不放 Cookie 所以也没有 CSRF。
 
 ### API 密钥
@@ -63,7 +63,7 @@ CREATE POLICY ... TO hili_app
 
 - 登录/注册：10 次/分钟/IP。
 - 公开 API：3 次/分钟/IP。
-- 账号 API：不限 IP，靠密钥。
+- 账号 API：不限 IP，靠密钥；密钥失败请求按 IP 计数，1 分钟 20 次失败后直接返回 429，不再进入 argon2。
 - 单进程内存滑动窗口。多实例需要 Redis，接口形状已经按 key 计数写好。
 - 失败请求同样计数，避免用失败重试绕过。
 
@@ -76,24 +76,22 @@ CREATE POLICY ... TO hili_app
 
 ## 输出与前端
 
-### 现在
+### 已落地
 
-- 没有 `dangerouslySetInnerHTML`。
-- 所有用户文本按 React 文本节点渲染，默认转义。
-- 安全响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`。
-- 令牌不写进 URL，不放日志。
-- 错误响应不回传 SQL、堆栈或内部路径。
+- 普通用户文本按 React 文本节点渲染，默认转义。
+- 稿件正文（文字稿/图文稿）由 goldmark 在服务端渲染，经 bluemonday 白名单过滤后输出：原始 HTML 丢弃，只放行安全标签、属性和 http/https 图片，外链加 `nofollow`。
+- 空间自定义 CSS 在 iframe 中渲染，`sandbox` 不加 `allow-same-origin`，父页面 CSP 不渗透；背景只接受颜色或 http/https 图片，拒绝 `javascript:`、`data:` 和 CSS 注入。
+- 安全响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`，以及 CSP（默认同源，图片/媒体按白名单放行，禁止 object/base 和表单外跳）。
+- 令牌和密钥明文不写进 URL，不放日志；错误响应不回传 SQL、堆栈或内部路径。
+- 封面和头像外链只渲染为 `img`，失败时回退占位；服务端不抓取外链图片，避免引入图片代理 SSRF。
 
-### 后续必须做
+### 仍需注意
 
-- Markdown：服务端渲染，`rehype-sanitize` 过滤，原始 HTML 默认丢弃，前端才用 `dangerouslySetInnerHTML`。禁止 `unsafe` 模式。
-- 用户主页 CSS：放进 iframe，`sandbox` 不加 `allow-same-origin`，父页面 CSP 不渗透。只允许样式，不执行脚本。
-- 表情包 URL 与封面 URL：只允许 `https`，拒绝 `javascript:`、`data:`、内网地址。
-- 图片代理如果要做，必须防 SSRF：解析目标 IP，拒绝回环、链路本地、私有网段，限制重定向次数与响应大小。
+- CSP 目前允许内联样式（`style-src 'unsafe-inline'`），JWT 仍在 localStorage；后续如需进一步收紧要配合改造前端样式和会话存储。
 
 ## 解析层
 
-计划中的硬约束：
+已落地的硬约束：
 
 - 参数以 `--` 结束，URL 作为位置参数。防止 URL 被当成命令行选项。
 - 不启用任何向外部进程传参的选项。`DownloaderArgs` 这类能把任意参数传给 ffmpeg 的开关，官方文档明确说不可信输入下不要用。
@@ -103,16 +101,16 @@ CREATE POLICY ... TO hili_app
 - 注入的请求头只来自 `video_streams.headers`，并且只放行 `User-Agent`、`Referer`、`Origin`、`Accept`、`Accept-Language`。Cookie 和 Authorization 一律丢弃。
 - 建连时先解析、校验、再拨号到已校验的 IP，避免第二次 DNS 解析换入内网地址。回环、私有、链路本地、组播地址全部拒绝。
 - 重定向最多 3 次，每一次都重新校验目标。
-- 源站 403/410 计一次 `blocked_count`，返回 503。直链刷新节流还没做。
-
-这些还没写代码，验收时要逐条对照。
+- 源站 403/410 计一次 `blocked_count`，返回 503；5 分钟内 2 次且距上次刷新超过 20 分钟时后台重解析直链，用 `last_refreshed` 租约避免并发重复刷新。
+- HLS 子清单、分片和密钥地址都带 HMAC 签名，签名绑定稿件、清晰度、类型和目标 URL，篡改直接拒绝。
+- B 站 Cookie 只放在对 B 站公开 API 的请求头里，不落库、不打日志；重定向到其他域名时不带 Cookie。
 
 ## 审计
 
 - `audit_logs` 与业务写入同事务。动作回滚，日志也回滚，不会出现“日志说改了，数据没改”。
 - 记录账号 ID、画像 ID、动作、对象、IP、时间、细节。
 - 用户只能看当前画像的日志，RLS 过滤。
-- 默认永久保存；保留天数可在后台改，清理任务待做。
+- 默认永久保存；保留天数可在后台改，调度器每 6 小时清理一次，后台也可手动触发。
 - 不记录密码、密钥明文、令牌。
 
 ## 已知缺口

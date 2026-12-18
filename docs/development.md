@@ -82,7 +82,7 @@ go run ./cmd/hili
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev      # http://localhost:5173，代理 /api 到 8080
 npm run build    # 产物到 web/dist，由 Go 直接服务
 ```
@@ -118,9 +118,9 @@ go test ./internal/database -run TestProfileIsolation -v
 
 `.github/workflows/ci.yml` 在每次 push 到 `main` 和每个 pull request 上跑三个任务：
 
-1. `backend`：`gofmt` 检查、`go build`、`go vet`、`go test`。
-2. `integration`：起一个 `postgres:18-alpine` 服务，创建两个角色和数据库，跑迁移，再跑 `TestProfileIsolation`。
-3. `frontend`：Node 22，`npm install`，`npm run build`，上传 `web/dist` 作为构建产物。
+1. `backend`：`gofmt` 检查、`go build`、`go vet`、`go test`、`govulncheck`。
+2. `integration`：起一个 `postgres:18-alpine` 服务，创建 `hili_app` / `hili_admin` 角色并启用 `pg_trgm`，跑全部迁移，再跑数据库端到端测试（RLS、发布、互动、空间、私信、触发规则、定时发布、HTTP 路由）。
+3. `frontend`：Node 22，`npm ci`，检查图片异步解码和文字对比度，跑 vitest 组件测试，`npm audit --omit=dev --audit-level=high`，再 `npm run build` 并上传 `web/dist`。
 
 在 Actions 页面可以直接看每个步骤的结论。集成任务里的数据库是一次性的，失败不会留下环境。
 
@@ -135,7 +135,7 @@ HILI_JWT_SECRET='local-only-secret-that-is-long-enough' \
 go run ./cmd/hili migrate
 ```
 
-前端任务现在用 `npm install`，因为仓库还没提交 `package-lock.json`。第一次在本地成功安装后，把锁文件提交，CI 再改成 `npm ci`，构建会更可复现。
+前端依赖已经提交 `web/package-lock.json`，本地和 CI 都用 `npm ci`。本机有 WebDriver（例如 WebKitWebDriver）时，可以设 `VISUAL_USER` / `VISUAL_PASS` 跑 `npm run visual` 截 1440/1024/390 三档并检查横向溢出，脚本不进 CI。
 
 ## Docker
 
@@ -167,7 +167,7 @@ docker run --rm -p 8080:8080 \
 | API P95 读 | ≤ 400ms |
 | API P95 写 | ≤ 800ms |
 
-当前前端只有 React、Router、Lucide，构建后应远低于预算。每次加依赖前先看 gzip 体积。
+当前首屏主包约 295KB 原始 / 94KB gzip，播放器懒加载 chunk 约 1.1MB 原始 / 336KB gzip，HLS 的 hls.js 再单独拆成约 597KB / 186KB gzip，只有播放对应类型时才加载。每次加依赖前先看 gzip 体积。
 
 双密钥校验每次两次 argon2id，约 100ms。如果账号 API 的 P95 超了，先量再决定是否换 HMAC。
 

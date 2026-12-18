@@ -32,7 +32,7 @@
 
 1. `requestID` 补一个请求 ID，安全头写回。
 2. `cors` 判断来源是否在白名单。
-3. `requireAuth` 解析 Bearer 令牌，加载账号，检查 `disabled_at` 与 `token_version`。
+3. `requireAuth` 解析 Bearer 令牌，加载账号，检查 `disabled_at` 与 `token_version`，并调用 `auth_session_valid` 确认 `sid` 对应的登录设备没有被撤销。
 4. `profileScope` 读 `X-Profile-Id`，没有就用默认画像；用账号 ID 校验归属。
 5. 开事务，执行：
 
@@ -78,7 +78,11 @@
 | source_snapshots | 平台 | 无 | JSON 原样保留，统计缺失为 null |
 | video_streams | 平台 | 无 | 指向本站代理，不指向源站 |
 | video_stats_daily | 平台 | 无 | 稿件统计的按天汇总 |
-| emojis | 平台 | 无 | 外链，公开/私有 |
+| emojis | 画像/平台 | 公开读、写按画像 | 外链，公开/私有 |
+| reports | 账号/平台 | 写入本人、读取自己 | 稿件、评论、弹幕、空间举报 |
+| video_sources | 平台 | 无 | 同一稿件的备用源 |
+| conversations / direct_messages | 账号 | 按参与者 | 一对一私信，未读与通知 |
+| account_sessions / account_tokens | 账号 | 无 | 登录设备、邮箱验证和重置令牌 |
 | site_settings | 平台 | 无 | `hili_app` 只读 |
 
 `videos` 同时保存覆盖字段和源字段：`title`/`cover_url`/`description`/`author_name` 是可覆盖的展示值，`source_*` 是解析时的原值。详情页两边都展示，避免用户改了封面就看不到源站原来是什么。
@@ -89,7 +93,7 @@
 
 两条路：
 
-- 浏览器：JWT。载荷只有账号 ID、UID、令牌版本、签发/过期时间。前端把多个账号的令牌存在 localStorage，切换账号只是换令牌和 `X-Profile-Id`。
+- 浏览器：JWT。载荷只有账号 ID、UID、令牌版本、会话 ID、签发/过期时间。每个请求校验 `account_sessions` 未撤销；前端把多个账号的令牌存在 localStorage，切换账号只是换令牌和 `X-Profile-Id`。
 - 程序调用：`X-Uid` + `X-Api-Key` + `X-Api-Key2`。两把都必须对。
 
 密钥是 32 字节随机数，前缀 `hk1_`，argon2id 哈希后入库。生成响应是唯一一次明文出现。删除立即失效，没有宽限期。
@@ -123,17 +127,22 @@
 - `ValidateSourceURL` 拒绝非 http/https、带凭据、回环、私有网段、链路本地和 `.local`/`.internal` 主机。
 - `YTDLP.Resolve` 用 go-ytdlp 调 `-j`，信号量默认 5，总超时 20 秒，socket 超时 15 秒，失败不重试。
 
-还没接上：
+已经接上：
 
-- 解析结果写入 `videos`、`source_snapshots`、`video_streams` 的流程。
-- `/api/stream/...` 代理与头部注入。
-- 403 或过期计数，5 分钟内至少 2 次且距上次刷新 20 分钟才刷新，避免把源站打成筛子。
+- 解析结果写入 `videos`、`source_snapshots`、`video_streams`；解析预览在内存缓存 10 分钟并绑定账号，发布时在一个事务里写入。
+- `/api/stream/...` 代理支持 Range，只注入白名单请求头；流失败返回 502/503，403/410 计入受阻统计。
+- 5 分钟内 2 次 403/410 且距上次刷新超过 20 分钟时，用原 `source_url` 重新解析并在事务里替换流地址；`last_refreshed` 原子推进作为刷新租约。
+- HLS 清单改写为同源 HMAC 签名子地址；同一稿件可以合并多个平台的备用源。
+- YouTube 等无 init/index Range 的流生成单段 SegmentList；B 站 DASH 生成 SegmentBase init/index。
+- B 站公开评论和弹幕 XML 读取后缓存 10 分钟，显示在播放页评论区和弹幕层。
+- 部署级 B 站 Cookie 只用于 B 站 API 请求；可选 GeoIP 数据库在登录时补 IP 属地。
 
-播放器已经接到 Video.js 10 的 React preset：直链用 `<Video>`，DASH 用 `<DashVideo>`，两者共用 Neutral 皮肤。MPD 里的 Representation 带 `codecs`，dash.js 才能建 SourceBuffer。清晰度菜单由 preset 的 quality 功能提供。弹幕还没做；计划是播放器的兄弟组件 Canvas，不写成播放器插件，避免版本升级时被插件 API 绑死。
+播放器使用 Video.js 10 的 React preset：直链用 `<Video>`，DASH 用 `<DashVideo>`，HLS 用 hls.js（Safari 走原生 HLS），HLS 动态加载单独 chunk。弹幕层是播放器根节点的兄弟 Canvas，监听 video 时间轴绘制；全屏时拦截 Video.js 内层容器全屏，改为让 `.hili-player` 整体进入全屏，Canvas 和控件一起铺满。清晰度菜单由 preset 的 quality 功能提供，直链/HLS 在侧栏切换。
 
 ## 已知取舍
 
-- 中文全文检索不依赖 zhparser。`tsvector` 用 `simple` 字典，中文靠 pg_trgm 的 `ILIKE` 兜底。装了 zhparser 后可以加一列，不动现有接口。
+- 搜索排序目前用 `ILIKE` 分层（标题完全、前缀、包含、作者、简介），`videos.search_vec` 和 pg_trgm 索引已经预留在迁移里，但查询还没切到全文检索；装了 zhparser 后可继续换实现不动接口。
 - 限流在单进程内存里。多实例部署要换成 Redis，接口形状已经按“按 key 计数”写好。
 - 静态前端由 Go 直接服务。CDN 部署时把 `server.static_dir` 指到空目录，前面挂反向代理即可。
-- 审计日志默认永久保存。保留天数已经在 `site_settings` 里，清理任务待做。
+- 审计日志默认永久保存；保留天数在 `site_settings` 里，调度器每 6 小时清理一次，后台也能手动触发。
+- 解析预览缓存和流刷新去重都是单进程内存状态；多实例部署时解析预览需要外部存储，流刷新仍由数据库租约兜底。

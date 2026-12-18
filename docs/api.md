@@ -1202,12 +1202,10 @@ X-Api-Key2: hk1_...
 
 ### `GET /api/v1/public/site`
 
-与 `GET /api/site` 相同，受 3 次/分钟/IP 限制。后续会在这里加稿件统计、排行等公开读取接口，写入永远不在这一组。
+与 `GET /api/site` 相同，受 3 次/分钟/IP 限制。写入永远不在这一组；统计、排行、搜索等公开读取仍在 `/api/*`，如需稳定的外部 v1 契约可再复制到这一组。
 
-## 计划中
+## 已提供但不在公开 v1 组
 
-以下接口尚未实现，路径先占位：
-
-- `GET /api/feed`：按画像推荐。
+- `GET /api/videos?q=&type=`：首页流和搜索，匿名可读，登录可带画像降权。
 - `GET /api/rank`：local_heat 与 total_heat 双榜。
-- `GET /api/search/suggest`：搜索建议与最近搜索。
+- `GET /api/search/suggest?q=`：搜索建议。
