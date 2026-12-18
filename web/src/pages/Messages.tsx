@@ -22,10 +22,13 @@ import {
   request,
   type ConversationSummary,
   type DirectMessage,
+  type Emoji,
   type MessageThread,
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AvatarImage, ErrorLine } from "../components/ui";
+import { CommentText } from "../components/CommentText";
+import { EmojiPicker } from "../components/EmojiPicker";
 import { useDocumentTitle } from "../lib/title";
 
 function pad(value: number) {
@@ -87,6 +90,7 @@ export default function Messages() {
   const [loadingThread, setLoadingThread] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [content, setContent] = useState("");
+  const [emojis, setEmojis] = useState<Emoji[]>([]);
   const [sending, setSending] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -111,6 +115,19 @@ export default function Messages() {
   useEffect(() => {
     loadConversations();
   }, [loadConversations]);
+
+  useEffect(() => {
+    if (!current) return;
+    let alive = true;
+    request<{ items: Emoji[] }>("/api/emojis", { token: current.token, profileId })
+      .then((data) => {
+        if (alive) setEmojis(data.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [current, profileId]);
 
   useEffect(() => {
     if (!current || !activeUID) {
@@ -190,6 +207,12 @@ export default function Messages() {
     } finally {
       setSending(false);
     }
+  }
+
+  function insertEmoji(name: string) {
+    const token = `:${name}: `;
+    setContent((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${token}`);
+    inputRef.current?.focus();
   }
 
   function onComposerKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -345,7 +368,9 @@ export default function Messages() {
                         </div>
                       )}
                       <div className="message-row" data-mine={msg.mine}>
-                        <div className="message-bubble">{msg.body}</div>
+                        <div className="message-bubble">
+                          <CommentText content={msg.body} emojis={emojis} />
+                        </div>
                         <span className="message-time">{formatClock(msg.created_at)}</span>
                       </div>
                     </Fragment>
@@ -355,6 +380,7 @@ export default function Messages() {
 
               <form className="message-form" ref={formRef} onSubmit={submitMessage}>
                 <div className="composer-box">
+                  <EmojiPicker emojis={emojis} onPick={insertEmoji} />
                   <textarea
                     ref={inputRef}
                     className="composer-input"

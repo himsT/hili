@@ -21,6 +21,20 @@ vi.mock("../lib/api", async (importOriginal) => {
   return {
     ...actual,
     request: vi.fn((path: string, opts?: { method?: string; body?: { content?: string } }) => {
+      if (path === "/api/emojis") {
+        return Promise.resolve({
+          items: [
+            {
+              id: 1,
+              name: "smile",
+              url: "https://example.test/smile.png",
+              is_public: true,
+              is_mine: false,
+              created_at: "2026-12-18T09:00:00Z",
+            },
+          ],
+        });
+      }
       if (path === "/api/messages") {
         return Promise.resolve({
           unread: 1,
@@ -50,7 +64,7 @@ vi.mock("../lib/api", async (importOriginal) => {
         return Promise.resolve({
           user: { uid: 2, username: "bob", avatar_url: null },
           messages: [
-            { id: 1, mine: false, body: "hi back", created_at: "2026-12-18T10:00:00Z" },
+            { id: 1, mine: false, body: "hi back :smile:", created_at: "2026-12-18T10:00:00Z" },
           ],
         });
       }
@@ -81,9 +95,10 @@ describe("Messages page", () => {
     expect(screen.getByText("选一个对话")).toBeTruthy();
   });
 
-  it("opens a thread and sends a message", async () => {
+  it("opens a thread, renders emoji and sends a message", async () => {
     renderAt("/messages/2");
-    expect(await screen.findByText("hi back")).toBeTruthy();
+    expect(await screen.findByText(/hi back/)).toBeTruthy();
+    expect(await screen.findByAltText("smile")).toBeTruthy();
     const input = screen.getByLabelText("消息内容");
     fireEvent.change(input, { target: { value: "new message" } });
     fireEvent.submit(input.closest("form") as HTMLFormElement);

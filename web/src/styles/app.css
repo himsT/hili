@@ -1465,6 +1465,16 @@
   justify-items: end;
 }
 
+.message-bubble p {
+  margin: 0;
+}
+
+.message-bubble .comment-emoji {
+  width: 22px;
+  height: 22px;
+  vertical-align: -5px;
+}
+
 .message-bubble {
   max-width: min(72%, 520px);
   padding: 9px 13px;
@@ -1515,6 +1525,28 @@
 .composer-box:focus-within {
   border-color: var(--ink-3);
   box-shadow: 0 0 0 3px rgba(15, 15, 16, 0.055);
+}
+
+.composer-box .emoji-picker {
+  flex: none;
+}
+
+.composer-box .emoji-picker .btn {
+  height: 36px;
+  padding: 0 8px;
+  color: var(--ink-3);
+}
+
+.composer-box .emoji-add {
+  align-self: center;
+  flex: none;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.composer-box .emoji-pop {
+  right: auto;
+  left: -40px;
 }
 
 .composer-input {
