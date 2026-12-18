@@ -205,7 +205,7 @@ func (s *Server) requireVerifiedEmail() gin.HandlerFunc {
 			return
 		}
 		if enabled && acc.EmailVerifiedAt == nil {
-			fail(c, http.StatusForbidden, "email_unverified", "Verify your email before publishing or interacting")
+			fail(c, http.StatusForbidden, "email_unverified", "请先验证邮箱后再发布或互动")
 			return
 		}
 		c.Next()
@@ -237,7 +237,7 @@ func (s *Server) profileScope() gin.HandlerFunc {
 		profileID, err := s.App.ResolveProfile(ctx, acc.ID, c.GetHeader("X-Profile-Id"))
 		if err != nil {
 			if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
-				fail(c, http.StatusForbidden, "profile_not_found", "Profile not found")
+				fail(c, http.StatusForbidden, "profile_not_found", "画像不存在")
 				return
 			}
 			internal(c, err)
@@ -281,7 +281,7 @@ func (s *Server) apiKeyScope() gin.HandlerFunc {
 		}
 		if s.apiKeyFailures.blocked(c.ClientIP(), time.Now()) {
 			c.Header("Retry-After", "60")
-			fail(c, http.StatusTooManyRequests, "rate_limited", "Too many failed key attempts. Try again in a minute.")
+			fail(c, http.StatusTooManyRequests, "rate_limited", "密钥尝试失败次数过多，请一分钟后再试")
 			c.Abort()
 			return
 		}
@@ -374,7 +374,7 @@ func (s *Server) rateLimit(kind string, perMinute int) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !l.allow(kind+":"+c.ClientIP(), time.Now()) {
 			c.Header("Retry-After", "60")
-			fail(c, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
+			fail(c, http.StatusTooManyRequests, "rate_limited", "请求过于频繁，请一分钟后再试")
 			c.Abort()
 			return
 		}

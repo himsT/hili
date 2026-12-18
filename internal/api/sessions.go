@@ -19,7 +19,7 @@ func (s *Server) listSessions(c *gin.Context) {
 func (s *Server) revokeSession(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil || id == uuid.Nil {
-		fail(c, http.StatusBadRequest, "invalid_id", "Session id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "会话 ID 无效")
 		return
 	}
 	acc := currentAccount(c)

@@ -38,7 +38,7 @@ func (s *Server) createEmoji(c *gin.Context) {
 func (s *Server) deleteEmoji(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Emoji id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "表情 ID 无效")
 		return
 	}
 	acc := currentAccount(c)

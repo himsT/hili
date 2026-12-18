@@ -34,7 +34,7 @@ func (s *Server) notificationUnread(c *gin.Context) {
 func (s *Server) readNotification(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Notification id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "通知 ID 无效")
 		return
 	}
 	if err := s.App.MarkNotificationRead(c.Request.Context(), id); err != nil {

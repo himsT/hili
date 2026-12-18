@@ -107,7 +107,7 @@ type spaceFrameView struct {
 func (s *Server) spaceFrame(c *gin.Context) {
 	uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || uid <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
 		return
 	}
 	space, err := s.App.UserSpace(c.Request.Context(), uid)

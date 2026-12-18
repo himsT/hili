@@ -12,7 +12,7 @@ import (
 func (s *Server) userSpace(c *gin.Context) {
 	uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || uid <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
 		return
 	}
 	space, err := s.App.UserSpace(c.Request.Context(), uid)
@@ -32,7 +32,7 @@ func (s *Server) userSpace(c *gin.Context) {
 func (s *Server) userVideos(c *gin.Context) {
 	uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || uid <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
 		return
 	}
 	page := queryInt(c, "page", 1)
@@ -54,7 +54,7 @@ func (s *Server) followList(kind string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 		if err != nil || uid <= 0 {
-			fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+			fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
 			return
 		}
 		page := queryInt(c, "page", 1)
@@ -72,7 +72,7 @@ func (s *Server) followList(kind string) gin.HandlerFunc {
 func (s *Server) toggleFollow(c *gin.Context) {
 	targetUID, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || targetUID <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
 		return
 	}
 	acc := currentAccount(c)

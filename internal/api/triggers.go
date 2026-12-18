@@ -57,7 +57,7 @@ func (s *Server) createTrigger(c *gin.Context) {
 func (s *Server) updateTrigger(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Rule id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "规则 ID 无效")
 		return
 	}
 	in, ok := triggerBody(c)
@@ -76,7 +76,7 @@ func (s *Server) updateTrigger(c *gin.Context) {
 func (s *Server) deleteTrigger(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Rule id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "规则 ID 无效")
 		return
 	}
 	acc := currentAccount(c)

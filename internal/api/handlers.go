@@ -19,7 +19,7 @@ func bind(c *gin.Context, dst any) bool {
 	dec := json.NewDecoder(c.Request.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		fail(c, http.StatusBadRequest, "invalid_body", "Request body is not valid JSON")
+		fail(c, http.StatusBadRequest, "invalid_body", "请求内容不是有效的 JSON")
 		return false
 	}
 	return true
@@ -198,7 +198,7 @@ func (s *Server) changeGlobalSettings(c *gin.Context) {
 func parseSlot(c *gin.Context) (int, bool) {
 	slot, err := strconv.Atoi(c.Param("slot"))
 	if err != nil || (slot != 1 && slot != 2) {
-		fail(c, http.StatusBadRequest, "invalid_slot", "Key slot must be 1 or 2")
+		fail(c, http.StatusBadRequest, "invalid_slot", "密钥槽位只能是 1 或 2")
 		return 0, false
 	}
 	return slot, true
@@ -303,7 +303,7 @@ func (s *Server) createProfile(c *gin.Context) {
 func parseProfileID(c *gin.Context) (uuid.UUID, bool) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		fail(c, http.StatusBadRequest, "invalid_id", "Profile id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "画像 ID 无效")
 		return uuid.Nil, false
 	}
 	return id, true
@@ -370,7 +370,7 @@ func (s *Server) adminUpdateSettings(c *gin.Context) {
 	profileID, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id"))
 	if err != nil {
 		if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
-			fail(c, http.StatusForbidden, "profile_not_found", "Profile not found")
+			fail(c, http.StatusForbidden, "profile_not_found", "画像不存在")
 			return
 		}
 		internal(c, err)

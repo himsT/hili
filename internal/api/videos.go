@@ -29,7 +29,7 @@ func parseFailureCode(err error) string {
 func parseVideoID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Video id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "稿件 ID 无效")
 		return 0, false
 	}
 	return id, true
@@ -70,7 +70,7 @@ func (s *Server) publishVideo(c *gin.Context) {
 	if body.PublishAt != nil && strings.TrimSpace(*body.PublishAt) != "" {
 		t, err := time.Parse(time.RFC3339, *body.PublishAt)
 		if err != nil {
-			fail(c, http.StatusBadRequest, "invalid_time", "publish_at must be RFC3339")
+			fail(c, http.StatusBadRequest, "invalid_time", "定时发布时间格式不正确，需为 RFC3339")
 			return
 		}
 		publishAt = &t
@@ -80,7 +80,7 @@ func (s *Server) publishVideo(c *gin.Context) {
 	profileID, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id"))
 	if err != nil {
 		if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
-			fail(c, http.StatusForbidden, "profile_not_found", "Profile not found")
+			fail(c, http.StatusForbidden, "profile_not_found", "画像不存在")
 			return
 		}
 		internal(c, err)
@@ -140,7 +140,7 @@ func (s *Server) publishPost(c *gin.Context) {
 	if body.PublishAt != nil && strings.TrimSpace(*body.PublishAt) != "" {
 		t, err := time.Parse(time.RFC3339, *body.PublishAt)
 		if err != nil {
-			fail(c, http.StatusBadRequest, "invalid_time", "publish_at must be RFC3339")
+			fail(c, http.StatusBadRequest, "invalid_time", "定时发布时间格式不正确，需为 RFC3339")
 			return
 		}
 		publishAt = &t
@@ -196,7 +196,7 @@ func (s *Server) updatePost(c *gin.Context) {
 	if body.PublishAt != nil && strings.TrimSpace(*body.PublishAt) != "" {
 		t, err := time.Parse(time.RFC3339, *body.PublishAt)
 		if err != nil {
-			fail(c, http.StatusBadRequest, "invalid_time", "publish_at must be RFC3339")
+			fail(c, http.StatusBadRequest, "invalid_time", "定时发布时间格式不正确，需为 RFC3339")
 			return
 		}
 		publishAt = &t
@@ -248,7 +248,7 @@ func (s *Server) publicFeed(c *gin.Context) {
 	switch contentType {
 	case "", "video", "text", "image_text":
 	default:
-		fail(c, http.StatusBadRequest, "invalid_type", "Content type is not valid")
+		fail(c, http.StatusBadRequest, "invalid_type", "内容类型无效")
 		return
 	}
 	var items []app.FeedVideo
@@ -309,12 +309,12 @@ func (s *Server) manifest(c *gin.Context) {
 	name := c.Param("file")
 	raw := strings.TrimSuffix(name, ".mpd")
 	if raw == name || raw == "" {
-		fail(c, http.StatusNotFound, "not_found", "Not found")
+		fail(c, http.StatusNotFound, "not_found", "内容不存在")
 		return
 	}
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusNotFound, "not_found", "Not found")
+		fail(c, http.StatusNotFound, "not_found", "内容不存在")
 		return
 	}
 	duration, parts, err := s.App.ManifestParts(c.Request.Context(), id)
@@ -339,7 +339,7 @@ func (s *Server) stream(c *gin.Context) {
 	quality := c.Param("quality")
 	kind := c.Param("kind")
 	if quality == "" || (kind != "video" && kind != "audio") {
-		fail(c, http.StatusNotFound, "not_found", "Not found")
+		fail(c, http.StatusNotFound, "not_found", "内容不存在")
 		return
 	}
 
@@ -351,7 +351,7 @@ func (s *Server) stream(c *gin.Context) {
 	if payload := c.Query("u"); payload != "" || c.Query("s") != "" {
 		child, ok := verifyHLSSignature(s.Cfg.Auth.JWTSecret, id, quality, kind, payload, c.Query("s"))
 		if !ok {
-			fail(c, http.StatusForbidden, "invalid_signature", "Stream link is not valid")
+			fail(c, http.StatusForbidden, "invalid_signature", "播放链接无效")
 			return
 		}
 		target.URL = child
@@ -367,11 +367,11 @@ func (s *Server) stream(c *gin.Context) {
 		switch {
 		case errors.As(err, &blocked):
 			s.App.MarkStreamBlocked(c.Request.Context(), target.RowID)
-			fail(c, http.StatusServiceUnavailable, "source_blocked", "The source is temporarily unavailable")
+			fail(c, http.StatusServiceUnavailable, "source_blocked", "源站暂时不可用")
 		case errors.Is(err, netguard.ErrBlockedURL), errors.Is(err, netguard.ErrBlockedHost):
-			fail(c, http.StatusBadGateway, "source_blocked", "The source address is not allowed")
+			fail(c, http.StatusBadGateway, "source_blocked", "源站地址不被允许")
 		default:
-			fail(c, http.StatusBadGateway, "source_error", "Could not reach the source")
+			fail(c, http.StatusBadGateway, "source_error", "无法连接源站")
 		}
 		return
 	}
@@ -379,12 +379,12 @@ func (s *Server) stream(c *gin.Context) {
 
 	if isHLSManifest(target.URL, resp.Header.Get("Content-Type")) {
 		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-			fail(c, http.StatusBadGateway, "source_error", "Could not read the HLS manifest")
+			fail(c, http.StatusBadGateway, "source_error", "无法读取 HLS 清单")
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		if err != nil {
-			fail(c, http.StatusBadGateway, "source_error", "Could not read the HLS manifest")
+			fail(c, http.StatusBadGateway, "source_error", "无法读取 HLS 清单")
 			return
 		}
 		rewritten := rewriteHLSManifest(body, target.URL, func(child string) string {
@@ -488,7 +488,7 @@ func (s *Server) library(c *gin.Context) {
 	default:
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || id <= 0 {
-			fail(c, http.StatusBadRequest, "invalid_group", "Group id is not valid")
+			fail(c, http.StatusBadRequest, "invalid_group", "分组 ID 无效")
 			return
 		}
 		groupID = &id
@@ -588,7 +588,7 @@ func (s *Server) postComment(c *gin.Context) {
 func (s *Server) toggleCommentLike(c *gin.Context) {
 	commentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || commentID <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Comment id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "评论 ID 无效")
 		return
 	}
 	acc := currentAccount(c)
@@ -603,7 +603,7 @@ func (s *Server) toggleCommentLike(c *gin.Context) {
 func (s *Server) deleteComment(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Comment id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "评论 ID 无效")
 		return
 	}
 	acc := currentAccount(c)

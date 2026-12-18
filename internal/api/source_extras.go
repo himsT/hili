@@ -21,7 +21,7 @@ func (s *Server) sourceComments(c *gin.Context) {
 			handleErr(c, err)
 			return
 		}
-		fail(c, http.StatusBadGateway, "source_error", "Source comments are temporarily unavailable")
+		fail(c, http.StatusBadGateway, "source_error", "源评论暂时无法读取")
 		return
 	}
 	c.Header("Cache-Control", "public, max-age=60")
@@ -39,7 +39,7 @@ func (s *Server) sourceDanmaku(c *gin.Context) {
 			handleErr(c, err)
 			return
 		}
-		fail(c, http.StatusBadGateway, "source_error", "Source danmaku is temporarily unavailable")
+		fail(c, http.StatusBadGateway, "source_error", "源弹幕暂时无法读取")
 		return
 	}
 	c.Header("Cache-Control", "public, max-age=60")

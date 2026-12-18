@@ -190,7 +190,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 		r.StaticFile("/icon-512.png", cfg.Server.StaticDir+"/icon-512.png")
 		r.NoRoute(func(c *gin.Context) {
 			if strings.HasPrefix(c.Request.URL.Path, "/api/") {
-				fail(c, http.StatusNotFound, "not_found", "Not found")
+				fail(c, http.StatusNotFound, "not_found", "内容不存在")
 				return
 			}
 			c.Header("Cache-Control", "no-cache")
@@ -265,7 +265,7 @@ func (s *Server) health(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.App.DB.App.Ping(ctx); err != nil {
-		fail(c, http.StatusServiceUnavailable, "database", "Database unavailable")
+		fail(c, http.StatusServiceUnavailable, "database", "数据库暂时不可用")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "time": time.Now().UTC()})

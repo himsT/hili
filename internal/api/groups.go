@@ -47,7 +47,7 @@ func (s *Server) createGroup(c *gin.Context) {
 func (s *Server) renameGroup(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Group id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "分组 ID 无效")
 		return
 	}
 	var body struct {
@@ -67,7 +67,7 @@ func (s *Server) renameGroup(c *gin.Context) {
 func (s *Server) deleteGroup(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Group id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "分组 ID 无效")
 		return
 	}
 	acc := currentAccount(c)
@@ -81,7 +81,7 @@ func (s *Server) deleteGroup(c *gin.Context) {
 func (s *Server) assignFavoriteGroup(c *gin.Context) {
 	videoID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || videoID <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Video id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "稿件 ID 无效")
 		return
 	}
 	var body struct {
@@ -102,7 +102,7 @@ func (s *Server) assignFavoriteGroup(c *gin.Context) {
 func (s *Server) assignFollowGroup(c *gin.Context) {
 	targetUID, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || targetUID <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
 		return
 	}
 	var body struct {

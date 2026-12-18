@@ -26,16 +26,16 @@ func fail(c *gin.Context, status int, code, message string) {
 func unauthorized(c *gin.Context) {
 	// One message for missing token, bad signature, wrong key and disabled
 	// account. Callers learn nothing about which part failed.
-	fail(c, http.StatusUnauthorized, "unauthorized", "Unauthorized")
+	fail(c, http.StatusUnauthorized, "unauthorized", "请先登录")
 }
 
 func forbidden(c *gin.Context) {
-	fail(c, http.StatusForbidden, "forbidden", "Forbidden")
+	fail(c, http.StatusForbidden, "forbidden", "没有权限")
 }
 
 func internal(c *gin.Context, err error) {
 	log.Printf("%s %s: %v", c.Request.Method, c.Request.URL.Path, err)
-	fail(c, http.StatusInternalServerError, "internal", "Something went wrong")
+	fail(c, http.StatusInternalServerError, "internal", "服务器出错了，请稍后再试")
 }
 
 func handleErr(c *gin.Context, err error) {
@@ -58,9 +58,9 @@ func handleErr(c *gin.Context, err error) {
 	case errors.Is(err, app.ErrForbidden):
 		forbidden(c)
 	case errors.Is(err, app.ErrNotFound):
-		fail(c, http.StatusNotFound, "not_found", "Not found")
+		fail(c, http.StatusNotFound, "not_found", "内容不存在")
 	case errors.Is(err, app.ErrConflict), errors.Is(err, app.ErrSetupDone):
-		fail(c, http.StatusConflict, "conflict", "Already completed")
+		fail(c, http.StatusConflict, "conflict", "操作已经完成")
 	default:
 		internal(c, err)
 	}

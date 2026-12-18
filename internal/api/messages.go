@@ -25,7 +25,7 @@ func (s *Server) listConversations(c *gin.Context) {
 func (s *Server) openThread(c *gin.Context) {
 	uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || uid <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "User id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "用户 ID 无效")
 		return
 	}
 	thread, err := s.App.OpenThread(c.Request.Context(), currentAccount(c).ID, currentProfile(c), uid)
@@ -39,7 +39,7 @@ func (s *Server) openThread(c *gin.Context) {
 func (s *Server) sendMessage(c *gin.Context) {
 	uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 	if err != nil || uid <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "User id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "用户 ID 无效")
 		return
 	}
 	var body struct {

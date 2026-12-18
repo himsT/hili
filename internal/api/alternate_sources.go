@@ -35,7 +35,7 @@ func (s *Server) deleteAlternateSource(c *gin.Context) {
 	}
 	sourceID, err := strconv.ParseInt(c.Param("sourceID"), 10, 64)
 	if err != nil || sourceID <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Source id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "源 ID 无效")
 		return
 	}
 	acc := currentAccount(c)

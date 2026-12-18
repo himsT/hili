@@ -16,7 +16,7 @@ func (s *Server) adminProfileID(c *gin.Context) (uuid.UUID, bool) {
 	profileID, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id"))
 	if err != nil {
 		if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
-			fail(c, http.StatusForbidden, "profile_not_found", "Profile not found")
+			fail(c, http.StatusForbidden, "profile_not_found", "画像不存在")
 			return uuid.Nil, false
 		}
 		internal(c, err)
@@ -40,7 +40,7 @@ func (s *Server) adminSetUserBan(disabled bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		uid, err := strconv.ParseInt(c.Param("uid"), 10, 64)
 		if err != nil || uid <= 0 {
-			fail(c, http.StatusBadRequest, "invalid_uid", "User id is not valid")
+			fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
 			return
 		}
 		profileID, ok := s.adminProfileID(c)
@@ -92,7 +92,7 @@ func (s *Server) adminVideos(c *gin.Context) {
 func (s *Server) adminSetVideoVisibility(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Video id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "稿件 ID 无效")
 		return
 	}
 	var body struct {
@@ -148,7 +148,7 @@ func (s *Server) adminComments(c *gin.Context) {
 func (s *Server) adminDeleteComment(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		fail(c, http.StatusBadRequest, "invalid_id", "Comment id is not valid")
+		fail(c, http.StatusBadRequest, "invalid_id", "评论 ID 无效")
 		return
 	}
 	profileID, ok := s.adminProfileID(c)
