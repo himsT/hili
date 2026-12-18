@@ -160,6 +160,12 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	res.Body.Close()
 
+	res = get("/api/me/triggers", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("trigger rules = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
 	res = get("/api/admin/users", session.Token)
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("non-admin admin route = %d", res.StatusCode)
