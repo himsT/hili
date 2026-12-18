@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27.5"
           cache: true
@@ -60,7 +60,7 @@ jobs:
       HILI_TEST_ADMIN_URL: postgres://hili_admin:hili_admin_test@127.0.0.1:5432/hili?sslmode=disable
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27.5"
           cache: true
