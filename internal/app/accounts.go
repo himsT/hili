@@ -51,6 +51,7 @@ type Profile struct {
 
 type Session struct {
 	Token            string    `json:"token"`
+	SessionID        uuid.UUID `json:"session_id"`
 	Account          *Account  `json:"account"`
 	Profiles         []Profile `json:"profiles"`
 	DefaultProfileID uuid.UUID `json:"default_profile_id"`
@@ -106,7 +107,7 @@ func (a *App) AccountByUID(ctx context.Context, uid int64) (*Account, error) {
 	return acc, err
 }
 
-func (a *App) Register(ctx context.Context, in RegisterInput, ip string) (*Session, error) {
+func (a *App) Register(ctx context.Context, in RegisterInput, ip, userAgent string) (*Session, error) {
 	if err := auth.ValidUsername(in.Username); err != nil {
 		return nil, Invalid(err.Error())
 	}
@@ -196,10 +197,10 @@ func (a *App) Register(ctx context.Context, in RegisterInput, ip string) (*Sessi
 			log.Printf("send verification email: %v", err)
 		}
 	}
-	return a.sessionFor(ctx, acc, profileID)
+	return a.sessionFor(ctx, acc, profileID, ip, userAgent)
 }
 
-func (a *App) Login(ctx context.Context, username, password, ip string) (*Session, error) {
+func (a *App) Login(ctx context.Context, username, password, ip, userAgent string) (*Session, error) {
 	username = strings.TrimSpace(username)
 	acc, err := scanAccount(a.DB.App.QueryRow(ctx,
 		`SELECT `+accountColumns+` FROM accounts WHERE lower(username) = lower($1)`, username))
@@ -225,21 +226,28 @@ func (a *App) Login(ctx context.Context, username, password, ip string) (*Sessio
 	}
 	_ = a.logScoped(ctx, acc.ID, profileID, "account.login", "account", acc.ID,
 		map[string]any{}, ip)
-	return a.sessionFor(ctx, acc, profileID)
+	return a.sessionFor(ctx, acc, profileID, ip, userAgent)
 }
 
-func (a *App) sessionFor(ctx context.Context, acc *Account, profileID uuid.UUID) (*Session, error) {
+func (a *App) sessionFor(ctx context.Context, acc *Account, profileID uuid.UUID, ip, userAgent string) (*Session, error) {
 	profiles, err := a.ListProfiles(ctx, acc.ID)
 	if err != nil {
 		return nil, err
 	}
+	sessionID, err := a.createSession(ctx, acc.ID, acc.TokenVersion, ip, userAgent)
+	if err != nil {
+		return nil, err
+	}
 	token, err := auth.IssueToken(a.Cfg.Auth.JWTSecret, a.Cfg.Auth.TokenTTL(),
-		acc.ID, acc.UID, acc.TokenVersion)
+		acc.ID, acc.UID, acc.TokenVersion, sessionID.String())
 	if err != nil {
 		return nil, err
 	}
 	acc.PasswordHash = ""
-	return &Session{Token: token, Account: acc, Profiles: profiles, DefaultProfileID: profileID}, nil
+	return &Session{
+		Token: token, SessionID: sessionID, Account: acc,
+		Profiles: profiles, DefaultProfileID: profileID,
+	}, nil
 }
 
 func (a *App) defaultProfileID(ctx context.Context, accountID int64) (uuid.UUID, error) {
@@ -307,26 +315,26 @@ func (a *App) ChangeUsername(ctx context.Context, accountID int64, profileID uui
 	return a.AccountByID(ctx, accountID)
 }
 
-func (a *App) ChangePassword(ctx context.Context, accountID int64, profileID uuid.UUID, oldPassword, newPassword, ip string) (string, error) {
+func (a *App) ChangePassword(ctx context.Context, accountID int64, profileID uuid.UUID, oldPassword, newPassword, ip, userAgent string) (string, uuid.UUID, error) {
 	if err := auth.ValidPassword(newPassword); err != nil {
-		return "", Invalid(err.Error())
+		return "", uuid.Nil, Invalid(err.Error())
 	}
 	acc, err := a.AccountByID(ctx, accountID)
 	if err != nil {
-		return "", err
+		return "", uuid.Nil, err
 	}
 	ok, err := auth.VerifyPassword(oldPassword, acc.PasswordHash)
 	if err != nil || !ok {
-		return "", Invalid("current password is wrong")
+		return "", uuid.Nil, Invalid("current password is wrong")
 	}
 	hash, err := auth.HashPassword(newPassword)
 	if err != nil {
-		return "", err
+		return "", uuid.Nil, err
 	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
-		return "", err
+		return "", uuid.Nil, err
 	}
 	defer tx.Rollback(ctx)
 
@@ -334,16 +342,27 @@ func (a *App) ChangePassword(ctx context.Context, accountID int64, profileID uui
 	if err := tx.QueryRow(ctx,
 		`UPDATE accounts SET password_hash = $2, token_version = token_version + 1, updated_at = now()
 		 WHERE id = $1 RETURNING token_version`, accountID, hash).Scan(&tokenVersion); err != nil {
-		return "", err
+		return "", uuid.Nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE account_sessions SET revoked_at = now()
+		 WHERE account_id = $1 AND revoked_at IS NULL`, accountID); err != nil {
+		return "", uuid.Nil, err
+	}
+	sessionID, err := insertSessionTx(ctx, tx, accountID, tokenVersion, ip, userAgent)
+	if err != nil {
+		return "", uuid.Nil, err
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "account.password_change", "account", accountID,
 		nil, ip); err != nil {
-		return "", err
+		return "", uuid.Nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return "", err
+		return "", uuid.Nil, err
 	}
-	return auth.IssueToken(a.Cfg.Auth.JWTSecret, a.Cfg.Auth.TokenTTL(), accountID, acc.UID, tokenVersion)
+	token, err := auth.IssueToken(a.Cfg.Auth.JWTSecret, a.Cfg.Auth.TokenTTL(),
+		accountID, acc.UID, tokenVersion, sessionID.String())
+	return token, sessionID, err
 }
 
 // MergeGlobalSettings applies a shallow merge patch. A null value removes the

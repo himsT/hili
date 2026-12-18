@@ -16,11 +16,13 @@ import {
   type APIKeyInfo,
   type Emoji,
   type InteractionGroup,
+  type LoginSession,
   type LogEntry,
   type Profile,
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
+import { formatDate } from "../lib/format";
 
 const sections = [
   ["account", "账号"],
@@ -45,6 +47,8 @@ const actionLabels: Record<string, string> = {
   "account.email_change": "修改邮箱",
   "account.reset_password": "重置密码",
   "account.password_reset_request": "申请重置密码",
+  "account.session_revoke": "撤销登录设备",
+  "account.session_revoke_others": "退出其他设备",
   "account.settings_change": "修改设置",
   "apikey.issue": "生成密钥",
   "apikey.delete": "删除密钥",
@@ -56,12 +60,23 @@ const actionLabels: Record<string, string> = {
   "setup.complete": "建立站点",
 };
 
+function sessionLabel(ua: string) {
+  if (!ua) return "未知设备";
+  if (/Edg\//.test(ua)) return "Edge";
+  if (/Chrome\//.test(ua) && !/Chromium/.test(ua)) return "Chrome";
+  if (/Firefox\//.test(ua)) return "Firefox";
+  if (/Safari\//.test(ua) && !/Chrome/.test(ua)) return "Safari";
+  if (/curl/i.test(ua)) return "curl";
+  return ua.slice(0, 40);
+}
+
 export default function Settings() {
   const {
     current,
     profileId,
     site,
     sessions,
+    logout,
     switchAccount,
     selectProfile,
     setAccount,
@@ -114,6 +129,9 @@ export default function Settings() {
   const [emailError, setEmailError] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
   const [sendingVerify, setSendingVerify] = useState(false);
+  const [loginSessions, setLoginSessions] = useState<LoginSession[]>([]);
+  const [sessionsError, setSessionsError] = useState("");
+  const [sessionsBusy, setSessionsBusy] = useState(false);
   const [bio, setBio] = useState("");
   const [upperBg, setUpperBg] = useState("");
   const [lowerBg, setLowerBg] = useState("");
@@ -341,6 +359,24 @@ export default function Settings() {
     loadLogs(1, "");
   }, [loadLogs]);
 
+  const loadLoginSessions = useCallback(async () => {
+    if (!current) return;
+    try {
+      const data = await request<{ items: LoginSession[] }>("/api/me/sessions", {
+        token: current.token,
+        profileId,
+      });
+      setLoginSessions(data.items ?? []);
+      setSessionsError("");
+    } catch (err) {
+      setSessionsError(err instanceof ApiError ? err.message : "读取登录设备失败");
+    }
+  }, [current, profileId]);
+
+  useEffect(() => {
+    loadLoginSessions();
+  }, [loadLoginSessions]);
+
   if (!current) return null;
   const account = current.account;
   const authToken = current.token;
@@ -410,6 +446,45 @@ export default function Settings() {
     }
   }
 
+  async function revokeDevice(id: string, isCurrent: boolean) {
+    if (!window.confirm(isCurrent ? "退出当前设备？需要重新登录。" : "撤销这个设备的登录？")) return;
+    setSessionsBusy(true);
+    try {
+      await request(`/api/me/sessions/${id}`, {
+        method: "DELETE",
+        token: authToken,
+        profileId,
+      });
+      if (isCurrent) logout();
+      else {
+        toast.show("已撤销该设备");
+        await loadLoginSessions();
+      }
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "撤销失败");
+    } finally {
+      setSessionsBusy(false);
+    }
+  }
+
+  async function revokeOtherDevices() {
+    if (!window.confirm("退出其他所有已登录设备？")) return;
+    setSessionsBusy(true);
+    try {
+      const data = await request<{ revoked: number }>("/api/me/sessions", {
+        method: "DELETE",
+        token: authToken,
+        profileId,
+      });
+      toast.show(`已退出 ${data.revoked ?? 0} 个设备`);
+      await loadLoginSessions();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "操作失败");
+    } finally {
+      setSessionsBusy(false);
+    }
+  }
+
   async function savePassword(e: FormEvent) {
     e.preventDefault();
     setPasswordError("");
@@ -419,13 +494,13 @@ export default function Settings() {
     }
     setSavingPassword(true);
     try {
-      const data = await request<{ token: string }>("/api/me/password", {
+      const data = await request<{ token: string; session_id: string }>("/api/me/password", {
         method: "POST",
         token: authToken,
         profileId,
         body: { old_password: oldPassword, new_password: newPassword },
       });
-      setToken(data.token);
+      setToken(data.token, data.session_id);
       setPasswordOpen(false);
       setOldPassword("");
       setNewPassword("");
@@ -839,6 +914,51 @@ export default function Settings() {
                   <Lock size={14} strokeWidth={1.6} />
                   修改密码
                 </button>
+              </div>
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="label">登录设备</div>
+                <p className="desc">撤销后该设备需要重新登录；修改密码也会让其他设备失效。</p>
+              </div>
+              <div className="control">
+                <ErrorLine>{sessionsError}</ErrorLine>
+                <div className="session-list">
+                  {loginSessions.map((item) => (
+                    <div className="session-item" key={item.id}>
+                      <div>
+                        <strong>
+                          {sessionLabel(item.user_agent)}
+                          {item.current && <span className="tag">当前</span>}
+                        </strong>
+                        <span className="hint">
+                          {item.ip || "未知 IP"} · 最近 {formatDate(item.last_seen_at)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        disabled={sessionsBusy}
+                        onClick={() => revokeDevice(item.id, item.current)}
+                      >
+                        {item.current ? "退出" : "撤销"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                {loginSessions.some((item) => !item.current) && (
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={sessionsBusy}
+                      onClick={revokeOtherDevices}
+                    >
+                      退出其他设备
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 

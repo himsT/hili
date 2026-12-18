@@ -22,6 +22,7 @@ export type Profile = {
 
 export type Session = {
   token: string;
+  session_id: string;
   account: Account;
   profiles: Profile[];
   default_profile_id: string;
@@ -33,6 +34,15 @@ export type Site = {
   personalized_feed_enabled: boolean;
   email_verification_enabled: boolean;
   setup_required: boolean;
+};
+
+export type LoginSession = {
+  id: string;
+  user_agent: string;
+  ip: string;
+  created_at: string;
+  last_seen_at: string;
+  current: boolean;
 };
 
 export type APIKeyInfo = {

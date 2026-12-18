@@ -100,6 +100,9 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	me := r.Group("/api", s.requireAuth(), s.profileScope())
 	me.GET("/me", s.me)
+	me.GET("/me/sessions", s.listSessions)
+	me.DELETE("/me/sessions", s.revokeOtherSessions)
+	me.DELETE("/me/sessions/:id", s.revokeSession)
 	me.PATCH("/me/username", s.changeUsername)
 	me.PATCH("/me/email", s.updateEmail)
 	me.POST("/me/verify-email/resend", s.resendVerification)

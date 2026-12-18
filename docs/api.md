@@ -122,7 +122,7 @@ X-Api-Key2: hk1_...
 { "username": "user", "password": "..." }
 ```
 
-成功返回与注册相同的结构。失败一律 `401 unauthorized`。
+成功返回与注册相同的结构，额外带 `session_id`。JWT 里带会话 ID，撤销设备后旧令牌立即失效。失败一律 `401 unauthorized`。
 
 ### `POST /api/auth/verify-email`
 
@@ -165,6 +165,33 @@ X-Api-Key2: hk1_...
   "default_profile_id": "uuid"
 }
 ```
+
+### `GET /api/me/sessions`
+
+需要 Bearer 令牌和画像。返回当前账号未撤销的登录会话，按最近活动倒序。
+
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "user_agent": "Mozilla/5.0 ...",
+      "ip": "203.0.113.10",
+      "created_at": "...",
+      "last_seen_at": "...",
+      "current": true
+    }
+  ]
+}
+```
+
+### `DELETE /api/me/sessions/:id`
+
+撤销一个会话。返回 `200 {"revoked": true, "current": false}`。撤销当前会话后，当前令牌下一次请求返回 401。
+
+### `DELETE /api/me/sessions`
+
+撤销除当前会话外的所有设备。返回 `200 {"revoked": 2}`。
 
 ### `PATCH /api/me/email`
 

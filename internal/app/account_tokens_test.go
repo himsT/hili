@@ -81,7 +81,7 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	username := "mail_" + suffix
 	email := username + "@example.test"
 	password := "initial-password-123"
-	session, err := a.Register(ctx, RegisterInput{Username: username, Password: password, Email: email}, "127.0.0.1")
+	session, err := a.Register(ctx, RegisterInput{Username: username, Password: password, Email: email}, "127.0.0.1", "test-agent")
 	if err != nil {
 		t.Fatalf("register: %v", err)
 	}
@@ -128,10 +128,10 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	if err := a.ResetPassword(ctx, resetToken, newPassword, "127.0.0.1"); err != nil {
 		t.Fatalf("reset: %v", err)
 	}
-	if _, err := a.Login(ctx, username, password, "127.0.0.1"); !errors.Is(err, ErrUnauthorized) {
+	if _, err := a.Login(ctx, username, password, "127.0.0.1", "test-agent"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("old password still works: %v", err)
 	}
-	if _, err := a.Login(ctx, username, newPassword, "127.0.0.1"); err != nil {
+	if _, err := a.Login(ctx, username, newPassword, "127.0.0.1", "test-agent"); err != nil {
 		t.Fatalf("new password login: %v", err)
 	}
 	if err := a.ResetPassword(ctx, resetToken, "another-password-789", "127.0.0.1"); err == nil {

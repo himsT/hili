@@ -32,7 +32,7 @@ type SessionContextValue = {
   refresh: () => Promise<void>;
   setAccount: (account: Account) => void;
   setProfiles: (profiles: Profile[]) => void;
-  setToken: (token: string) => void;
+  setToken: (token: string, sessionId?: string) => void;
   reloadSite: () => Promise<void>;
 };
 
@@ -260,11 +260,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const setToken = useCallback(
-    (token: string) => {
+    (token: string, sessionId?: string) => {
       if (!current) return;
       setSessions((prev) => {
         const next = prev.map((s) =>
-          s.account.uid === current.account.uid ? { ...s, token } : s,
+          s.account.uid === current.account.uid
+            ? { ...s, token, ...(sessionId ? { session_id: sessionId } : {}) }
+            : s,
         );
         localStorage.setItem(storage.sessions, JSON.stringify(next));
         return next;

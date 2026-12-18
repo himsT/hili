@@ -23,6 +23,7 @@ type ctxKey string
 const (
 	ctxAccount ctxKey = "account"
 	ctxProfile ctxKey = "profile"
+	ctxSession ctxKey = "session"
 )
 
 func currentAccount(c *gin.Context) *app.Account {
@@ -33,6 +34,23 @@ func currentAccount(c *gin.Context) *app.Account {
 func currentProfile(c *gin.Context) uuid.UUID {
 	v, _ := c.Request.Context().Value(ctxProfile).(uuid.UUID)
 	return v
+}
+
+func currentSession(c *gin.Context) uuid.UUID {
+	v, _ := c.Request.Context().Value(ctxSession).(uuid.UUID)
+	return v
+}
+
+func (s *Server) tokenSessionValid(ctx context.Context, claims *auth.Claims, accountID int64) (uuid.UUID, bool) {
+	sid, err := uuid.Parse(claims.SessionID)
+	if err != nil || sid == uuid.Nil {
+		return uuid.Nil, false
+	}
+	ok, err := s.App.SessionValid(ctx, sid, accountID, claims.TokenVersion)
+	if err != nil || !ok {
+		return uuid.Nil, false
+	}
+	return sid, true
 }
 
 func requestTx(c *gin.Context) pgx.Tx {
@@ -62,7 +80,13 @@ func (s *Server) requireAuth() gin.HandlerFunc {
 			unauthorized(c)
 			return
 		}
+		sessionID, ok := s.tokenSessionValid(c.Request.Context(), claims, accountID)
+		if !ok {
+			unauthorized(c)
+			return
+		}
 		ctx := contextWithAccountValue(c.Request.Context(), acc)
+		ctx = context.WithValue(ctx, ctxSession, sessionID)
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
@@ -109,7 +133,14 @@ func (s *Server) optionalAuth() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		c.Request = c.Request.WithContext(contextWithAccountValue(c.Request.Context(), acc))
+		sessionID, ok := s.tokenSessionValid(c.Request.Context(), claims, accountID)
+		if !ok {
+			c.Next()
+			return
+		}
+		ctx := contextWithAccountValue(c.Request.Context(), acc)
+		ctx = context.WithValue(ctx, ctxSession, sessionID)
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
 }

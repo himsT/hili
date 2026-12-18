@@ -40,7 +40,7 @@ func (a *App) SetupRequired(ctx context.Context) (bool, error) {
 // CompleteSetup creates the first account as the administrator and writes the
 // site name. It is the only write path that does not require a logged-in user,
 // so it locks the accounts table and refuses to run twice.
-func (a *App) CompleteSetup(ctx context.Context, in SetupInput, ip string) (*Session, error) {
+func (a *App) CompleteSetup(ctx context.Context, in SetupInput, ip, userAgent string) (*Session, error) {
 	in.SiteName = strings.TrimSpace(in.SiteName)
 	in.AdminUsername = strings.TrimSpace(in.AdminUsername)
 	in.AdminEmail = strings.TrimSpace(in.AdminEmail)
@@ -126,5 +126,5 @@ func (a *App) CompleteSetup(ctx context.Context, in SetupInput, ip string) (*Ses
 	if err != nil {
 		return nil, err
 	}
-	return a.sessionFor(ctx, acc, profileID)
+	return a.sessionFor(ctx, acc, profileID, ip, userAgent)
 }

@@ -371,4 +371,32 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if active, _ := reaction("favorite"); active {
 		t.Fatal("unfavorite did not deactivate")
 	}
+
+	res = get("/api/me/sessions", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("sessions = %d", res.StatusCode)
+	}
+	var sessions struct {
+		Items []struct {
+			ID      string `json:"id"`
+			Current bool   `json:"current"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&sessions); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if len(sessions.Items) != 1 || !sessions.Items[0].Current {
+		t.Fatalf("sessions = %+v", sessions.Items)
+	}
+	res = send(http.MethodDelete, "/api/me/sessions/"+sessions.Items[0].ID, session.Token, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("revoke session = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = get("/api/me", session.Token)
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("revoked token still works: %d", res.StatusCode)
+	}
+	res.Body.Close()
 }

@@ -267,6 +267,11 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 		accountID, tokenPurposeResetPassword); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE account_sessions SET revoked_at = now()
+		 WHERE account_id = $1 AND revoked_at IS NULL`, accountID); err != nil {
+		return err
+	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "account.reset_password", "account", accountID,
 		map[string]any{}, ip); err != nil {
 		return err

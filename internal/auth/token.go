@@ -11,16 +11,18 @@ import (
 var ErrInvalidToken = errors.New("invalid token")
 
 type Claims struct {
-	UID          int64 `json:"uid"`
-	TokenVersion int   `json:"tv"`
+	UID          int64  `json:"uid"`
+	TokenVersion int    `json:"tv"`
+	SessionID    string `json:"sid"`
 	jwt.RegisteredClaims
 }
 
-func IssueToken(secret string, ttl time.Duration, accountID, uid int64, tokenVersion int) (string, error) {
+func IssueToken(secret string, ttl time.Duration, accountID, uid int64, tokenVersion int, sessionID string) (string, error) {
 	now := time.Now()
 	claims := Claims{
 		UID:          uid,
 		TokenVersion: tokenVersion,
+		SessionID:    sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   strconv.FormatInt(accountID, 10),
 			IssuedAt:  jwt.NewNumericDate(now),

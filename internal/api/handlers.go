@@ -69,7 +69,7 @@ func (s *Server) setupComplete(c *gin.Context) {
 		AdminUsername: body.AdminUsername,
 		AdminPassword: body.AdminPassword,
 		AdminEmail:    body.AdminEmail,
-	}, c.ClientIP())
+	}, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
 		handleErr(c, err)
 		return
@@ -88,7 +88,7 @@ func (s *Server) register(c *gin.Context) {
 	}
 	session, err := s.App.Register(c.Request.Context(), app.RegisterInput{
 		Username: body.Username, Password: body.Password, Email: body.Email,
-	}, c.ClientIP())
+	}, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
 		handleErr(c, err)
 		return
@@ -104,7 +104,8 @@ func (s *Server) login(c *gin.Context) {
 	if !bind(c, &body) {
 		return
 	}
-	session, err := s.App.Login(c.Request.Context(), body.Username, body.Password, c.ClientIP())
+	session, err := s.App.Login(c.Request.Context(), body.Username, body.Password,
+		c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
 		handleErr(c, err)
 		return
@@ -171,13 +172,13 @@ func (s *Server) changePassword(c *gin.Context) {
 	if !bind(c, &body) {
 		return
 	}
-	token, err := s.App.ChangePassword(c.Request.Context(), currentAccount(c).ID,
-		currentProfile(c), body.OldPassword, body.NewPassword, c.ClientIP())
+	token, sessionID, err := s.App.ChangePassword(c.Request.Context(), currentAccount(c).ID,
+		currentProfile(c), body.OldPassword, body.NewPassword, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
 		handleErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"token": token})
+	c.JSON(http.StatusOK, gin.H{"token": token, "session_id": sessionID})
 }
 
 func (s *Server) changeGlobalSettings(c *gin.Context) {

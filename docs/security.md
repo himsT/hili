@@ -46,7 +46,7 @@ CREATE POLICY ... TO hili_app
 ### JWT
 
 - HS256，`iss=hili`，必须有过期时间。
-- 载荷只有账号 ID、UID、`token_version`、签发/过期时间。不放用户名、邮箱、权限。
+- 载荷只有账号 ID、UID、`token_version`、会话 ID、签发/过期时间。不放用户名、邮箱、权限。
 - 每个请求回表加载账号，检查 `disabled_at` 与 `token_version`。改密会递增版本，旧令牌立即失效。
 - 令牌存 localStorage。代价是 XSS 能读走；对策是 CSP、Markdown 过滤、用户 CSS 沙盒，登录态不放 Cookie 所以也没有 CSRF。
 
@@ -119,7 +119,7 @@ CREATE POLICY ... TO hili_app
 
 - 邮箱验证和找回密码已接 SMTP 发信；令牌只存 SHA-256 哈希，验证 24 小时、重置 30 分钟有效且一次性使用。重置密码会递增令牌版本踢掉所有旧登录。站点开启邮箱验证后，未验证账号不能发布、评论、互动、举报或管理分组。`mail.mode = "log"` 只用于本地开发。
 - 管理员封禁/解封已接后台，会递增令牌版本并写审计。
-- 没有登录设备管理，只有“改密踢掉所有旧令牌”。
+- 每次登录在 `account_sessions` 建一条会话记录，JWT 带 `sid`，中间件每次请求用 definer 函数校验会话未撤销；设置页可查看 UA/IP/最近活动，撤销单个设备或退出其他设备。改密会撤销全部旧会话并签发新会话。
 - 没有 CSRF 令牌，因为不用 Cookie。以后如果改 Cookie 会话，必须补。
 - CSP 已上线：默认同源，图片/媒体按源站白名单放行，禁止 object、base 和表单外跳；空间 iframe 单独收紧。
 - 限流是单进程的。
