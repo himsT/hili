@@ -86,7 +86,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const reloadSite = useCallback(async () => {
     const data = await request<Site>("/api/site");
     setSite(data);
-    if (data.site_name) document.title = data.site_name;
+    if (data.site_name && (!document.title || document.title === "正在载入")) {
+      document.title = data.site_name;
+    }
   }, []);
 
   const adopt = useCallback(

@@ -26,6 +26,7 @@ import {
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AvatarImage, ErrorLine } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -90,6 +91,7 @@ export default function Messages() {
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+  useDocumentTitle(thread ? `与 ${thread.user.username} 的私信` : "私信");
 
   const loadConversations = useCallback(async () => {
     if (!current) return;

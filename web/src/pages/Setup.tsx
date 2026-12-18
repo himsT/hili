@@ -4,8 +4,10 @@ import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorLine } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 export default function Setup() {
+  useDocumentTitle("建站引导");
   const { completeSetup, site, current } = useSession();
   const navigate = useNavigate();
   const [step, setStep] = useState(0);

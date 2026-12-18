@@ -5,6 +5,7 @@ import { ApiError, request, type ContinueItem, type FeedVideo } from "../lib/api
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 import { formatDuration } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 export default function Home() {
   const { current, profileId } = useSession();
@@ -14,6 +15,7 @@ export default function Home() {
   const popular = current
     ? (current.account.global_settings ?? {}).personalized_feed === false
     : false;
+  useDocumentTitle(q ? `搜索：${q}` : type === "text" ? "文字稿" : type === "image_text" ? "图文稿" : "首页");
   const [items, setItems] = useState<FeedVideo[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [loading, setLoading] = useState(true);

@@ -4,8 +4,10 @@ import { History as HistoryIcon, Play } from "lucide-react";
 import { ApiError, request, type ContinueItem } from "../lib/api";
 import { useSession } from "../lib/session";
 import { formatDuration } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 export default function History() {
+  useDocumentTitle("观看历史");
   const { current, profileId } = useSession();
   const [items, setItems] = useState<ContinueItem[]>([]);
   const [total, setTotal] = useState(0);

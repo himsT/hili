@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { ArrowLeft, BarChart3 } from "lucide-react";
 import { ApiError, request, type VideoStats } from "../lib/api";
 import { useSession } from "../lib/session";
+import { useDocumentTitle } from "../lib/title";
 
 function heat(value: number): string {
   if (value >= 10000) return `${(value / 10000).toFixed(1)} 万`;
@@ -16,6 +17,7 @@ export default function Stats() {
   const [data, setData] = useState<VideoStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  useDocumentTitle(data ? `稿件数据：${data.video.title}` : "稿件数据");
 
   useEffect(() => {
     if (!current) return;

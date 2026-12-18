@@ -4,6 +4,7 @@ import { Bell, CheckCheck } from "lucide-react";
 import { ApiError, request, type AppNotification } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 function actionText(n: AppNotification): string {
   switch (n.kind) {
@@ -27,6 +28,7 @@ function actionText(n: AppNotification): string {
 }
 
 export default function Notifications() {
+  useDocumentTitle("通知");
   const { current, profileId } = useSession();
   const navigate = useNavigate();
   const [items, setItems] = useState<AppNotification[]>([]);

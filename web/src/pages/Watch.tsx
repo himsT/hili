@@ -33,6 +33,7 @@ import {
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar, ErrorLine } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
 import { ReportDialog } from "../components/ReportDialog";
@@ -123,6 +124,7 @@ export default function Watch() {
   >(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
+  useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
 
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentTotal, setCommentTotal] = useState(0);

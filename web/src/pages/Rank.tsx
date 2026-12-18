@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight, Flame } from "lucide-react";
 import { ApiError, request, type RankItem } from "../lib/api";
 import { formatViews } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 type Board = "local" | "total";
 
@@ -23,6 +24,7 @@ function heat(value: number): string {
 }
 
 export default function Rank() {
+  useDocumentTitle("排行");
   const [board, setBoard] = useState<Board>("local");
   const [local, setLocal] = useState<RankItem[]>([]);
   const [total, setTotal] = useState<RankItem[]>([]);

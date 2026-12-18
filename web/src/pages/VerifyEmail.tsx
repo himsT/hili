@@ -5,6 +5,7 @@ import { ApiError, request } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AuthFrame } from "../components/AuthFrame";
 import { ErrorLine } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 export default function VerifyEmail() {
   const [params] = useSearchParams();
@@ -13,6 +14,7 @@ export default function VerifyEmail() {
   const [state, setState] = useState<"working" | "done" | "error">("working");
   const [error, setError] = useState("");
   const started = useRef(false);
+  useDocumentTitle("邮箱验证");
 
   useEffect(() => {
     if (started.current) return;

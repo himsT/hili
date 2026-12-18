@@ -18,6 +18,7 @@ import {
 import { useSession } from "../lib/session";
 import { ErrorLine } from "../components/ui";
 import { formatCount, formatDuration, formatViews } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 const parseMessages: Record<string, string> = {
   unsafe_url: "这个链接不允许解析，换一条公开的源链接",
@@ -36,6 +37,7 @@ function parseErrorMessage(err: unknown) {
 }
 
 export default function Publish() {
+  useDocumentTitle("发布视频");
   const { current, profileId } = useSession();
   const navigate = useNavigate();
   const [url, setUrl] = useState("");

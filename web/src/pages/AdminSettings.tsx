@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, Save } from "lucide-react";
 import { ApiError, request } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorLine, useToast } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 type SettingRow = {
   key: string;
@@ -143,6 +144,7 @@ export default function AdminSettings() {
   }, [load]);
 
   const isAdmin = current?.account.is_admin === true;
+  useDocumentTitle("全站设置");
 
   const heat = useMemo(() => {
     const raw = values.heat_weights;

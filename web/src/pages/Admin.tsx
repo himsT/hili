@@ -14,10 +14,12 @@ import {
 import { useSession } from "../lib/session";
 import { useToast } from "../components/ui";
 import { formatCount, formatDate } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 type Tab = "users" | "videos" | "comments" | "blocked" | "parse" | "reports";
 
 export default function Admin() {
+  useDocumentTitle("后台");
   const { current, profileId } = useSession();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("users");

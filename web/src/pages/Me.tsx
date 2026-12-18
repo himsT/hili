@@ -19,6 +19,7 @@ import { request, type ContinueItem, type ConversationSummary } from "../lib/api
 import { useSession } from "../lib/session";
 import { AvatarImage } from "../components/ui";
 import { formatDuration } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 type Counts = {
   history: number | null;
@@ -43,6 +44,7 @@ function formatJoined(value: string) {
 }
 
 export default function Me() {
+  useDocumentTitle("我的");
   const { current, profileId } = useSession();
   const [counts, setCounts] = useState<Counts>(emptyCounts);
   const [recent, setRecent] = useState<ContinueItem[]>([]);

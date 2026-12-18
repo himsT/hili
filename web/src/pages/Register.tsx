@@ -5,6 +5,7 @@ import { ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AuthFrame } from "../components/AuthFrame";
 import { ErrorLine } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 export default function Register() {
   const { register, site } = useSession();
@@ -18,6 +19,7 @@ export default function Register() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useDocumentTitle(adding ? "追加账号" : "注册");
   const closed = site?.registration_open === false;
 
   async function submit(e: FormEvent) {

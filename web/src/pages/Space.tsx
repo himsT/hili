@@ -26,6 +26,7 @@ import { AvatarImage, ErrorLine, Modal } from "../components/ui";
 import { VideoCard } from "../components/VideoCard";
 import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 function background(value: unknown): CSSProperties | undefined {
   if (typeof value !== "string" || value.trim() === "") return undefined;
@@ -145,6 +146,7 @@ export default function Space() {
   const [editCss, setEditCss] = useState("");
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  useDocumentTitle(space?.user.username ?? "");
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);

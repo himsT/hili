@@ -10,6 +10,7 @@ import {
 import { ApiError, request, type Video } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorLine } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 type PostType = "text" | "image_text";
 
@@ -30,6 +31,7 @@ function toLocalInput(value: string) {
 }
 
 export default function PublishPost() {
+  useDocumentTitle("发布文字或图文");
   const { current, profileId } = useSession();
   const navigate = useNavigate();
   const { id } = useParams();

@@ -24,6 +24,7 @@ import {
 import { useSession } from "../lib/session";
 import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
 import { formatDate } from "../lib/format";
+import { useDocumentTitle } from "../lib/title";
 
 const sections = [
   ["account", "账号"],
@@ -91,6 +92,7 @@ export default function Settings() {
   } = useSession();
   const toast = useToast();
   const location = useLocation();
+  useDocumentTitle("设置");
 
   const [active, setActive] = useState<SectionId>("account");
   const [username, setUsername] = useState(current?.account.username ?? "");

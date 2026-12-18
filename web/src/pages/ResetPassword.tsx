@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { ApiError, request } from "../lib/api";
 import { AuthFrame } from "../components/AuthFrame";
 import { ErrorLine } from "../components/ui";
+import { useDocumentTitle } from "../lib/title";
 
 export default function ResetPassword() {
   const [params] = useSearchParams();
@@ -14,6 +15,7 @@ export default function ResetPassword() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  useDocumentTitle("重置密码");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
