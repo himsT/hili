@@ -58,6 +58,13 @@ func requestTx(c *gin.Context) pgx.Tx {
 	return tx
 }
 
+func noStore() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+		c.Next()
+	}
+}
+
 func (s *Server) requireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := bearer(c.GetHeader("Authorization"))

@@ -150,6 +150,9 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("login = %d", res.StatusCode)
 	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("login cache control = %q", cc)
+	}
 	var session struct {
 		Token string `json:"token"`
 	}

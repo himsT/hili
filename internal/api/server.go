@@ -42,7 +42,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/health", s.health)
 	r.GET("/api/site", s.site)
 	r.GET("/api/setup/status", s.setupStatus)
-	r.POST("/api/setup", s.rateLimit("setup", 5), s.setupComplete)
+	r.POST("/api/setup", noStore(), s.rateLimit("setup", 5), s.setupComplete)
 
 	r.GET("/api/users/:uid", s.optionalAuth(), s.optionalProfileScope(), s.userSpace)
 	r.GET("/api/users/:uid/following", s.optionalAuth(), s.optionalProfileScope(), s.followList("following"))
@@ -63,11 +63,11 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/stream/:id/:quality/:kind", s.stream)
 	r.HEAD("/api/stream/:id/:quality/:kind", s.stream)
 
-	authRoutes := r.Group("/api/auth", s.rateLimit("auth", 10))
+	authRoutes := r.Group("/api/auth", noStore(), s.rateLimit("auth", 10))
 	authRoutes.POST("/register", s.register)
 	authRoutes.POST("/login", s.login)
 
-	recovery := r.Group("/api/auth", s.rateLimit("recovery", 5))
+	recovery := r.Group("/api/auth", noStore(), s.rateLimit("recovery", 5))
 	recovery.POST("/verify-email", s.verifyEmail)
 	recovery.POST("/forgot-password", s.forgotPassword)
 	recovery.POST("/reset-password", s.resetPassword)

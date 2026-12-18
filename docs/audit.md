@@ -240,6 +240,8 @@
 
 - **登录态 API 默认 no-store。** 在 `requireAuth`、`optionalAuth` 和双密钥认证成功后统一写 `Cache-Control: private, no-store`，覆盖 `/api/me`、评论、表情、首页流、通知、私信、后台等所有个性化接口；公开静态内容和无登录请求保持原缓存策略。e2e 断言 `/api/me` 带 no-store，curl 抽查评论、表情和登录态首页流均为 `private, no-store`。
 
+- **登录与恢复接口 no-store。** `/api/auth/*`（注册、登录、邮箱验证、找回/重置密码）、`/api/setup` 统一加 `noStore` 中间件返回 `Cache-Control: private, no-store`，避免包含令牌的响应被浏览器或中间缓存保存；e2e 断言登录响应带 no-store。
+
 ## 仍然存在的风险
 
 ### 高
