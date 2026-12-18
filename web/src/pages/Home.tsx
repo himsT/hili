@@ -18,8 +18,6 @@ export default function Home() {
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [feedVersion, setFeedVersion] = useState(0);
-  const [note, setNote] = useState("");
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -28,7 +26,7 @@ export default function Home() {
     setOffset(0);
     setItems([]);
     setHasMore(false);
-  }, [q, type, current, profileId, feedVersion]);
+  }, [q, type, current, profileId]);
 
   useEffect(() => {
     let alive = true;
@@ -57,7 +55,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, type, current, profileId, feedVersion, offset]);
+  }, [q, type, current, profileId, offset]);
 
   useEffect(() => {
     if (!current) return;
@@ -74,27 +72,6 @@ export default function Home() {
       alive = false;
     };
   }, [current, profileId]);
-
-  async function notInterested(id: number) {
-    if (!current) return;
-    try {
-      await request(`/api/videos/${id}/not-interested`, {
-        method: "POST",
-        token: current.token,
-        profileId,
-      });
-      setNote("已减少这类内容的推送");
-      setFeedVersion((v) => v + 1);
-    } catch {
-      // leave the card in place so the action can be retried
-    }
-  }
-
-  useEffect(() => {
-    if (!note) return;
-    const timer = window.setTimeout(() => setNote(""), 2400);
-    return () => window.clearTimeout(timer);
-  }, [note]);
 
   return (
     <div className="feed-page">
@@ -157,7 +134,6 @@ export default function Home() {
           ))}
         </div>
         <h2 className="feed-title">{q ? "搜索结果" : popular ? "热门" : "最新发布"}</h2>
-        {note && <span className="feed-note">{note}</span>}
         <div className="feed-right">
           {q && (
             <span className="feed-query">
@@ -202,11 +178,7 @@ export default function Home() {
         <>
           <div className="video-grid">
             {items.map((v) => (
-              <VideoCard
-                key={v.id}
-                video={v}
-                onNotInterested={current ? notInterested : undefined}
-              />
+              <VideoCard key={v.id} video={v} />
             ))}
           </div>
           {hasMore && (

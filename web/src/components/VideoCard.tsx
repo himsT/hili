@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileText, Play, X } from "lucide-react";
+import { FileText, Play } from "lucide-react";
 import type { FeedVideo } from "../lib/api";
 import { formatDuration, formatViews } from "../lib/format";
 
 type Props = {
   video: FeedVideo;
-  onNotInterested?: (id: number) => void;
 };
 
 let playerPrefetch: Promise<unknown> | null = null;
@@ -15,7 +14,7 @@ function prefetchPlayer() {
   if (!playerPrefetch) playerPrefetch = import("./Player");
 }
 
-export function VideoCard({ video, onNotInterested }: Props) {
+export function VideoCard({ video }: Props) {
   const [imageFailed, setImageFailed] = useState(false);
   const isText = video.content_type === "text";
   const isPost = video.content_type !== "video";
@@ -81,19 +80,6 @@ export function VideoCard({ video, onNotInterested }: Props) {
           <span>{meta}</span>
         </div>
       </Link>
-
-      {onNotInterested && (
-        <button
-          type="button"
-          className="card-hide"
-          aria-label="不感兴趣"
-          title="不感兴趣，只影响你的推荐"
-          onClick={() => onNotInterested(video.id)}
-        >
-          <X size={13} strokeWidth={1.8} />
-          <span className="card-hide-label">不感兴趣</span>
-        </button>
-      )}
     </div>
   );
 }

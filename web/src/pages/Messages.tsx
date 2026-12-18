@@ -1,6 +1,22 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Link, useParams } from "react-router-dom";
-import { MessageCircle, Send } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  LoaderCircle,
+  MessageCircle,
+  Search,
+  Send,
+  X,
+} from "lucide-react";
 import {
   ApiError,
   request,
@@ -11,6 +27,52 @@ import {
 import { useSession } from "../lib/session";
 import { AvatarImage, ErrorLine } from "../components/ui";
 
+function pad(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function formatListTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (sameDay) return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (date.getFullYear() === now.getFullYear()) {
+    return `${date.getMonth() + 1}/${date.getDate()}`;
+  }
+  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function dayKey(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diff = Math.round((startOfToday - startOfDay) / 86400000);
+  if (diff === 0) return "今天";
+  if (diff === 1) return "昨天";
+  if (date.getFullYear() === now.getFullYear()) {
+    return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+  }
+  return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+}
+
+function formatClock(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function Messages() {
   const { current, profileId } = useSession();
   const { uid } = useParams();
@@ -18,12 +80,16 @@ export default function Messages() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [unread, setUnread] = useState(0);
   const [listError, setListError] = useState("");
+  const [query, setQuery] = useState("");
   const [thread, setThread] = useState<MessageThread | null>(null);
   const [threadError, setThreadError] = useState("");
   const [loadingThread, setLoadingThread] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const loadConversations = useCallback(async () => {
     if (!current) return;
@@ -47,9 +113,12 @@ export default function Messages() {
   useEffect(() => {
     if (!current || !activeUID) {
       setThread(null);
+      setThreadError("");
+      setLoadingThread(false);
       return;
     }
     let alive = true;
+    setThread(null);
     setLoadingThread(true);
     setThreadError("");
     request<MessageThread>(`/api/messages/${activeUID}`, {
@@ -71,17 +140,35 @@ export default function Messages() {
     return () => {
       alive = false;
     };
-  }, [activeUID, current, profileId, loadConversations]);
+  }, [activeUID, current, profileId, loadConversations, reloadToken]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
+    if (!listRef.current) return;
+    listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [thread?.messages.length, activeUID]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+  }, [content]);
 
   if (!current) return null;
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    if (!content.trim() || !activeUID) return;
+  const filtered = query.trim()
+    ? conversations.filter((item) => {
+        const needle = query.trim().toLowerCase();
+        return (
+          item.username.toLowerCase().includes(needle) ||
+          (item.last_message || "").toLowerCase().includes(needle)
+        );
+      })
+    : conversations;
+
+  async function submitMessage(e?: FormEvent) {
+    e?.preventDefault();
+    if (!content.trim() || !activeUID || sending) return;
     setSending(true);
     setThreadError("");
     try {
@@ -103,99 +190,198 @@ export default function Messages() {
     }
   }
 
-  return (
-    <div>
-      <div className="page-head">
-        <div>
-          <span className="kicker">消息</span>
-          <h1>私信</h1>
-          <p className="sub">{unread > 0 ? `${unread} 条未读` : "和朋友单独聊"}</p>
-        </div>
-      </div>
+  function onComposerKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      formRef.current?.requestSubmit();
+    }
+  }
 
-      <div className="messages-layout">
-        <aside className="conversation-list">
-          {listError && <ErrorLine>{listError}</ErrorLine>}
-          {conversations.length === 0 && !listError && (
-            <p className="hint">还没有对话。去别人的空间点“私信”开始。</p>
-          )}
-          {conversations.map((item) => (
-            <Link
-              key={item.uid}
-              to={`/messages/${item.uid}`}
-              className="conversation-item"
-              data-active={item.uid === activeUID}
-            >
-              <AvatarImage
-                className="follow-avatar"
-                fallbackClassName="follow-avatar follow-avatar-fallback"
-                name={item.username}
-                src={item.avatar_url}
+  return (
+    <div className="messages-page">
+      <div className="messages-shell" data-thread={activeUID ? "true" : "false"}>
+        <aside className="conversation-pane">
+          <header className="conversation-head">
+            <div>
+              <h1>私信</h1>
+              <p>{unread > 0 ? `${unread} 条未读` : "和朋友单独聊"}</p>
+            </div>
+            <span className="conversation-count">{conversations.length}</span>
+          </header>
+
+          {conversations.length > 0 && (
+            <div className="conversation-search">
+              <Search size={15} strokeWidth={1.7} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索对话"
+                aria-label="搜索对话"
               />
-              <span className="conversation-copy">
-                <strong>{item.username}</strong>
-                <span>{item.last_message || "还没有消息"}</span>
-              </span>
-              {item.unread > 0 && <span className="conversation-unread">{item.unread}</span>}
-            </Link>
-          ))}
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label="清除搜索">
+                  <X size={14} strokeWidth={1.8} />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="conversation-list">
+            {listError && <ErrorLine>{listError}</ErrorLine>}
+            {!listError && conversations.length === 0 && (
+              <div className="conversation-empty">
+                <span className="conversation-empty-icon">
+                  <MessageCircle size={20} strokeWidth={1.5} />
+                </span>
+                <strong>还没有对话</strong>
+                <p>去别人的空间点“私信”开始。</p>
+              </div>
+            )}
+            {!listError && conversations.length > 0 && filtered.length === 0 && (
+              <p className="conversation-none">没有匹配的对话</p>
+            )}
+            {filtered.map((item) => (
+              <Link
+                key={item.uid}
+                to={`/messages/${item.uid}`}
+                className="conversation-item"
+                data-active={item.uid === activeUID}
+              >
+                <AvatarImage
+                  className="conversation-avatar"
+                  fallbackClassName="conversation-avatar conversation-avatar-fallback"
+                  name={item.username}
+                  src={item.avatar_url}
+                />
+                <span className="conversation-copy">
+                  <span className="conversation-top">
+                    <strong>{item.username}</strong>
+                    <time>{formatListTime(item.updated_at)}</time>
+                  </span>
+                  <span className="conversation-bottom">
+                    <span className="conversation-preview">{item.last_message || "还没有消息"}</span>
+                    {item.unread > 0 && <span className="conversation-unread">{item.unread > 99 ? "99+" : item.unread}</span>}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
         </aside>
 
-        <section className="message-thread">
+        <section className="thread-pane">
           {!activeUID ? (
-            <div className="empty-block">
-              <MessageCircle size={24} strokeWidth={1.5} />
+            <div className="thread-state">
+              <span className="thread-state-icon">
+                <MessageCircle size={25} strokeWidth={1.45} />
+              </span>
               <h2>选一个对话</h2>
               <p>左侧是已有私信，也可以从别人的空间发起。</p>
             </div>
           ) : loadingThread && !thread ? (
-            <p className="hint">正在读取</p>
+            <div className="thread-loading" aria-label="正在读取对话">
+              <span className="thread-skeleton" />
+              <span className="thread-skeleton" data-side="mine" />
+              <span className="thread-skeleton" />
+            </div>
           ) : threadError && !thread ? (
-            <div className="empty-block">
+            <div className="thread-state">
+              <span className="thread-state-icon" data-error="true">
+                <MessageCircle size={25} strokeWidth={1.45} />
+              </span>
               <h2>没能打开对话</h2>
               <p>{threadError}</p>
+              <button className="btn" type="button" onClick={() => setReloadToken((v) => v + 1)}>
+                重新读取
+              </button>
             </div>
           ) : thread ? (
             <>
-              <div className="thread-head">
-                <Link to={`/u/${thread.user.uid}`}>{thread.user.username}</Link>
-                <span className="hint">UID {thread.user.uid}</span>
-              </div>
-              <div className="message-list">
+              <header className="thread-head">
+                <Link to="/messages" className="thread-back" aria-label="返回私信列表">
+                  <ArrowLeft size={18} strokeWidth={1.8} />
+                </Link>
+                <Link to={`/u/${thread.user.uid}`} className="thread-person">
+                  <AvatarImage
+                    className="thread-avatar"
+                    fallbackClassName="thread-avatar thread-avatar-fallback"
+                    name={thread.user.username}
+                    src={thread.user.avatar_url}
+                  />
+                  <span className="thread-person-copy">
+                    <strong>{thread.user.username}</strong>
+                    <span>UID {thread.user.uid}</span>
+                  </span>
+                </Link>
+                <Link
+                  to={`/u/${thread.user.uid}`}
+                  className="thread-profile"
+                  aria-label="打开个人主页"
+                  title="打开个人主页"
+                >
+                  <ArrowUpRight size={16} strokeWidth={1.8} />
+                </Link>
+              </header>
+
+              <div className="message-list" ref={listRef}>
                 {thread.messages.length === 0 && (
-                  <p className="hint">还没有消息，说第一句。</p>
-                )}
-                {thread.messages.map((msg) => (
-                  <div className="message-row" key={msg.id} data-mine={msg.mine}>
-                    <div className="message-bubble">{msg.body}</div>
-                    <span className="message-time">
-                      {new Date(msg.created_at).toLocaleString("zh-CN", {
-                        month: "numeric",
-                        day: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                  <div className="thread-state thread-state-inline">
+                    <span className="thread-state-icon">
+                      <MessageCircle size={22} strokeWidth={1.5} />
                     </span>
+                    <h2>还没有消息</h2>
+                    <p>跟 {thread.user.username} 打个招呼吧。</p>
                   </div>
-                ))}
-                <div ref={bottomRef} />
+                )}
+                {thread.messages.map((msg, index) => {
+                  const previous = index > 0 ? thread.messages[index - 1] : null;
+                  const newDay = !previous || dayKey(previous.created_at) !== dayKey(msg.created_at);
+                  return (
+                    <Fragment key={msg.id}>
+                      {newDay && (
+                        <div className="message-day">
+                          <span>{dayLabel(msg.created_at)}</span>
+                        </div>
+                      )}
+                      <div className="message-row" data-mine={msg.mine}>
+                        <div className="message-bubble">{msg.body}</div>
+                        <span className="message-time">{formatClock(msg.created_at)}</span>
+                      </div>
+                    </Fragment>
+                  );
+                })}
               </div>
-              <form className="message-form" onSubmit={send}>
-                <textarea
-                  className="textarea"
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="写点什么，最多 2000 字"
-                  maxLength={2000}
-                  rows={3}
-                />
-                <ErrorLine>{threadError}</ErrorLine>
-                <div className="message-form-foot">
-                  <span className="hint">{content.length} / 2000</span>
-                  <button className="btn btn-primary" disabled={sending || !content.trim()}>
-                    <Send size={14} strokeWidth={1.8} />
-                    {sending ? "发送中" : "发送"}
+
+              <form className="message-form" ref={formRef} onSubmit={submitMessage}>
+                <div className="composer-box">
+                  <textarea
+                    ref={inputRef}
+                    className="composer-input"
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    onKeyDown={onComposerKeyDown}
+                    placeholder={`发消息给 ${thread.user.username}`}
+                    maxLength={2000}
+                    rows={1}
+                    aria-label="消息内容"
+                  />
+                  <button
+                    className="composer-send"
+                    type="submit"
+                    disabled={sending || !content.trim()}
+                    aria-label={sending ? "发送中" : "发送"}
+                    title="发送"
+                  >
+                    {sending ? (
+                      <LoaderCircle className="spin" size={17} strokeWidth={1.9} />
+                    ) : (
+                      <Send size={16} strokeWidth={1.9} />
+                    )}
                   </button>
+                </div>
+                <ErrorLine>{threadError}</ErrorLine>
+                <div className="composer-foot">
+                  <span className="composer-tip">Enter 发送，Shift + Enter 换行</span>
+                  <span>{content.length} / 2000</span>
                 </div>
               </form>
             </>
