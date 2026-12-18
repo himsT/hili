@@ -43,25 +43,16 @@ export default function Register() {
   }
 
   return (
-    <AuthFrame
-      statement={
-        <>
-          先有账号，
-          <br />
-          再有<em>画像</em>。
-        </>
-      }
-      asideNote="画像决定推荐流的走向。可以为一个账号建多个画像，给不同的人、不同的心情各留一条路。"
-    >
+    <AuthFrame>
       <form className="auth-form" onSubmit={submit}>
         <span className="kicker">{adding ? "追加账号" : "注册"}</span>
-        <h1 style={{ marginTop: 10 }}>{adding ? "再建一个账号" : "建一个账号"}</h1>
+        <h1>{adding ? "再建一个账号" : "创建账号"}</h1>
         <p className="lede">
           UID 按注册顺序分配，之后不能更改。账号名每 7 天可以改一次。
         </p>
         {closed ? (
-          <div className="key-reveal">
-            <span className="warn">本站目前关闭了注册。管理员可以在后台重新打开。</span>
+          <div className="auth-notice">
+            <span>本站目前关闭了注册。管理员可以在后台重新打开。</span>
           </div>
         ) : (
           <div className="form-stack">
@@ -125,11 +116,11 @@ export default function Register() {
             </button>
           </div>
         )}
-        <p className="auth-switch">
-          已经有账号了？
-          <Link to={adding ? "/login?add=1" : "/login"}>去登录</Link>
-        </p>
       </form>
+      <p className="auth-switch">
+        已经有账号了？
+        <Link to={adding ? "/login?add=1" : "/login"}>去登录</Link>
+      </p>
     </AuthFrame>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, MailCheck } from "lucide-react";
 import { ApiError, request } from "../lib/api";
 import { AuthFrame } from "../components/AuthFrame";
 import { ErrorLine } from "../components/ui";
@@ -33,23 +33,17 @@ export default function ForgotPassword() {
   }
 
   return (
-    <AuthFrame
-      statement={
-        <>
-          钥匙丢了，
-          <br />
-          走<em>邮箱</em>找回。
-        </>
-      }
-      asideNote="重置链接 30 分钟内有效，只能使用一次。重置后所有旧登录都会失效。"
-    >
+    <AuthFrame>
       <form className="auth-form" onSubmit={submit}>
         <span className="kicker">找回密码</span>
-        <h1 style={{ marginTop: 10 }}>收一封重置邮件</h1>
-        <p className="lede">填写绑定邮箱。为了不暴露账号是否存在，无论邮箱是否注册都会返回相同结果。</p>
+        <h1>重置密码</h1>
+        <p className="lede">
+          填写注册时用的邮箱，会收到一封重置链接。链接 30 分钟内有效，只能用一次。
+        </p>
         {sent ? (
-          <div className="key-reveal">
-            <span className="warn">如果这个邮箱已经注册，重置链接已经发出，请检查收件箱和垃圾邮件。</span>
+          <div className="auth-notice auth-notice-done">
+            <MailCheck size={18} strokeWidth={1.7} />
+            <span>如果这个邮箱已经注册，重置链接已经发出，请检查收件箱和垃圾邮件。</span>
           </div>
         ) : (
           <div className="form-stack">
@@ -73,11 +67,11 @@ export default function ForgotPassword() {
             </button>
           </div>
         )}
-        <p className="auth-switch">
-          想起来了？
-          <Link to="/login">回登录</Link>
-        </p>
       </form>
+      <p className="auth-switch">
+        想起来了？
+        <Link to="/login">回登录</Link>
+      </p>
     </AuthFrame>
   );
 }

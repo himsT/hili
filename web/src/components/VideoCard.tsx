@@ -91,6 +91,7 @@ export function VideoCard({ video, onNotInterested }: Props) {
           onClick={() => onNotInterested(video.id)}
         >
           <X size={13} strokeWidth={1.8} />
+          <span className="card-hide-label">不感兴趣</span>
         </button>
       )}
     </div>
