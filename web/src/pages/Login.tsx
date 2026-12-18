@@ -29,7 +29,13 @@ export default function Login() {
       await login(username.trim(), password);
       navigate(next, { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "登录失败，请稍后再试");
+      setError(
+        err instanceof ApiError
+          ? err.code === "unauthorized"
+            ? "账号名或密码不正确"
+            : err.message
+          : "登录失败，请稍后再试",
+      );
     } finally {
       setBusy(false);
     }
