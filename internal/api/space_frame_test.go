@@ -43,6 +43,11 @@ func TestSpaceFrameEscapesUserContent(t *testing.T) {
 	if !strings.Contains(html, "&lt;b&gt;bold&lt;/b&gt;") {
 		t.Fatalf("bio was not escaped: %s", html)
 	}
+	for _, oldColor := range []string{"#5f5f68", "#8d8d95"} {
+		if strings.Contains(html, oldColor) {
+			t.Fatalf("low-contrast frame color survived: %s", oldColor)
+		}
+	}
 }
 
 func stringPtr(v string) *string { return &v }

@@ -230,6 +230,8 @@
 
 - **标签页键盘切换。** 新增 `handleTabListKeys`，在 8 组 tablist 上监听左右键、Home、End，阻止默认滚动并在当前 tab 同组内移动焦点、触发点击选中。Chrome 实测首页稿件类型：焦点从“全部”按 ArrowRight 切到“视频”（URL `/?type=video`），End 切到“图文”，Home 回到“全部”（URL `/`），每次只有一个 `aria-selected=true`。
 
+- **空间自定义视图底色对比度同步。** 主站对比度调整后，`space_frame.go` 内嵌模板仍残留旧灰字 `#5f5f68` / `#8d8d95`。现在头像回退和简介改为 `#4d4d55`，统计、空状态和元信息改为 `#5a5a63`，与主站 AA 色阶一致；`space_frame_test.go` 断言旧低对比色不再出现。
+
 ## 仍然存在的风险
 
 ### 高

@@ -29,7 +29,7 @@
 
 ## P1 用户空间
 
-- [x] 空间自定义 CSS：`space_settings.custom_css`，限制 8KB。
+- [x] 空间自定义 CSS：`space_settings.custom_css`，限制 8KB；默认 iframe 模板的灰字颜色同步为 AA 对比度色阶。
 - [x] 自定义 CSS 放进 iframe sandbox，不加 `allow-same-origin`。
 - [x] 空间提供“自定义 / 默认”切换，默认显示自定义版。
 - [x] 全站默认空间模板：admin 在 `site_settings.default_profile_template.custom_css` 管理，用户无自定义时生效。

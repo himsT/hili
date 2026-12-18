@@ -36,18 +36,18 @@ const spaceFrameHTML = `<!doctype html>
   .space { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
   .header { display: flex; align-items: center; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid #e8e8ec; }
   .avatar { width: 72px; height: 72px; flex: none; border-radius: 50%; object-fit: cover; background: #f0f0f2; }
-  .avatar-fallback { display: grid; place-items: center; color: #5f5f68; font-size: 26px; font-weight: 600; }
+  .avatar-fallback { display: grid; place-items: center; color: #4d4d55; font-size: 26px; font-weight: 600; }
   .name { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-  .bio { margin: 6px 0 0; color: #5f5f68; font-size: 13px; line-height: 1.6; }
-  .stats { display: flex; gap: 16px; margin-top: 8px; color: #8d8d95; font-size: 12px; }
+  .bio { margin: 6px 0 0; color: #4d4d55; font-size: 13px; line-height: 1.6; }
+  .stats { display: flex; gap: 16px; margin-top: 8px; color: #5a5a63; font-size: 12px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; margin-top: 24px; }
   .card { display: block; color: inherit; text-decoration: none; }
   .cover { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: #f0f0f2; }
   .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .cover-empty { display: grid; place-items: center; width: 100%; height: 100%; color: #8d8d95; font-size: 12px; }
+  .cover-empty { display: grid; place-items: center; width: 100%; height: 100%; color: #5a5a63; font-size: 12px; }
   .title { margin: 8px 0 2px; font-size: 13px; font-weight: 500; line-height: 1.45; }
-  .meta { margin: 0; color: #8d8d95; font-size: 11px; }
-  .empty { margin-top: 32px; color: #8d8d95; font-size: 13px; }
+  .meta { margin: 0; color: #5a5a63; font-size: 11px; }
+  .empty { margin-top: 32px; color: #5a5a63; font-size: 13px; }
   {{.CSS}}
 </style>
 </head>
