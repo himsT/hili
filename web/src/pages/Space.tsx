@@ -391,14 +391,23 @@ export default function Space() {
 
   return (
     <div className="space-page">
-      {hasCustomSpace && (
+      {(hasCustomSpace || (isOwner && showCustom)) && (
         <div className="space-view-switch" role="group" aria-label="空间视图">
-          <button data-active={view === "custom"} onClick={() => setView("custom")}>
-            自定义
-          </button>
-          <button data-active={view === "default"} onClick={() => setView("default")}>
-            默认
-          </button>
+          {hasCustomSpace && (
+            <>
+              <button data-active={view === "custom"} onClick={() => setView("custom")}>
+                自定义
+              </button>
+              <button data-active={view === "default"} onClick={() => setView("default")}>
+                默认
+              </button>
+            </>
+          )}
+          {isOwner && showCustom && (
+            <button type="button" onClick={openSpaceEditor}>
+              <Pencil size={12} strokeWidth={1.7} /> 编辑空间
+            </button>
+          )}
         </div>
       )}
 
