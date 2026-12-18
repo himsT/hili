@@ -20,9 +20,23 @@ export function EmojiPicker({
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      buttonRef.current?.focus();
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+        return;
+      }
+      if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      const buttons = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>(".emoji-pop button") ?? []);
+      if (buttons.length === 0) return;
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const columns = 6;
+      let next = index;
+      if (e.key === "ArrowRight") next = index < 0 ? 0 : (index + 1) % buttons.length;
+      else if (e.key === "ArrowLeft") next = index < 0 ? buttons.length - 1 : (index - 1 + buttons.length) % buttons.length;
+      else if (e.key === "ArrowDown") next = index < 0 ? 0 : Math.min(buttons.length - 1, index + columns);
+      else if (e.key === "ArrowUp") next = index < 0 ? buttons.length - 1 : Math.max(0, index - columns);
+      e.preventDefault();
+      buttons[next].focus();
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", onKey);

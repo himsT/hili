@@ -212,6 +212,8 @@
 
 - **静态资源 gzip 压缩。** 带哈希的 `/assets/*` 之前直接返回原始文件，主 JS 约 299KB。新增 `staticGzip` 中间件，只处理 GET `/assets/*`、客户端接受 gzip 且没有 Range 的请求；包装 ResponseWriter，在 200 响应时创建 gzip writer、删除原 Content-Length、写入 `Content-Encoding: gzip` 和 `Vary: Accept-Encoding`，处理了 Gin 静态文件先写 404 再写 200 的状态切换和 `render.Data` 后置 Content-Length 的情况。curl 实测 index JS 从 299328 字节降到 98799 字节且 `gzip -t` 通过，无 Accept-Encoding 时保持原文；e2e 测试解压校验正文。媒体流和 `/api/manifest/*` 不压缩；随后把 `/api/*` JSON 也纳入压缩范围（排除 `/api/stream/`、`/api/manifest/` 和 Range 请求），e2e 测试增加 `/api/site` 的 gzip 解压校验，Chrome 播放 `/v/1` 时资源均带 `Content-Encoding: gzip` 且媒体流保持原始字节。
 
+- **表情网格方向键导航。** `EmojiPicker` 打开时监听方向键：从触发按钮按 ArrowDown 进入第一项、ArrowUp 进入最后一项，网格内 ArrowRight/Left 前后移动，ArrowDown/Up 按 6 列上下移动，Esc 仍关闭并归还焦点。`EmojiPicker.test.tsx` 增加第二枚表情并断言焦点在选项间移动，组件测试 13 项全部通过。
+
 ## 仍然存在的风险
 
 ### 高
