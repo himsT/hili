@@ -210,6 +210,8 @@
 
 - **手机搜索记录与操作反馈。** 手机端顶栏搜索原来提交后不会写入最近搜索，Esc 也不能关闭搜索条；现在和桌面共用 `rememberSearch`，输入框补 `enterKeyHint="search"`、Esc 关闭搜索条。Chrome 390 触控模拟下清空最近搜索后打开手机搜索、输入“第”并回车，跳到 `/?q=第`，本机 `hili.recent_searches.v1` 写入 `["第"]`，搜索条关闭。播放页操作反馈 `action-note` 补 `role="status"`，让复制/转发/不感兴趣结果可被读屏播报。
 
+- **静态资源 gzip 压缩。** 带哈希的 `/assets/*` 之前直接返回原始文件，主 JS 约 299KB。新增 `staticGzip` 中间件，只处理 GET `/assets/*`、客户端接受 gzip 且没有 Range 的请求；包装 ResponseWriter，在 200 响应时创建 gzip writer、删除原 Content-Length、写入 `Content-Encoding: gzip` 和 `Vary: Accept-Encoding`，处理了 Gin 静态文件先写 404 再写 200 的状态切换和 `render.Data` 后置 Content-Length 的情况。curl 实测 index JS 从 299328 字节降到 98799 字节且 `gzip -t` 通过，无 Accept-Encoding 时保持原文；e2e 测试解压校验正文。媒体流和 API 不压缩。
+
 ## 仍然存在的风险
 
 ### 高

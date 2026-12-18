@@ -200,6 +200,8 @@
 - [x] 路由滚动处理：SPA 前进/切换路由回到页面顶部，浏览器后退按 history key 恢复上次滚动位置；按 history key 存 sessionStorage，hash 跳转不覆盖，恢复时忽略页面切换瞬间的滚动钳制。
 - [x] 路由级错误边界，页面懒加载，失败可重新加载。
 - [x] 静态资源缓存头：带哈希的 `/assets/*` 返回 `Cache-Control: public, max-age=31536000, immutable`，图标/favicon 缓存 1 天，HTML 入口保持 `no-cache`；e2e 测试检查资源缓存头。
+- [x] 静态资源 gzip：客户端发送 `Accept-Encoding: gzip` 时压缩 `/assets/*`，响应带 `Content-Encoding: gzip`、`Vary: Accept-Encoding` 并移除原 Content-Length；Range 请求、API 和媒体流不压缩，e2e 测试解压比对正文。
+
 
 - [x] 首页骨架按真实卡片高度重排，标题两行加一条元信息。
 - [x] 播放器 chunk 预加载：视频卡片悬停或聚焦时预取。

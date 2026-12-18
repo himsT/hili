@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
@@ -246,6 +247,32 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("asset cache control = %q", cc)
 	}
 	res.Body.Close()
+
+	gzipReq, err := http.NewRequest(http.MethodGet, server.URL+"/assets/app.js", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzipReq.Header.Set("Accept-Encoding", "gzip")
+	res, err = http.DefaultClient.Do(gzipReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Encoding") != "gzip" {
+		t.Fatalf("gzip asset status=%d encoding=%q", res.StatusCode, res.Header.Get("Content-Encoding"))
+	}
+	gzr, err := gzip.NewReader(res.Body)
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	assetBody, err := io.ReadAll(gzr)
+	if err != nil {
+		t.Fatalf("read gzip asset: %v", err)
+	}
+	_ = gzr.Close()
+	res.Body.Close()
+	if string(assetBody) != "console.log(1)" {
+		t.Fatalf("gzip asset body = %q", assetBody)
+	}
 
 	res = get("/v/999999999", "")
 	if res.StatusCode != http.StatusOK {
