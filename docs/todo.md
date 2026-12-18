@@ -220,6 +220,7 @@
 - [x] 表情选择器键盘交互：按钮带 `aria-haspopup` / `aria-expanded`，方向键在表情网格中移动焦点，Esc 关闭并把焦点还给按钮；`EmojiPicker.test.tsx` 覆盖打开、方向键、点选和 Esc。
 - [x] 账号菜单语义：11 个账号菜单项标记 `role="menuitem"`，支持方向键/Home/End 在菜单项间移动焦点，Esc 关闭后焦点回到账号按钮；Chrome 在 390 触控模拟下验证数量、展开状态、方向键焦点和 Esc 归焦。
 - [x] 表单与链接无障碍名称：播放页弹幕输入和评论框、设置页空间/密钥备注/播放清晰度/弹幕屏蔽词/黑名单/日志筛选、后台搜索和全站配置、排行榜封面链接都补了 `aria-label`；Chrome 复扫 18 条路由无未命名字段、无未命名按钮/链接、无重复 ID。
+- [x] 手机搜索无障碍：顶部搜索按钮补 `aria-expanded`/`aria-controls`，打开的搜索栏关闭按钮补 `aria-label="关闭搜索"`；按 Esc 或点关闭都把焦点还给搜索按钮。Chrome 390 触控模拟实测打开搜索栏焦点在输入框，关闭后回到 `mobile-search-btn`，各展开状态扫描无未命名控件。
 - [x] 标签页语义：首页稿件类型、收藏/点赞切换、设置分组类型、空间投稿/关注/粉丝和排序、后台分类与举报状态统一补 `role="tab"` 与 `aria-selected`，列表补 `aria-label`；所有 tablist 支持左右键、Home/End 切换并触发选中。
 - [x] 图片懒加载与 `decoding="async"`，CI 检查所有 `<img>` 带异步解码。
 - [x] 评论区虚拟化：评论项使用 `content-visibility: auto` 和固有尺寸占位，跳过屏幕外布局和绘制。

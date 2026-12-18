@@ -268,6 +268,8 @@
 
 - **收藏/点赞页 URL 与页签不同步。** `Library` 原来只在首次挂载时从 `?kind=like` 初始化本地 state，之后仅查询参数变化不会更新页签：在 `/library?kind=like` 通过账号菜单点“我的收藏”跳到 `/library`，页面仍停在点赞；点页签也不会改地址，后退无法回到上一个页签。现在页签直接从 `useSearchParams` 读取，切换时写回 URL。Chrome 实测直达 `?kind=like` 标题/页面/高亮均为点赞，点账号菜单“我的收藏”变为收藏，点“点赞”地址变回 `?kind=like`，浏览器后退回到 `/library` 并显示收藏，控制台和网络无异常。
 
+- **手机搜索栏关闭按钮没有名称且焦点丢失。** 在 390 触控模拟下打开手机搜索栏，关闭 X 按钮没有 `aria-label`，且按 Esc 或点关闭后焦点随输入框一起消失。现在关闭按钮补“关闭搜索”，搜索按钮补 `aria-expanded` 和 `aria-controls`，Esc/关闭按钮统一关闭并把焦点还给搜索按钮。Chrome 实测打开时 `aria-expanded=true`、焦点在搜索输入框，Esc 与点击关闭后均回到 `icon-btn mobile-search-btn` 且 `aria-expanded=false`，展开搜索、输入查询、账号菜单和快捷键弹窗状态扫描均无未命名控件。
+
 ## 仍然存在的风险
 
 ### 高

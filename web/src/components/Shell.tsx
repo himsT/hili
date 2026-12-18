@@ -42,6 +42,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const accountBtnRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
+  const mobileSearchBtnRef = useRef<HTMLButtonElement>(null);
   const [recent, setRecent] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem("hili.recent_searches.v1");
@@ -215,6 +216,11 @@ export function Shell({ children }: { children: ReactNode }) {
     navigate(`/?q=${encodeURIComponent(q)}`);
     setSearchOpen(false);
     setSearchIndex(-1);
+  }
+
+  function closeMobileSearch() {
+    setMobileSearchOpen(false);
+    window.requestAnimationFrame(() => mobileSearchBtnRef.current?.focus());
   }
 
   useEffect(() => {
@@ -463,9 +469,12 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
           <div className="topbar-actions">
             <button
+              ref={mobileSearchBtnRef}
               className="icon-btn mobile-search-btn"
               onClick={() => setMobileSearchOpen((v) => !v)}
               aria-label="搜索"
+              aria-expanded={mobileSearchOpen}
+              aria-controls="mobile-search-bar"
             >
               <Search size={18} strokeWidth={1.7} />
             </button>
@@ -644,6 +653,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
         {mobileSearchOpen && (
           <form
+            id="mobile-search-bar"
             className="mobile-search-bar"
             onSubmit={(e) => {
               e.preventDefault();
@@ -659,13 +669,13 @@ export function Shell({ children }: { children: ReactNode }) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setMobileSearchOpen(false);
+                if (e.key === "Escape") closeMobileSearch();
               }}
               placeholder="搜索视频、作者"
               aria-label="搜索"
               enterKeyHint="search"
             />
-            <button type="button" className="icon-btn" onClick={() => setMobileSearchOpen(false)}>
+            <button type="button" className="icon-btn" onClick={closeMobileSearch} aria-label="关闭搜索">
               <X size={16} strokeWidth={1.7} />
             </button>
           </form>
