@@ -73,7 +73,7 @@ try {
   }
 
   const routes = [["home", "/"], ["watch", "/v/4"], ["space", "/u/1"]];
-  if (user && pass) routes.push(["settings", "/settings"], ["messages", "/messages"]);
+  if (user && pass) routes.push(["me", "/me"], ["settings", "/settings"], ["messages", "/messages"]);
 
   for (const [width, height] of viewports) {
     await q("POST", "/window/rect", { width, height });

@@ -26,11 +26,12 @@ export function BrandMark({ name }: { name: string }) {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { site, current, sessions, switchAccount, logout } = useSession();
+  const { site, current, sessions, profileId, switchAccount, logout } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [messageUnread, setMessageUnread] = useState(0);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [query, setQuery] = useState(new URLSearchParams(location.search).get("q") ?? "");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -165,17 +166,32 @@ export function Shell({ children }: { children: ReactNode }) {
         if (alive) setUnread(data.count ?? 0);
       })
       .catch(() => undefined);
+    request<{ unread: number }>("/api/messages", {
+      token: current.token,
+      profileId,
+    })
+      .then((data) => {
+        if (alive) setMessageUnread(data.unread ?? 0);
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [current, location.pathname]);
+  }, [current, profileId, location.pathname]);
 
   const nav = [
     { to: "/", label: "首页", icon: Home },
     { to: "/rank", label: "排行", icon: TrendingUp },
     { to: "/publish", label: "投稿", icon: Plus },
-    { to: "/settings", label: "设置", icon: SettingsIcon },
+    { to: "/messages", label: "私信", icon: Mail, badge: messageUnread },
+    { to: "/me", label: "我的", icon: UserRound },
   ];
+  const meActive =
+    location.pathname.startsWith("/me") ||
+    location.pathname.startsWith("/settings") ||
+    location.pathname.startsWith("/history") ||
+    location.pathname.startsWith("/library") ||
+    location.pathname.startsWith("/notifications");
 
   return (
     <div className="app">
@@ -185,11 +201,19 @@ export function Shell({ children }: { children: ReactNode }) {
           {name && <span className="rail-brand-name">{name}</span>}
         </Link>
         <nav className="rail-nav" aria-label="主导航">
-          {nav.map(({ to, label, icon: Icon }) => {
-            const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
+          {nav.map(({ to, label, icon: Icon, badge }) => {
+            const active =
+              to === "/"
+                ? location.pathname === "/"
+                : to === "/me"
+                  ? meActive
+                  : location.pathname.startsWith(to);
             return (
               <Link key={to} to={to} className="rail-link" data-active={active}>
-                <Icon size={19} strokeWidth={1.5} />
+                <span className="rail-icon">
+                  <Icon size={19} strokeWidth={1.5} />
+                  {badge ? <span className="nav-badge">{badge > 99 ? "99+" : badge}</span> : null}
+                </span>
                 <span>{label}</span>
               </Link>
             );

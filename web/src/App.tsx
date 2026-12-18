@@ -20,6 +20,7 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 const Library = lazy(() => import("./pages/Library"));
 const History = lazy(() => import("./pages/History"));
 const Messages = lazy(() => import("./pages/Messages"));
+const Me = lazy(() => import("./pages/Me"));
 const Publish = lazy(() => import("./pages/Publish"));
 const PublishPost = lazy(() => import("./pages/PublishPost"));
 const Watch = lazy(() => import("./pages/Watch"));
@@ -139,6 +140,14 @@ export default function App() {
         element={
           <Shell>
             <Space />
+          </Shell>
+        }
+      />
+      <Route
+        path="/me"
+        element={
+          <Shell>
+            <Me />
           </Shell>
         }
       />

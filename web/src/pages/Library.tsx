@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Star, ThumbsUp } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, request, type InteractionGroup, type LibraryItem } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
@@ -9,7 +9,8 @@ type Kind = "favorite" | "like";
 
 export default function Library() {
   const { current, profileId } = useSession();
-  const [kind, setKind] = useState<Kind>("favorite");
+  const [params] = useSearchParams();
+  const [kind, setKind] = useState<Kind>(params.get("kind") === "like" ? "like" : "favorite");
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
