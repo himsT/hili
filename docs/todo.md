@@ -17,7 +17,7 @@
 - [x] 1440 宽无横向滚动：Chrome for Testing 实测首页、播放页、空间页、`/me`、设置页、私信页 6 个路由 1440/1024/390 三档均无横向溢出；WebKitGTK 另测过空间编辑弹窗。
 - [x] 手机视口：Chrome for Testing 390×844 实测（含 isMobile、hasTouch、DPR 2）：首页单列封面宽 362px、底部固定 5 项导航、播放页评论框宽 362px、6 个主导航页无横向溢出，认证页均为极简卡片；真机走查仍可补。
 - [x] B 站稿件 `/v/4`：本机补装 GStreamer libav/bad 插件后，WebKitGTK 支持 H.264；dash.js 发出 SegmentBase init/index 分片请求（`/api/stream/4/480p/video` 206），源刷新后 readyState 到 4，画面 853×480，约 12.9 秒起播到 1.07 秒，无错误遮罩。
-- [~] YouTube 稿件 `/v/5`：dash.js 加载清单并发起 Range 探测，WebKit 拿到 1280×720 元数据；临时只保留 144p 后用 Chrome 等 190 秒，代理多次返回 200 但上游 googlevideo 限速/提前断流，整段文件始终未下完，`readyState` 停在 1。起播时间受上游带宽限制，待网络正常时复测。
+- [x] YouTube 稿件 `/v/5`：把 dash.js 的 `fragmentRequestTimeout` 设为 0（原来 20 秒会中断慢速整段下载并无限重试）；Chrome 临时只保留 144p 流后，117.5 秒 `readyState` 到 4、画面 256×144 并开始播放，截图确认画面。上游 googlevideo 在当前环境仍限速，高清晰度整段起播会更慢。
 - [x] 直链演示稿件 `/v/1`：`mode=direct` 走 `/api/stream/1/720p/video`，WebKitGTK 安装 H.264 解码后 readyState 4，画面 960×540，currentTime 正常前进并截到实际画面。
 - [x] 在播放页点赞、取消、收藏、投币两次、评论、删除评论，确认状态还在；HTTP 测试覆盖到接口层，WebKit 实测点赞/收藏/投币/评论写入。
 - [x] 我的收藏 / 点赞页，按互动时间倒序。

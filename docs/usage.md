@@ -199,7 +199,7 @@ curl https://your-site.example/api/v1/public/site
 - 外部 Gorse 推荐服务还没接入；个性化来自本地互动和“不感兴趣”降权，关闭后退回全站热度排序。
 - 首页标签分类需要扩展数据模型，目前只按视频/文字/图文筛选。
 - B 站匿名接口通常只给 480p/360p；配置登录 Cookie 后是否能拿到更高清晰度还没在线验收。
-- YouTube 部分源需要 PO Token 或登录 Cookie，某些网络下限速严重。
+- YouTube 部分源需要 PO Token 或登录 Cookie；单段 SegmentList 文件大时在慢网络下起播时间较长（已关闭 dash.js 20 秒分片超时，避免慢速下载被反复中断）。
 - 只有白色主题。
 
 ## 11. 出问题先看哪里

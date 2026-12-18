@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { Video, VideoPlayer, NeutralVideoSkin } from "@videojs/react/video";
 import { DashVideo } from "@videojs/react/media/dash-video";
 import "@videojs/react/video/neutral-skin.css";
 import type { Danmaku } from "../lib/api";
 import { DanmakuLayer } from "./DanmakuLayer";
+
+// Single-file YouTube DASH segments can be tens of megabytes. dash.js aborts a
+// fragment after 20 seconds by default, which turns a slow source into an
+// endless retry loop; 0 disables the request timeout.
+const DASH_ENGINE = {
+  streaming: {
+    fragmentRequestTimeout: 0,
+  },
+};
 
 type Props = {
   src: string;
@@ -97,6 +106,10 @@ export default function Player({
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const dashSource = useMemo(
+    () => ({ src, engine: { dashJs: DASH_ENGINE } }),
+    [src],
+  );
 
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
@@ -234,7 +247,7 @@ export default function Player({
           {mode === "dash" ? (
             <DashVideo
               ref={attach}
-              src={src}
+              source={dashSource}
               playsInline
               poster={poster}
               autoPlay={autoplay}
