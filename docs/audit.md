@@ -202,6 +202,8 @@
 
 - **搜索框键盘导航。** 顶栏搜索框补 `role="combobox"`、`aria-autocomplete="list"`、`aria-expanded`、`aria-controls` 和 `aria-activedescendant`，建议和最近搜索项放进 `role="listbox"` 的选项里并同步 `aria-selected` 与高亮；ArrowDown/ArrowUp 循环切换，Enter 使用当前高亮项，Esc 关闭。Chrome 实测输入“第”后高亮第一条建议，Enter 跳到对应搜索结果页，标题同步为搜索词；回首页后 ArrowUp 高亮最近搜索、Esc 收起下拉，控制台无错误。
 
+- **分组和黑名单表单 Chrome 走查。** 设置页新建收藏分组、原地改名、删除，分组列表状态和接口一致；隐私区的关键词过滤填入临时词点击“保存黑名单”后 `/api/me` 返回 `["临时验收词"]`，清空再保存恢复为空数组。全程控制台无错误，临时分组已清理。
+
 ## 仍然存在的风险
 
 ### 高
