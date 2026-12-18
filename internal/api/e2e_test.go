@@ -209,6 +209,27 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if ct := res.Header.Get("Content-Type"); !strings.Contains(ct, "manifest") {
 		t.Fatalf("manifest content type = %q", ct)
 	}
+	var manifest struct {
+		Icons []struct {
+			Src   string `json:"src"`
+			Sizes string `json:"sizes"`
+		} `json:"icons"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&manifest); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	has192, has512 := false, false
+	for _, icon := range manifest.Icons {
+		if icon.Src == "/icon-192.png" && icon.Sizes == "192x192" {
+			has192 = true
+		}
+		if icon.Src == "/icon-512.png" && icon.Sizes == "512x512" {
+			has512 = true
+		}
+	}
+	if !has192 || !has512 {
+		t.Fatalf("manifest icons missing png sizes: %+v", manifest.Icons)
+	}
 	res.Body.Close()
 
 	res = get("/v/999999999", "")

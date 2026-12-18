@@ -71,7 +71,7 @@
 
 - **RSS。** `/feed.xml` 输出最新 20 条公开稿件，标题、链接、时间、简介；没有 enclosure，不把源站媒体地址写进订阅。
 
-- **Manifest 只有 SVG 图标。** `/manifest.webmanifest` 读站名，`start_url` 和 `scope` 都是 `/`；图标只有 favicon.svg，部分 Android 启动器更偏好 192/512 PNG，后续可补。
+- **Manifest 图标。** `/manifest.webmanifest` 读站名，`start_url` 和 `scope` 都是 `/`；除 SVG favicon 外新增 192×192 和 512×512 PNG 图标，512 图标标记 `any maskable`，首页补 apple-touch-icon，服务端静态路由直接返回。端到端测试会解析清单确认两个 PNG 尺寸存在。
 
 - **评论草稿按稿件存在 localStorage。** 只保存当前输入内容，成功发送后删除；切换稿件时读取对应键，不会把 A 稿的草稿写进 B 稿。
 
@@ -177,6 +177,8 @@
 - **私信表情。** 私信页读取 `/api/emojis`，输入框加入与评论共用的表情选择器，点选后插入 `:名称: ` 并把焦点放回输入框；消息气泡改用 `CommentText` 渲染，已发布的表情 token 显示为图片，未知 token 保留原文本。新增组件测试覆盖表情渲染，Chrome 实测桌面选择和插入表情后弹窗收起、输入框恢复焦点，桌面与 390 宽无横向溢出。
 
 - **DASH 失败提示与重试。** 用 Chrome 拦截清单返回 502 或分片返回 503 时，dash.js 不触发 video 的 `error` 事件，页面只显示黑屏没有提示。现在通过 `DashVideo` 的 `mediaRef` 拿到适配器，监听 dash.js 的 `error` 和 `playbackError`，转发到播放器 `onError` 显示“播放失败，源可能暂时不可用。”和重试按钮。Chrome 实测两种失败都会出现提示；恢复清单后点击重试，提示消失并在 45 秒内重新达到 `readyState` 4、853×480。正常 `/v/4` 分片请求和播放不受影响。
+
+- **PWA 图标补齐。** 生成与 favicon 一致的 192×192 和 512×512 PNG（白底、浅描边、红色播放标记），加入 `web/public` 并随 Vite 构建复制到静态根目录；`/manifest.webmanifest` 返回两个 PNG 条目和 SVG，512 标为 `any maskable`，首页增加 `apple-touch-icon`。服务端新增 `/icon-192.png`、`/icon-512.png` 静态路由；curl 确认均返回 200 `image/png`，e2e 测试解码清单检查图标字段。
 
 ## 仍然存在的风险
 

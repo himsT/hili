@@ -186,6 +186,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	if cfg.Server.StaticDir != "" {
 		r.Static("/assets", cfg.Server.StaticDir+"/assets")
 		r.StaticFile("/favicon.svg", cfg.Server.StaticDir+"/favicon.svg")
+		r.StaticFile("/icon-192.png", cfg.Server.StaticDir+"/icon-192.png")
+		r.StaticFile("/icon-512.png", cfg.Server.StaticDir+"/icon-512.png")
 		r.NoRoute(func(c *gin.Context) {
 			if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 				fail(c, http.StatusNotFound, "not_found", "Not found")
