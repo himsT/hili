@@ -267,6 +267,9 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Fatalf("asset cache control = %q", cc)
 	}
+	if vary := res.Header.Get("Vary"); !strings.Contains(vary, "Accept-Encoding") {
+		t.Fatalf("asset vary = %q", vary)
+	}
 	res.Body.Close()
 
 	gzipReq, err := http.NewRequest(http.MethodGet, server.URL+"/assets/app.js", nil)

@@ -71,8 +71,13 @@ func compressiblePath(path string) bool {
 func responseGzip() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
+		if !compressiblePath(path) {
+			c.Next()
+			return
+		}
+		c.Header("Vary", "Accept-Encoding")
 		accepts := strings.Contains(strings.ToLower(c.GetHeader("Accept-Encoding")), "gzip")
-		if c.Request.Method != http.MethodGet || !compressiblePath(path) || !accepts || c.GetHeader("Range") != "" {
+		if c.Request.Method != http.MethodGet || !accepts || c.GetHeader("Range") != "" {
 			c.Next()
 			return
 		}

@@ -234,6 +234,8 @@
 
 - **空间保存后 iframe 缓存刷新。** 自定义空间 iframe 的 `/u/uid/frame` 响应带 30 秒公开缓存，作者保存编辑后 iframe URL 没变，可能继续显示旧内容。现在 Space 页增加 `frameVersion`，保存成功后 iframe `src` 变为 `/u/uid/frame?v=1` 强制取新内容。Chrome 实测编辑简介保存后发出 `/u/1/frame?v=1` 请求，响应正文包含新简介，`v=0` 的旧请求不包含；测试后已通过接口恢复原简介。
 
+- **压缩响应统一 Vary。** 可压缩路径（`/assets/*`、`/api/*` 排除媒体）无论当前请求是否被压缩都返回 `Vary: Accept-Encoding`，避免共享缓存把未压缩版本按 URL 缓存后错误复用；e2e 断言静态资源的 Vary。
+
 ## 仍然存在的风险
 
 ### 高
