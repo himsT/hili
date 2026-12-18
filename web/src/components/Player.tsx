@@ -14,6 +14,13 @@ const DASH_ENGINE = {
   },
 };
 
+type DashAdapterLike = {
+  engine?: {
+    on?: (event: string, listener: (event: unknown) => void) => void;
+    off?: (event: string, listener: (event: unknown) => void) => void;
+  };
+};
+
 type Props = {
   src: string;
   mode: "dash" | "direct" | "hls";
@@ -105,11 +112,34 @@ export default function Player({
   onError,
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const [dashAdapter, setDashAdapter] = useState<DashAdapterLike | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
   const dashSource = useMemo(
     () => ({ src, engine: { dashJs: DASH_ENGINE } }),
     [src],
   );
+  const attachDash = useCallback((adapter: DashAdapterLike | null) => {
+    setDashAdapter(adapter);
+  }, []);
+
+  useEffect(() => {
+    const engine = dashAdapter?.engine;
+    if (!engine?.on) return;
+    let fired = false;
+    const fail = () => {
+      if (fired) return;
+      fired = true;
+      onErrorRef.current?.();
+    };
+    engine.on("error", fail);
+    engine.on("playbackError", fail);
+    return () => {
+      engine.off?.("error", fail);
+      engine.off?.("playbackError", fail);
+    };
+  }, [dashAdapter]);
 
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
@@ -247,6 +277,7 @@ export default function Player({
           {mode === "dash" ? (
             <DashVideo
               ref={attach}
+              mediaRef={attachDash}
               source={dashSource}
               playsInline
               poster={poster}
