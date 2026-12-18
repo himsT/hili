@@ -218,6 +218,12 @@ func requestID() gin.HandlerFunc {
 
 func securityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		path := c.Request.URL.Path
+		if strings.HasPrefix(path, "/assets/") {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		} else if path == "/favicon.svg" || path == "/icon-192.png" || path == "/icon-512.png" {
+			c.Header("Cache-Control", "public, max-age=86400")
+		}
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("X-Frame-Options", "DENY")

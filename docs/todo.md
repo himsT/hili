@@ -199,6 +199,8 @@
 - [x] 未读角标刷新：通知和私信未读数除了路由切换刷新外，窗口重新获得焦点、页面从后台恢复可见和每 60 秒可见状态下都会重新拉取，避免长时间停留后角标过期。
 - [x] 路由滚动处理：SPA 前进/切换路由回到页面顶部，浏览器后退按 history key 恢复上次滚动位置；按 history key 存 sessionStorage，hash 跳转不覆盖，恢复时忽略页面切换瞬间的滚动钳制。
 - [x] 路由级错误边界，页面懒加载，失败可重新加载。
+- [x] 静态资源缓存头：带哈希的 `/assets/*` 返回 `Cache-Control: public, max-age=31536000, immutable`，图标/favicon 缓存 1 天，HTML 入口保持 `no-cache`；e2e 测试检查资源缓存头。
+
 - [x] 首页骨架按真实卡片高度重排，标题两行加一条元信息。
 - [x] 播放器 chunk 预加载：视频卡片悬停或聚焦时预取。
 - [x] 播放器分包：DASH 适配器和 dash.js 拆成按需加载的独立 chunk，直链/HLS 播放页不再下载 DASH 代码；Player 主 chunk 从 1.14MB/336KB gzip 降到 268KB/76KB gzip。

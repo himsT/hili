@@ -62,6 +62,12 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		[]byte(`<html><head><title>正在载入</title></head><body></body></html>`), 0o644); err != nil {
 		t.Fatalf("write index: %v", err)
 	}
+	if err := os.MkdirAll(filepath.Join(staticDir, "assets"), 0o755); err != nil {
+		t.Fatalf("mkdir assets: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(staticDir, "assets", "app.js"), []byte("console.log(1)"), 0o644); err != nil {
+		t.Fatalf("write asset: %v", err)
+	}
 	cfg := config.Config{}
 	cfg.Auth.JWTSecret = "e2e-test-secret-that-is-long-enough-for-hs256"
 	cfg.Server.Mode = "test"
@@ -229,6 +235,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	if !has192 || !has512 {
 		t.Fatalf("manifest icons missing png sizes: %+v", manifest.Icons)
+	}
+	res.Body.Close()
+
+	res = get("/assets/app.js", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("asset = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("asset cache control = %q", cc)
 	}
 	res.Body.Close()
 

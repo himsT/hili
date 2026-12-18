@@ -206,6 +206,8 @@
 
 - **播放器按播放模式分包。** 原来 `Player.tsx` 静态导入 `DashVideo`，整个 1.14MB 播放器 chunk 都包含 dash.js，直链和 HLS 稿件也要下载。现在只保留 `import type`，运行时在 `mode === "dash"` 时动态 import `@videojs/react/media/dash-video`，加载期间显示“正在装载播放器”；DashVideo 的错误转发、清晰度记忆和全屏逻辑不变。构建后 Player 主 chunk 268KB / 76KB gzip，dash-video 独立 chunk 876KB / 260KB gzip；Chrome 实测 `/v/1` 只请求 index + Player 并 960×540 播放，`/v/4` 额外请求 dash-video chunk 后 853×480 播放，控制台无错误。
 
+- **静态资源缓存策略。** 构建产物文件名带哈希，但 Gin 静态目录原来没有 Cache-Control。现在安全头中间件按路径补缓存头：`/assets/*` 一年 immutable，`/favicon.svg`、`/icon-192.png`、`/icon-512.png` 缓存一天，入口 HTML 仍由 NoRoute 设 `no-cache`，API 各自的缓存头不受影响。curl 确认 index JS 返回 `public, max-age=31536000, immutable`、图标返回 `max-age=86400`、首页返回 `no-cache`；e2e 测试会写入临时 assets 文件并检查 immutable。
+
 ## 仍然存在的风险
 
 ### 高
