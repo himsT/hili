@@ -6,6 +6,7 @@ export type Account = {
   is_admin: boolean;
   global_settings: Record<string, unknown>;
   location_city: string | null;
+  ip_location: string | null;
   avatar_url: string | null;
   bio: string | null;
   space_settings: Record<string, unknown>;
@@ -245,6 +246,7 @@ export type PublicUser = {
   bio: string | null;
   space_settings: Record<string, unknown>;
   location_city: string | null;
+  ip_location: string | null;
   created_at: string;
 };
 

@@ -130,6 +130,8 @@
 
 - **移动端全屏/横屏。** 播放器监听 fullscreenchange，在小于 900px 的屏幕进入全屏时尝试 `screen.orientation.lock("landscape")`，退出时解锁；补了 `.hili-player:fullscreen` 铺满和横屏去圆角样式。浏览器 API 不支持时静默降级，真实手机横屏行为还没实测。
 
+- **IP 属地自动识别。** 新增可选 `geoip.db_path` / `HILI_GEOIP_DB` 指向 MaxMind GeoLite2 City mmdb；登录时查国家/省/市写入 `accounts.ip_location`（迁移 0031），空间页展示“IP 属地”。未配置数据库或查不到时保持为空，不影响手动城市。测试用假定位器验证登录和空间返回；本地没有 mmdb，真实查库效果待部署验证。
+
 ## 仍然存在的风险
 
 ### 高

@@ -35,7 +35,7 @@
 
 - 注册、登录、多账号切换、画像、双 API 密钥、审计日志、邮箱验证、找回密码、登录设备管理与单设备撤销。
 - 空间默认版与自定义 CSS；admin 可设全站默认模板，用户可覆盖。自定义版在 iframe 沙盒里渲染。
-- 空间资料可设置城市，展示在用户名下方；访问他人空间可以直接拉黑或举报。
+- 空间资料可设置城市，展示在用户名下方；配置 GeoIP 数据库后登录会记录 IP 属地；访问他人空间可以直接拉黑或举报。
 - 关注/粉丝列表，关注分组。
 - 后台：用户封禁、稿件隐藏/批量、评论删除、举报处理、源站受阻统计、解析失败汇总、审计 CSV 导出和过期清理、全站配置。
 
@@ -89,7 +89,7 @@ npm run build
 # 把 web/dist 交给后端，或设置 HILI_STATIC_DIR 指向它
 ```
 
-环境变量可以覆盖配置：`HILI_DATABASE_URL`、`HILI_DATABASE_ADMIN_URL`、`HILI_JWT_SECRET`、`HILI_PORT`、`HILI_STATIC_DIR`、`HILI_DATABASE_MAX_CONNS`、`HILI_YTDLP_PATH`、`HILI_BILIBILI_COOKIE`、`HILI_MAIL_MODE`、`HILI_SMTP_HOST`、`HILI_SMTP_PORT`、`HILI_SMTP_USERNAME`、`HILI_SMTP_PASSWORD`、`HILI_MAIL_FROM`。设置 `HILI_YTDLP_PATH` 指向预装二进制后不再自动下载。
+环境变量可以覆盖配置：`HILI_DATABASE_URL`、`HILI_DATABASE_ADMIN_URL`、`HILI_JWT_SECRET`、`HILI_PORT`、`HILI_STATIC_DIR`、`HILI_DATABASE_MAX_CONNS`、`HILI_YTDLP_PATH`、`HILI_BILIBILI_COOKIE`、`HILI_GEOIP_DB`、`HILI_MAIL_MODE`、`HILI_SMTP_HOST`、`HILI_SMTP_PORT`、`HILI_SMTP_USERNAME`、`HILI_SMTP_PASSWORD`、`HILI_MAIL_FROM`。设置 `HILI_YTDLP_PATH` 指向预装二进制后不再自动下载。
 
 ## 文档
 

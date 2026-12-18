@@ -56,3 +56,8 @@ port = 587
 username = ""
 password = ""
 from = "hili@example.com"
+
+[geoip]
+# Optional MaxMind GeoLite2 City database. When set, login refreshes the
+# account's IP location shown on the space page. Leave empty to disable.
+db_path = ""

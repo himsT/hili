@@ -35,6 +35,7 @@ type Account struct {
 	APIKey2Created  *time.Time      `json:"-"`
 	GlobalSettings  json.RawMessage `json:"global_settings"`
 	LocationCity    *string         `json:"location_city"`
+	IPLocation      *string         `json:"ip_location"`
 	AvatarURL       *string         `json:"avatar_url"`
 	Bio             *string         `json:"bio"`
 	SpaceSettings   json.RawMessage `json:"space_settings"`
@@ -65,7 +66,7 @@ type RegisterInput struct {
 
 const accountColumns = `id, uid, username, email, email_verified_at, is_admin, disabled_at, token_version,
 	coalesce(password_hash, ''), apikey_hash, apikey2_hash, apikey_note, apikey2_note,
-	apikey_created_at, apikey2_created_at, global_settings, location_city,
+	apikey_created_at, apikey2_created_at, global_settings, location_city, ip_location,
 	avatar_url, bio, space_settings, created_at`
 
 func scanAccount(row pgx.Row) (*Account, error) {
@@ -74,7 +75,7 @@ func scanAccount(row pgx.Row) (*Account, error) {
 	err := row.Scan(&a.ID, &a.UID, &a.Username, &a.Email, &a.EmailVerifiedAt, &a.IsAdmin, &a.DisabledAt,
 		&a.TokenVersion, &a.PasswordHash, &a.APIKeyHash, &a.APIKey2Hash,
 		&a.APIKeyNote, &a.APIKey2Note, &a.APIKeyCreated, &a.APIKey2Created,
-		&a.GlobalSettings, &a.LocationCity, &a.AvatarURL, &a.Bio, &spaceSettings, &a.CreatedAt)
+		&a.GlobalSettings, &a.LocationCity, &a.IPLocation, &a.AvatarURL, &a.Bio, &spaceSettings, &a.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +187,7 @@ func (a *App) Register(ctx context.Context, in RegisterInput, ip, userAgent stri
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	a.applyIPLocation(ctx, accountID, ip, false)
 
 	acc, err := a.AccountByID(ctx, accountID)
 	if err != nil {
@@ -223,6 +225,13 @@ func (a *App) Login(ctx context.Context, username, password, ip, userAgent strin
 	profileID, err := a.defaultProfileID(ctx, acc.ID)
 	if err != nil {
 		return nil, err
+	}
+	if loc := a.lookupLocation(ip); loc != "" {
+		if _, err := a.DB.App.Exec(ctx,
+			`UPDATE accounts SET ip_location = $2, updated_at = now() WHERE id = $1`,
+			acc.ID, loc); err == nil {
+			acc.IPLocation = &loc
+		}
 	}
 	_ = a.logScoped(ctx, acc.ID, profileID, "account.login", "account", acc.ID,
 		map[string]any{}, ip)
@@ -421,4 +430,23 @@ func keysOf(m map[string]any) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+func (a *App) lookupLocation(ip string) string {
+	if a.Geo == nil {
+		return ""
+	}
+	return strings.TrimSpace(a.Geo.Lookup(ip))
+}
+
+func (a *App) applyIPLocation(ctx context.Context, accountID int64, ip string, overwrite bool) {
+	loc := a.lookupLocation(ip)
+	if loc == "" {
+		return
+	}
+	query := `UPDATE accounts SET ip_location = $2, updated_at = now() WHERE id = $1`
+	if !overwrite {
+		query = `UPDATE accounts SET ip_location = $2, updated_at = now() WHERE id = $1 AND (ip_location IS NULL OR ip_location = '')`
+	}
+	_, _ = a.DB.App.Exec(ctx, query, accountID, loc)
 }

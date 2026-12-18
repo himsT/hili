@@ -430,6 +430,7 @@ export default function Space() {
                         <MapPin size={12} strokeWidth={1.7} /> {user.location_city}
                       </span>
                     )}
+                    {user.ip_location && <span>IP 属地：{user.ip_location}</span>}
                     <span>加入于 {formatDate(user.created_at)}</span>
                     <span>{video_count} 条投稿</span>
                     <span>{followers} 粉丝</span>

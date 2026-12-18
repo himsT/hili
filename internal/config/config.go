@@ -18,6 +18,7 @@ type Config struct {
 	Parsing  Parsing  `toml:"parsing"`
 	HTTP     HTTP     `toml:"http"`
 	Mail     Mail     `toml:"mail"`
+	GeoIP    GeoIP    `toml:"geoip"`
 }
 
 type Server struct {
@@ -51,6 +52,10 @@ type Parsing struct {
 type HTTP struct {
 	CORSOrigins           []string `toml:"cors_origins"`
 	PublicRateLimitPerMin int      `toml:"public_rate_limit_per_minute"`
+}
+
+type GeoIP struct {
+	DBPath string `toml:"db_path"`
 }
 
 type Mail struct {
@@ -141,6 +146,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("HILI_CORS_ORIGINS"); v != "" {
 		cfg.HTTP.CORSOrigins = splitList(v)
+	}
+	if v := os.Getenv("HILI_GEOIP_DB"); v != "" {
+		cfg.GeoIP.DBPath = v
 	}
 	if v := os.Getenv("HILI_MAIL_MODE"); v != "" {
 		cfg.Mail.Mode = v

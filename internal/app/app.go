@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log"
 	"sync"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	"hili/internal/config"
 	"hili/internal/database"
+	"hili/internal/geo"
 	"hili/internal/mail"
 	"hili/internal/source"
 )
@@ -42,6 +44,7 @@ type App struct {
 	Cfg         config.Config
 	Source      SourceResolver
 	Mail        mail.Mailer
+	Geo         geo.Locator
 	settings    *settingsCache
 	parsed      *parseCache
 	rank        *rankCache
@@ -66,6 +69,13 @@ func New(db *database.DB, cfg config.Config) *App {
 		Mail:        mail.New(cfg.Mail),
 		refreshing:  map[int64]bool{},
 		sourceCache: map[string]sourceCacheEntry{},
+	}
+	if cfg.GeoIP.DBPath != "" {
+		if locator, err := geo.Open(cfg.GeoIP.DBPath); err == nil {
+			a.Geo = locator
+		} else {
+			log.Printf("geoip database: %v", err)
+		}
 	}
 	a.Source = source.NewYTDLP(
 		cfg.Parsing.YtdlpConcurrency,

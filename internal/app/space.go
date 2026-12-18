@@ -18,6 +18,7 @@ type PublicUser struct {
 	Bio           *string         `json:"bio"`
 	SpaceSettings json.RawMessage `json:"space_settings"`
 	LocationCity  *string         `json:"location_city"`
+	IPLocation    *string         `json:"ip_location"`
 	CreatedAt     time.Time       `json:"created_at"`
 }
 
@@ -35,10 +36,10 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	var out UserSpace
 	var settings []byte
 	err := a.queryRow(ctx,
-		`SELECT uid, username, avatar_url, bio, space_settings, location_city, created_at
+		`SELECT uid, username, avatar_url, bio, space_settings, location_city, ip_location, created_at
 		 FROM accounts WHERE uid = $1 AND disabled_at IS NULL`, uid).
 		Scan(&out.User.UID, &out.User.Username, &out.User.AvatarURL, &out.User.Bio,
-			&settings, &out.User.LocationCity, &out.User.CreatedAt)
+			&settings, &out.User.LocationCity, &out.User.IPLocation, &out.User.CreatedAt)
 	if isNoRows(err) {
 		return nil, ErrNotFound
 	}
