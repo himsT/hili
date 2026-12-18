@@ -264,6 +264,8 @@
 
 - **播放器控件中文化。** Video.js React 播放器默认只有英文 builtin 文案，Chrome 走查 `/v/1` 和 `/v/4` 发现播放、静音、时间、定位、设置、投屏、画中画、全屏按钮的无障碍名称和提示都是英文。现在 `Player` 引入 `@videojs/react/i18n/locales/zh-CN/register` 并用 `I18nProvider locale="zh-CN"` 包住直链与 DASH 的 `VideoPlayer`，全屏切换时手动同步的 `aria-label` 也改为“全屏/退出全屏”。Chrome 实测 `${/v/1,/v/4}` 控件标签全部中文，设置菜单显示“速度 1×”，点击全屏后全屏元素是 `.hili-player`、标签变为“退出全屏”，退出后回到“全屏”，控制台无错误。
 
+- **阅读后未读角标立即同步。** 打开私信或标记通知已读后，页面自身未读数会清零，但侧栏通知/私信角标要等窗口重新聚焦或 60 秒轮询才更新；路由切换时 Shell 的未读请求也可能早于对话标记已读而拿到旧值。新增 `lib/unread.ts` 的全局 `UNREAD_REFRESH_EVENT`，Shell 监听后重新拉取未读，Messages 加载会话列表后、Notifications 单条已读和全部已读成功后派发事件。Chrome 实测初始侧栏通知和私信角标均为 1，打开 `/messages/2` 后私信角标消失、通知角标保持 1，再到 `/notifications` 点“全部已读”后通知角标消失且未读行清零，控制台无错误；测试用的临时会话和通知已清理。
+
 ## 仍然存在的风险
 
 ### 高

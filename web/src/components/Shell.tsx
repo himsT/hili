@@ -22,6 +22,7 @@ import { request, type Suggestion } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "./ui";
 import { ShortcutHelp } from "./ShortcutHelp";
+import { UNREAD_REFRESH_EVENT } from "../lib/unread";
 
 export function BrandMark({ name }: { name: string }) {
   return <span className="brand-mark">{[...name][0] ?? "H"}</span>;
@@ -277,7 +278,9 @@ export function Shell({ children }: { children: ReactNode }) {
     const onVisible = () => {
       if (document.visibilityState === "visible") loadUnread();
     };
+    const onRefresh = () => loadUnread();
     window.addEventListener("focus", onVisible);
+    window.addEventListener(UNREAD_REFRESH_EVENT, onRefresh);
     document.addEventListener("visibilitychange", onVisible);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") loadUnread();
@@ -286,6 +289,7 @@ export function Shell({ children }: { children: ReactNode }) {
       alive = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener(UNREAD_REFRESH_EVENT, onRefresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [current, profileId, location.pathname]);

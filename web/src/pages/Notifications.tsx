@@ -5,6 +5,7 @@ import { ApiError, request, type AppNotification } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
+import { refreshUnreadBadges } from "../lib/unread";
 
 function actionText(n: AppNotification): string {
   switch (n.kind) {
@@ -80,6 +81,7 @@ export default function Notifications() {
         });
         setItems((prev) => prev.map((item) => (item.id === n.id ? { ...item, read: true } : item)));
         setUnread((v) => Math.max(0, v - 1));
+        refreshUnreadBadges();
       } catch {
         // opening the target still works
       }
@@ -104,6 +106,7 @@ export default function Notifications() {
       });
       setItems((prev) => prev.map((item) => ({ ...item, read: true })));
       setUnread(0);
+      refreshUnreadBadges();
     } catch {
       // keep the state
     }

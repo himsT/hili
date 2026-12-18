@@ -30,6 +30,7 @@ import { AvatarImage, ErrorLine } from "../components/ui";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
 import { useDocumentTitle } from "../lib/title";
+import { refreshUnreadBadges } from "../lib/unread";
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -107,6 +108,7 @@ export default function Messages() {
       setConversations(data.items ?? []);
       setUnread(data.unread ?? 0);
       setListError("");
+      refreshUnreadBadges();
     } catch (err) {
       setListError(err instanceof ApiError ? err.message : "读取私信失败");
     }
