@@ -38,6 +38,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [query, setQuery] = useState(new URLSearchParams(location.search).get("q") ?? "");
   const menuRef = useRef<HTMLDivElement>(null);
+  const accountBtnRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const [recent, setRecent] = useState<string[]>(() => {
@@ -207,7 +208,10 @@ export function Shell({ children }: { children: ReactNode }) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        accountBtnRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -397,6 +401,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
             <div style={{ position: "relative" }} ref={menuRef}>
               <button
+                ref={accountBtnRef}
                 className="account-btn"
                 onClick={() => (current ? setMenuOpen((v) => !v) : navigate("/login"))}
                 aria-expanded={current ? menuOpen : undefined}
@@ -419,6 +424,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       {current.profiles.map((profile) => (
                         <button
                           key={profile.id}
+                          role="menuitem"
                           className="account-menu-item"
                           data-current={profile.id === profileId}
                           onClick={() => {
@@ -443,6 +449,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       {sessions.map((s) => (
                         <button
                           key={s.account.uid}
+                          role="menuitem"
                           className="account-menu-item"
                           data-current={s.account.uid === current.account.uid}
                           onClick={() => {
@@ -460,6 +467,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <div className="account-menu-group">
                     <Link
                       to="/login?add=1"
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
                     >
@@ -468,6 +476,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     </Link>
                     <Link
                       to={`/u/${current.account.uid}`}
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
                     >
@@ -476,6 +485,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     </Link>
                     <Link
                       to="/messages"
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
                     >
@@ -484,6 +494,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     </Link>
                     <Link
                       to="/history"
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
                     >
@@ -492,6 +503,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     </Link>
                     <Link
                       to="/library"
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
                     >
@@ -500,6 +512,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     </Link>
                     <Link
                       to="/about"
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
                     >
@@ -507,6 +520,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       <span>关于本站</span>
                     </Link>
                     <button
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => {
                         setHelpOpen(true);
@@ -518,6 +532,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     </button>
                     <Link
                       to="/settings"
+                      role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
                     >
@@ -525,6 +540,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       <span>账号设置</span>
                     </Link>
                     <button
+                      role="menuitem"
                       className="account-menu-item danger"
                       onClick={() => {
                         logout();

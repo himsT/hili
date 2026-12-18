@@ -194,6 +194,8 @@
 
 - **HLS 全屏弹幕。** HLS 播放分支原来直接用原生 video controls，浏览器全屏只放大 video 元素，弹幕 Canvas 会被排除。现在 video 加 `controlsList="nofullscreen"` 隐藏原生全屏按钮，播放器右上角增加 `hls-fullscreen` 按钮，调用与 DASH/直链相同的 `toggleRootFullscreen` 让 `.hili-player` 进入全屏，并根据 `fullscreenchange` 切换 Maximize/Minimize 图标和 aria-label。Chrome 用临时 Mux HLS 流实测：点击后 `fullscreenElement` 为 `.hili-player`，播放器、视频和 Canvas 都是 1440×1000，aria-label 变为“退出全屏”；再次点击退出恢复“全屏”，控制台无错误，临时稿件已删除。
 
+- **账号菜单 ARIA 与焦点。** 账号菜单容器已有 `role="menu"`，但里面的链接和按钮没有菜单项语义，Esc 关闭后焦点也会丢失。现在 11 个菜单项统一补 `role="menuitem"`，账号按钮加 ref，Esc 关闭菜单后把焦点放回账号按钮；保留点击外部关闭。Chrome 390 触控模拟下实测菜单项 11 个、`aria-expanded` 从 true 切到 false、关闭后 `activeElement` 为 `account-btn`，无横向溢出。
+
 ## 仍然存在的风险
 
 ### 高
