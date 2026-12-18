@@ -126,7 +126,7 @@ export default function Rank() {
             return (
               <li key={item.id} className="rank-row" data-top={index < 3}>
                 <span className="rank-num">{String(index + 1).padStart(2, "0")}</span>
-                <Link to={`/v/${item.id}`} className="rank-thumb">
+                <Link to={`/v/${item.id}`} className="rank-thumb" aria-label={`${item.title} 封面`}>
                   {item.cover_url ? (
                     <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                   ) : (

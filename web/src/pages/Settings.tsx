@@ -1187,6 +1187,7 @@ export default function Settings() {
                     value={avatar}
                     onChange={(e) => setAvatar(e.target.value)}
                     placeholder="https://..."
+                    aria-label="空间头像地址"
                   />
                 </div>
               </div>
@@ -1204,6 +1205,7 @@ export default function Settings() {
                     onChange={(e) => setBio(e.target.value)}
                     maxLength={200}
                     placeholder="写一句介绍"
+                    aria-label="空间简介"
                   />
                 </div>
               </div>
@@ -1219,6 +1221,7 @@ export default function Settings() {
                     value={upperBg}
                     onChange={(e) => setUpperBg(e.target.value)}
                     placeholder="#f6f6f7 或 https://..."
+                    aria-label="空间上部背景"
                   />
                 </div>
               </div>
@@ -1234,6 +1237,7 @@ export default function Settings() {
                     value={lowerBg}
                     onChange={(e) => setLowerBg(e.target.value)}
                     placeholder="#ffffff 或 https://..."
+                    aria-label="空间下部背景"
                   />
                 </div>
               </div>
@@ -1249,6 +1253,7 @@ export default function Settings() {
                     value={overallBg}
                     onChange={(e) => setOverallBg(e.target.value)}
                     placeholder="#fafafa 或 https://..."
+                    aria-label="空间整体背景"
                   />
                 </div>
               </div>
@@ -1266,6 +1271,7 @@ export default function Settings() {
                     onChange={(e) => setCustomCss(e.target.value)}
                     maxLength={8192}
                     placeholder={".space { padding: 48px 24px; }\n.header { border-bottom: 0; }\n.name { font-size: 30px; }"}
+                    aria-label="空间自定义 CSS"
                   />
                   <span className="hint">{customCss.length} / 8192</span>
                 </div>
@@ -1517,6 +1523,7 @@ export default function Settings() {
                           className="input"
                           style={{ minHeight: 32, fontSize: 12 }}
                           placeholder="备注，例如：手机脚本"
+                          aria-label={`第 ${k.slot} 把密钥备注`}
                           value={notes[k.slot] ?? ""}
                           maxLength={120}
                           onChange={(e) =>
@@ -1738,6 +1745,7 @@ export default function Settings() {
                   className="select"
                   value={playbackQuality}
                   onChange={(e) => patchGlobal({ player_quality: e.target.value })}
+                  aria-label="默认清晰度"
                 >
                   <option value="auto">自动</option>
                   <option value="1080p">1080p</option>
@@ -1838,6 +1846,7 @@ export default function Settings() {
                     value={danmakuBlockWords}
                     onChange={(e) => setDanmakuBlockWords(e.target.value)}
                     placeholder={"剧透\n广告"}
+                    aria-label="弹幕屏蔽词"
                     rows={3}
                   />
                   <div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -1902,6 +1911,7 @@ export default function Settings() {
                   value={blacklistUsers}
                   onChange={(e) => setBlacklistUsers(e.target.value)}
                   placeholder={"spam-account\n另一个账号名"}
+                  aria-label="屏蔽用户"
                   rows={4}
                 />
               </div>
@@ -1918,6 +1928,7 @@ export default function Settings() {
                   value={blacklistDomains}
                   onChange={(e) => setBlacklistDomains(e.target.value)}
                   placeholder={"bad.example\nspam.example"}
+                  aria-label="屏蔽来源域名"
                   rows={3}
                 />
               </div>
@@ -1934,6 +1945,7 @@ export default function Settings() {
                   value={blacklistKeywords}
                   onChange={(e) => setBlacklistKeywords(e.target.value)}
                   placeholder={"剧透\n广告"}
+                  aria-label="关键词过滤"
                   rows={4}
                 />
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -1965,6 +1977,7 @@ export default function Settings() {
                     setLogAction(e.target.value);
                     loadLogs(1, e.target.value);
                   }}
+                  aria-label="日志动作筛选"
                 >
                   <option value="">全部动作</option>
                   {Object.entries(actionLabels).map(([key, label]) => (

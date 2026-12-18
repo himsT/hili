@@ -314,6 +314,7 @@ export default function AdminSettings() {
                       <input
                         className="input"
                         value={String(values[row.key] ?? "")}
+                        aria-label={row.label}
                         onChange={(e) => update(row.key, e.target.value)}
                       />
                     )}
@@ -324,6 +325,7 @@ export default function AdminSettings() {
                           data-on={values[row.key] === true}
                           role="switch"
                           aria-checked={values[row.key] === true}
+                          aria-label={row.label}
                           onClick={() => update(row.key, values[row.key] !== true)}
                         />
                       </div>
@@ -334,6 +336,7 @@ export default function AdminSettings() {
                         type="number"
                         value={values[row.key] === null ? "" : String(values[row.key] ?? "")}
                         placeholder={row.type === "nullable-number" ? "留空为永久" : undefined}
+                        aria-label={row.label}
                         onChange={(e) =>
                           update(
                             row.key,
@@ -372,6 +375,7 @@ export default function AdminSettings() {
                             ? (values[row.key] as string)
                             : JSON.stringify(values[row.key] ?? {}, null, 2)
                         }
+                        aria-label={row.label}
                         onChange={(e) => update(row.key, e.target.value)}
                       />
                     )}

@@ -951,6 +951,7 @@ export default function Watch() {
                 value={danmakuText}
                 onChange={(e) => setDanmakuText(e.target.value)}
                 placeholder={current ? "发一条弹幕，回车发送" : "登录后发弹幕"}
+                aria-label="弹幕内容"
                 maxLength={100}
                 disabled={!current}
               />
@@ -1229,6 +1230,7 @@ export default function Watch() {
                     if (id) saveDraft(id, e.target.value);
                   }}
                   placeholder="说点什么，别吵架"
+                  aria-label="写评论"
                   maxLength={1000}
                   rows={3}
                 />

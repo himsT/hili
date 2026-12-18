@@ -309,6 +309,7 @@ export default function Admin() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={tab === "users" ? "账号名或 UID" : tab === "videos" ? "标题或稿件 ID" : "评论内容"}
+            aria-label={tab === "users" ? "搜索用户" : tab === "videos" ? "搜索稿件" : "搜索评论"}
           />
           <button className="btn btn-quiet">搜索</button>
         </form>
