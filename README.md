@@ -42,7 +42,7 @@
 ### 前端
 
 - 白色极简主题，桌面侧栏、手机底部导航、平板过渡布局。
-- 路由级懒加载、错误边界、与真实卡片对齐的骨架屏、图片异步解码、卡片悬停预取播放器、最近搜索、分组筛选、快捷键帮助、组件测试、`robots.txt`、`sitemap.xml`、RSS `/feed.xml`、Web App Manifest 与详情页 Open Graph 预览。
+- 路由级懒加载、错误边界、与真实卡片对齐的骨架屏、图片异步解码、卡片悬停预取播放器、最近搜索、分组筛选、快捷键帮助、组件测试、可选 WebDriver 视觉走查脚本、`robots.txt`、`sitemap.xml`、RSS `/feed.xml`、Web App Manifest 与详情页 Open Graph 预览。
 - WebKit 无头截图验收过首页、播放页、空间页、排行页、后台和手机宽度。
 
 ## 技术栈

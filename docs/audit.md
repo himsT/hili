@@ -134,6 +134,8 @@
 
 - **评论列表虚拟化。** 评论项加 `content-visibility: auto` 与 `contain-intrinsic-size: auto 120px`，超过一屏的评论由浏览器跳过布局和绘制，避免 200 条以上 DOM 全部参与渲染；不引入 JS 窗口计算，滚动条和回复表单不会因为估算高度而跳动。
 
+- **视觉回归脚本。** 新增 `web/scripts/visual-check.mjs`（`npm run visual`），通过 WebDriver 依次打开首页、播放页、空间页（登录后加设置和私信），在 1440×1000、1024×768、390×844 截图并检查 `scrollWidth > clientWidth`；输出 PNG 和 `report.json`。需要本机有 WebDriver（如 WebKitWebDriver），不进 CI；本机预览库当前不稳定，完整基线还没生成。
+
 ## 仍然存在的风险
 
 ### 高

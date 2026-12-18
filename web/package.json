@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "check:images": "node scripts/check-images.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "visual": "node scripts/visual-check.mjs"
   },
   "dependencies": {
     "@videojs/dash-video": "10.3.0",
