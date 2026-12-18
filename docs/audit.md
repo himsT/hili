@@ -124,6 +124,8 @@
 
 - **前端组件测试。** 引入 vitest + jsdom + Testing Library，CI 前端 job 增加 `npm test`。测试覆盖视频卡片跳转/元信息/懒加载/文字稿占位/封面加载失败回退、`AvatarImage` 空地址和 404 回退、`CommentText` 已知表情替换和未知 token 保留。HLS 的 hls.js 改为动态导入，只在 HLS 播放时加载单独 chunk，播放器主 chunk 维持约 1.14MB。
 
+- **源评论与弹幕。** B 站解析结果在源快照里保留 `aid`/`cid`；新增 `/api/videos/:id/source-comments` 和 `/source-danmaku`，用公开 API/XML 接口读取，10 分钟内缓存，失败只提示源暂时不可用，不影响本站评论和播放。播放页把源弹幕合并进 Canvas（标记 `source`，不可举报），并在评论下方展示源评论分页。测试覆盖评论 JSON 和弹幕 XML 解析、HTML 实体、颜色和模式映射；非 B 站稿件返回空数组。
+
 ## 仍然存在的风险
 
 ### 高

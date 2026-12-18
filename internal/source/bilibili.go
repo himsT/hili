@@ -1,8 +1,10 @@
 package source
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +13,7 @@ import (
 	"os/exec"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,14 +43,14 @@ func ResolveBilibili(ctx context.Context, rawURL string) (*Result, error) {
 
 // ResolveBilibiliWithCookie passes an optional deployment-level Cookie header
 // to the public API calls. It is never written to the database or logs.
-func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Result, error) {
-	client := &http.Client{
+func newBiliClient(disableCompression bool) *http.Client {
+	return &http.Client{
 		Timeout: 20 * time.Second,
 		Transport: &http.Transport{
 			DialContext:           netguard.SafeDialContext,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ResponseHeaderTimeout: 15 * time.Second,
-			DisableCompression:    true,
+			DisableCompression:    disableCompression,
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {
@@ -56,6 +59,10 @@ func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Res
 			return netguard.ValidateURL(req.Context(), req.URL.String())
 		},
 	}
+}
+
+func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Result, error) {
+	client := newBiliClient(true)
 
 	bv := bvPattern.FindString(rawURL)
 	if bv == "" && (strings.Contains(rawURL, "b23.tv") || strings.Contains(rawURL, "bili2233.cn")) {
@@ -101,6 +108,8 @@ func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Res
 		AuthorName:      owner.Name,
 		AuthorAvatar:    httpsURL(owner.Face),
 		AuthorBio:       owner.Sign,
+		SourceAid:       view.Data.Aid,
+		SourceCid:       view.Data.Cid,
 		DurationSeconds: float64(view.Data.Duration),
 		Stats: Stats{
 			View:     int64Ptr(view.Data.Stat.View),
@@ -133,6 +142,7 @@ type biliView struct {
 	Code int `json:"code"`
 	Data struct {
 		Bvid     string    `json:"bvid"`
+		Aid      int64     `json:"aid"`
 		Cid      int64     `json:"cid"`
 		Pic      string    `json:"pic"`
 		Title    string    `json:"title"`
@@ -389,3 +399,195 @@ func firstNonEmpty(values ...string) string {
 }
 
 func int64Ptr(v int64) *int64 { return &v }
+
+type BiliReply struct {
+	ID        int64
+	Author    string
+	Avatar    string
+	Message   string
+	Likes     int
+	CreatedAt time.Time
+}
+
+type BiliDanmaku struct {
+	Time    float64
+	Mode    string
+	Color   string
+	Content string
+}
+
+type biliReplyResponse struct {
+	Code int `json:"code"`
+	Data struct {
+		Replies []struct {
+			Rpid    int64 `json:"rpid"`
+			Like    int   `json:"like"`
+			Ctime   int64 `json:"ctime"`
+			Content struct {
+				Message string `json:"message"`
+			} `json:"content"`
+			Member struct {
+				Uname  string `json:"uname"`
+				Avatar string `json:"avatar"`
+			} `json:"member"`
+		} `json:"replies"`
+	} `json:"data"`
+}
+
+func parseBiliReplies(data []byte) ([]BiliReply, error) {
+	var resp biliReplyResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("bilibili replies: %w", err)
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("bilibili replies: code %d", resp.Code)
+	}
+	out := make([]BiliReply, 0, len(resp.Data.Replies))
+	for _, r := range resp.Data.Replies {
+		message := strings.TrimSpace(r.Content.Message)
+		if message == "" {
+			continue
+		}
+		out = append(out, BiliReply{
+			ID: r.Rpid, Author: r.Member.Uname, Avatar: httpsURL(r.Member.Avatar),
+			Message: message, Likes: r.Like, CreatedAt: time.Unix(r.Ctime, 0).UTC(),
+		})
+	}
+	return out, nil
+}
+
+func FetchBilibiliReplies(ctx context.Context, aid int64, page int, cookie string) ([]BiliReply, error) {
+	if aid <= 0 {
+		return nil, nil
+	}
+	if page < 1 || page > 100 {
+		page = 1
+	}
+	query := url.Values{
+		"type": {"1"},
+		"oid":  {fmt.Sprintf("%d", aid)},
+		"sort": {"2"},
+		"ps":   {"20"},
+		"pn":   {fmt.Sprintf("%d", page)},
+	}
+	client := newBiliClient(true)
+	full := "https://api.bilibili.com/x/v2/reply?" + query.Encode()
+	body, err := biliRaw(ctx, client, full, cookie)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(strings.TrimSpace(string(body)), "<") {
+		return nil, errors.New("bilibili replies returned a non-JSON response")
+	}
+	return parseBiliReplies(body)
+}
+
+func biliRaw(ctx context.Context, client *http.Client, full, cookie string) ([]byte, error) {
+	cookie = strings.TrimSpace(cookie)
+	if path, err := exec.LookPath("curl"); err == nil {
+		args := []string{
+			"-sS", "--max-time", "20", "-L",
+			"-A", biliUA,
+			"-H", "Referer: https://www.bilibili.com/",
+			"-H", "Accept: application/json, text/plain, */*",
+		}
+		if cookie != "" {
+			args = append(args, "-H", "Cookie: "+cookie)
+		}
+		args = append(args, full)
+		if out, err := exec.CommandContext(ctx, path, args...).Output(); err == nil && len(out) > 0 && len(out) <= 8<<20 {
+			return out, nil
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, full, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", biliUA)
+	req.Header.Set("Referer", "https://www.bilibili.com/")
+	req.Header.Set("Accept", "application/json, text/plain, */*")
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("bilibili: HTTP %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+}
+
+func parseBiliDanmaku(data []byte) ([]BiliDanmaku, error) {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	out := make([]BiliDanmaku, 0, 128)
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("bilibili danmaku XML: %w", err)
+		}
+		start, ok := tok.(xml.StartElement)
+		if !ok || start.Name.Local != "d" {
+			continue
+		}
+		var pAttr string
+		for _, attr := range start.Attr {
+			if attr.Name.Local == "p" {
+				pAttr = attr.Value
+				break
+			}
+		}
+		var content string
+		if err := dec.DecodeElement(&content, &start); err != nil {
+			return nil, err
+		}
+		parts := strings.Split(pAttr, ",")
+		if len(parts) < 4 {
+			continue
+		}
+		seconds, err := strconv.ParseFloat(parts[0], 64)
+		if err != nil || seconds < 0 {
+			continue
+		}
+		modeNum, _ := strconv.Atoi(parts[1])
+		colorNum, _ := strconv.ParseInt(parts[3], 10, 64)
+		mode := "scroll"
+		switch modeNum {
+		case 4:
+			mode = "bottom"
+		case 5:
+			mode = "top"
+		}
+		text := strings.TrimSpace(content)
+		if text == "" {
+			continue
+		}
+		out = append(out, BiliDanmaku{
+			Time: seconds, Mode: mode,
+			Color:   fmt.Sprintf("#%06x", colorNum&0xffffff),
+			Content: text,
+		})
+		if len(out) >= 3000 {
+			break
+		}
+	}
+	return out, nil
+}
+
+func FetchBilibiliDanmaku(ctx context.Context, cid int64, cookie string) ([]BiliDanmaku, error) {
+	if cid <= 0 {
+		return nil, nil
+	}
+	client := newBiliClient(false)
+	full := fmt.Sprintf("https://api.bilibili.com/x/v1/dm/list.so?oid=%d", cid)
+	body, err := biliRaw(ctx, client, full, cookie)
+	if err != nil {
+		return nil, err
+	}
+	return parseBiliDanmaku(body)
+}

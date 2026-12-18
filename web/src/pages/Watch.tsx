@@ -24,6 +24,8 @@ import {
   type Emoji,
   type FeedVideo,
   type LocalStats,
+  type SourceComment,
+  type SourceDanmaku,
   type SourceStats,
   type VideoDetail,
   type ViewerState,
@@ -102,6 +104,7 @@ export default function Watch() {
   const [viewer, setViewer] = useState<ViewerState | null>(null);
   const [related, setRelated] = useState<FeedVideo[]>([]);
   const [danmaku, setDanmaku] = useState<Danmaku[]>([]);
+  const [sourceDanmaku, setSourceDanmaku] = useState<Danmaku[]>([]);
   const [danmakuOn, setDanmakuOn] = useState(true);
   const [danmakuOpacity, setDanmakuOpacity] = useState(0.85);
   const [danmakuText, setDanmakuText] = useState("");
@@ -122,6 +125,11 @@ export default function Watch() {
   const [commentText, setCommentText] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentError, setCommentError] = useState("");
+  const [sourceComments, setSourceComments] = useState<SourceComment[]>([]);
+  const [sourceCommentPage, setSourceCommentPage] = useState(1);
+  const [sourceCommentsDone, setSourceCommentsDone] = useState(false);
+  const [sourceCommentsBusy, setSourceCommentsBusy] = useState(false);
+  const [sourceCommentsError, setSourceCommentsError] = useState("");
   const [sortBy, setSortBy] = useState<"new" | "hot">("new");
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -275,6 +283,50 @@ export default function Watch() {
     };
   }, [id]);
 
+  const sourcePlatform = detail?.video.source_platform ?? null;
+  useEffect(() => {
+    if (!id || sourcePlatform !== "bilibili") {
+      setSourceDanmaku([]);
+      setSourceComments([]);
+      return;
+    }
+    let alive = true;
+    setSourceDanmaku([]);
+    setSourceComments([]);
+    setSourceCommentPage(1);
+    setSourceCommentsDone(false);
+    setSourceCommentsError("");
+    request<{ items: SourceDanmaku[] }>(`/api/videos/${id}/source-danmaku`)
+      .then((data) => {
+        if (!alive) return;
+        setSourceDanmaku(
+          (data.items ?? []).map((item, index) => ({
+            id: -(index + 1),
+            time_seconds: item.time_seconds,
+            content: item.content,
+            color: item.color,
+            mode: item.mode,
+            created_at: "",
+            source: true,
+          })),
+        );
+      })
+      .catch(() => undefined);
+    request<{ items: SourceComment[] }>(`/api/videos/${id}/source-comments?page=1`)
+      .then((data) => {
+        if (!alive) return;
+        const batch = data.items ?? [];
+        setSourceComments(batch);
+        setSourceCommentsDone(batch.length < 20);
+      })
+      .catch(() => {
+        if (alive) setSourceCommentsError("源评论暂时无法读取");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id, sourcePlatform]);
+
   useEffect(() => {
     const settings = current?.account.global_settings ?? {};
     setDanmakuOn(settings.danmaku_enabled !== false);
@@ -331,6 +383,7 @@ export default function Watch() {
     return () => window.clearTimeout(timer);
   }, [actionNote]);
 
+  const allDanmaku = useMemo(() => [...danmaku, ...sourceDanmaku], [danmaku, sourceDanmaku]);
   const visibleDanmaku = useMemo(() => {
     const settings = current?.account.global_settings ?? {};
     const words = Array.isArray(settings.danmaku_block_words)
@@ -338,12 +391,12 @@ export default function Watch() {
       : [];
     const density = Math.min(1, Math.max(0.1, Number(settings.danmaku_density ?? 1)));
     const step = Math.max(1, Math.round(1 / density));
-    return danmaku.filter((item, index) => {
+    return allDanmaku.filter((item, index) => {
       const text = item.content.toLowerCase();
       if (words.some((word) => word && text.includes(word))) return false;
       return index % step === 0;
     });
-  }, [danmaku, current]);
+  }, [allDanmaku, current]);
 
   const streams = detail?.streams ?? [];
   const direct = useMemo(
@@ -557,6 +610,25 @@ export default function Watch() {
       setCommentPage(next);
     } catch {
       // keep the current page on failure
+    }
+  }
+
+  async function loadMoreSourceComments() {
+    setSourceCommentsBusy(true);
+    try {
+      const next = sourceCommentPage + 1;
+      const data = await request<{ items: SourceComment[] }>(
+        `/api/videos/${id}/source-comments?page=${next}`,
+      );
+      const batch = data.items ?? [];
+      setSourceComments((prev) => [...prev, ...batch]);
+      setSourceCommentPage(next);
+      setSourceCommentsDone(batch.length < 20);
+      setSourceCommentsError("");
+    } catch {
+      setSourceCommentsError("源评论暂时无法读取");
+    } finally {
+      setSourceCommentsBusy(false);
     }
   }
 
@@ -806,11 +878,14 @@ export default function Watch() {
               {danmaku.length === 0 ? (
                 <p className="hint">还没有弹幕。</p>
               ) : (
-                danmaku.slice(0, 200).map((item) => (
-                  <div className="danmaku-row" key={item.id}>
-                    <span className="num">{duration(item.time_seconds)}</span>
+                allDanmaku.slice(0, 200).map((item) => (
+                  <div className="danmaku-row" key={`${item.source ? "src" : "local"}-${item.id}`}>
+                    <span className="num">
+                      {duration(item.time_seconds)}
+                      {item.source ? " · 源" : ""}
+                    </span>
                     <span className="danmaku-text">{item.content}</span>
-                    {current && (
+                    {current && !item.source && (
                       <button
                         type="button"
                         className="comment-reply"
@@ -1028,6 +1103,39 @@ export default function Watch() {
                 </button>
               )}
             </div>
+
+            {detail?.video.source_platform === "bilibili" && (
+              <div className="source-comments">
+                <div className="source-comments-head">
+                  <h3>源评论（B 站）</h3>
+                  <span className="hint">来自源平台公开接口</span>
+                </div>
+                {sourceCommentsError && <p className="hint">{sourceCommentsError}</p>}
+                {sourceComments.map((item) => (
+                  <div className="source-comment" key={item.id}>
+                    <div className="comment-meta">
+                      <strong>{item.author}</strong>
+                      <span>
+                        {new Date(item.created_at).toLocaleString("zh-CN")} · {item.likes} 赞
+                      </span>
+                    </div>
+                    <p>{item.content}</p>
+                  </div>
+                ))}
+                {!sourceCommentsError && !sourceCommentsBusy && sourceComments.length === 0 && (
+                  <p className="hint">还没有读取到源评论。</p>
+                )}
+                {sourceComments.length > 0 && !sourceCommentsDone && (
+                  <button
+                    className="btn btn-quiet"
+                    disabled={sourceCommentsBusy}
+                    onClick={loadMoreSourceComments}
+                  >
+                    {sourceCommentsBusy ? "正在读取" : "加载更多源评论"}
+                  </button>
+                )}
+              </div>
+            )}
           </section>
         </div>
 

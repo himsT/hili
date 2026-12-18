@@ -283,6 +283,23 @@ export type Danmaku = {
   color: string;
   mode: "scroll" | "top" | "bottom";
   created_at: string;
+  source?: boolean;
+};
+
+export type SourceComment = {
+  id: number;
+  author: string;
+  avatar: string;
+  content: string;
+  likes: number;
+  created_at: string;
+};
+
+export type SourceDanmaku = {
+  time_seconds: number;
+  mode: "scroll" | "top" | "bottom";
+  color: string;
+  content: string;
 };
 
 export type AdminUser = {

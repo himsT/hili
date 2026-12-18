@@ -775,6 +775,18 @@ X-Api-Key2: hk1_...
 - 目标地址解析到内网：返回 `502`。
 - 流内容不落盘，直接转发。
 
+### `GET /api/videos/:id/source-comments?page=1`
+
+公开接口。B 站稿件读取源站公开评论第一页或分页，结果缓存 10 分钟；其他平台或缺少源快照时返回空数组。源站失败返回 `502 source_error`，不影响本站评论。
+
+```json
+{ "items": [ { "id": 1, "author": "用户", "avatar": "https://...", "content": "评论", "likes": 3, "created_at": "..." } ], "page": 1 }
+```
+
+### `GET /api/videos/:id/source-danmaku`
+
+公开接口。返回 B 站源弹幕（`time_seconds`、`mode`、`color`、`content`），缓存 10 分钟；非 B 站稿件返回空数组。
+
 ### `POST /api/videos/:id/reactions`
 
 需要 Bearer 令牌。`type` 为 `like`、`favorite`、`coin`、`share`。

@@ -38,15 +38,17 @@ func Invalid(msg string) error { return &ValidationError{Message: msg} }
 func InvalidCode(code, msg string) error { return &ValidationError{Message: msg, Code: code} }
 
 type App struct {
-	DB         *database.DB
-	Cfg        config.Config
-	Source     SourceResolver
-	Mail       mail.Mailer
-	settings   *settingsCache
-	parsed     *parseCache
-	rank       *rankCache
-	refreshMu  sync.Mutex
-	refreshing map[int64]bool
+	DB          *database.DB
+	Cfg         config.Config
+	Source      SourceResolver
+	Mail        mail.Mailer
+	settings    *settingsCache
+	parsed      *parseCache
+	rank        *rankCache
+	refreshMu   sync.Mutex
+	refreshing  map[int64]bool
+	sourceMu    sync.Mutex
+	sourceCache map[string]sourceCacheEntry
 }
 
 // SourceResolver is implemented by source.YTDLP. Tests substitute a fixture.
@@ -56,13 +58,14 @@ type SourceResolver interface {
 
 func New(db *database.DB, cfg config.Config) *App {
 	a := &App{
-		DB:         db,
-		Cfg:        cfg,
-		settings:   newSettingsCache(db, 30*time.Second),
-		parsed:     newParseCache(),
-		rank:       newRankCache(time.Minute),
-		Mail:       mail.New(cfg.Mail),
-		refreshing: map[int64]bool{},
+		DB:          db,
+		Cfg:         cfg,
+		settings:    newSettingsCache(db, 30*time.Second),
+		parsed:      newParseCache(),
+		rank:        newRankCache(time.Minute),
+		Mail:        mail.New(cfg.Mail),
+		refreshing:  map[int64]bool{},
+		sourceCache: map[string]sourceCacheEntry{},
 	}
 	a.Source = source.NewYTDLP(
 		cfg.Parsing.YtdlpConcurrency,

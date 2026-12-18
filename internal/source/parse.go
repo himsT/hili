@@ -61,6 +61,8 @@ type Result struct {
 	AuthorAvatar    string   `json:"author_avatar"`
 	AuthorBio       string   `json:"author_bio"`
 	MusicURL        string   `json:"music_url"`
+	SourceAid       int64    `json:"source_aid,omitempty"`
+	SourceCid       int64    `json:"source_cid,omitempty"`
 	DurationSeconds float64  `json:"duration_seconds"`
 	Stats           Stats    `json:"stats"`
 	Streams         []Stream `json:"streams"`
