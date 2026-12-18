@@ -213,7 +213,7 @@
 - **无限流/分页上限。** 列表接口有 limit 上限 48；日志 100；评论 100。可以接受，但缺少基于游标的分页。
 - **`WriteTimeout=0`。** 为了长视频流式传输关掉了写超时。慢客户端可以长期占连接，需要反向代理兜底。
 - **解析预览缓存在内存里。** 10 分钟、账号绑定、一次性 token，单实例够用；多实例要换 Redis 或数据库。
-- **依赖升级没有自动化。** 已有 `package-lock.json` 和 `npm ci`，但没有 Dependabot 或定期升级任务。
+- **依赖升级自动化。** 已有 `package-lock.json` 和 `npm ci`；新增 `.github/dependabot.yml`，每周检查 Go 模块、`web` npm 依赖和 GitHub Actions，minor/patch 分组减少 PR 噪音，主版本单独提 PR。CI 会继续跑 `govulncheck`、`npm audit`、测试和构建把关。
 
 ### 低
 

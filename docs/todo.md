@@ -119,6 +119,7 @@
 - [x] 空间 CSS 沙盒。
 - [x] `accounts` 列级 GRANT，只允许更新用户字段，不能改 `uid`、`is_admin`。
 - [x] `package-lock.json` 提交，CI 改 `npm ci`。
+- [x] 依赖升级自动化：`.github/dependabot.yml` 每周检查 Go 模块、`web` npm 依赖和 GitHub Actions，minor/patch 分组提 PR，主版本单独提。
 - [x] `govulncheck` 与 `npm audit` 进 CI。
 - [x] 网站开源声明：新增 `/about` 页面，列出不使用媒体存储、源平台只读、版权合规三条原则和 15 个直接用到的开源项目、许可证与外链；登录/认证页底部、我的页和账号菜单都有入口，匿名可直接访问。
 - [x] 依赖许可证清单：`docs/licenses.md`。
