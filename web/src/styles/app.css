@@ -238,7 +238,9 @@
   background: var(--bg);
   box-shadow: 0 18px 50px rgba(15, 15, 16, 0.12);
   animation: modal-in 150ms var(--ease) both;
-  overflow: hidden;
+  max-height: calc(100dvh - var(--topbar) - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .account-menu-head {

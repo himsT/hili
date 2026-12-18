@@ -7,6 +7,7 @@ import {
   Home,
   Info,
   Keyboard,
+  Layers,
   LogOut,
   Mail,
   Plus,
@@ -27,7 +28,7 @@ export function BrandMark({ name }: { name: string }) {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { site, current, sessions, profileId, switchAccount, logout } = useSession();
+  const { site, current, sessions, profileId, selectProfile, switchAccount, logout } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -350,6 +351,30 @@ export function Shell({ children }: { children: ReactNode }) {
                     <strong>{current.account.username}</strong>
                     <span className="num">UID {current.account.uid}</span>
                   </div>
+                  {current.profiles.length > 0 && (
+                    <div className="account-menu-group">
+                      <span className="kicker">推荐画像</span>
+                      {current.profiles.map((profile) => (
+                        <button
+                          key={profile.id}
+                          className="account-menu-item"
+                          data-current={profile.id === profileId}
+                          onClick={() => {
+                            selectProfile(profile.id);
+                            setMenuOpen(false);
+                          }}
+                        >
+                          <Layers size={15} strokeWidth={1.7} />
+                          <span>{profile.name}</span>
+                          {profile.id === profileId ? (
+                            <span className="num uid">当前</span>
+                          ) : profile.is_default ? (
+                            <span className="num uid">默认</span>
+                          ) : null}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {sessions.length > 1 && (
                     <div className="account-menu-group">
                       <span className="kicker">切换账号</span>
