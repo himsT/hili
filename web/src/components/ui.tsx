@@ -2,6 +2,44 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { createPortal } from "react-dom";
 import { Check, Copy, X } from "lucide-react";
 
+// AvatarImage falls back to the first character instead of showing a broken
+// image when the stored avatar URL no longer resolves.
+export function AvatarImage({
+  src,
+  name,
+  className,
+  fallbackClassName = className,
+  eager = false,
+}: {
+  src: string | null | undefined;
+  name: string;
+  className: string;
+  fallbackClassName?: string;
+  eager?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  const initial = [...name][0]?.toUpperCase() ?? "?";
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return <span className={fallbackClassName}>{initial}</span>;
+  }
+  return (
+    <img
+      className={className}
+      src={src}
+      alt=""
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export function Avatar({ name, size = 34 }: { name: string; size?: number }) {
   const ch = [...name][0]?.toUpperCase() ?? "?";
   return (

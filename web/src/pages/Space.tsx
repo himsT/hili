@@ -11,6 +11,7 @@ import {
   type UserSpace,
 } from "../lib/api";
 import { useSession } from "../lib/session";
+import { AvatarImage } from "../components/ui";
 import { VideoCard } from "../components/VideoCard";
 import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
@@ -34,7 +35,6 @@ export default function Space() {
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [avatarFailed, setAvatarFailed] = useState(false);
   const [following, setFollowing] = useState(false);
   const [followers, setFollowers] = useState(0);
   const [followBusy, setFollowBusy] = useState(false);
@@ -136,10 +136,6 @@ export default function Space() {
   }, [tab, uid, current, profileId]);
 
   useEffect(() => {
-    setAvatarFailed(false);
-  }, [space?.user.avatar_url]);
-
-  useEffect(() => {
     let alive = true;
     setLoading(true);
     request<UserSpace>(`/api/users/${uid}`)
@@ -199,7 +195,6 @@ export default function Space() {
     typeof settings.lower_bg === "string" && settings.lower_bg.startsWith("http");
   const overallImage =
     typeof settings.overall_bg === "string" && settings.overall_bg.startsWith("http");
-  const initial = [...user.username][0]?.toUpperCase() ?? "?";
   const showCustom = view === "custom" && hasCustomSpace;
 
   async function toggleFollow() {
@@ -367,18 +362,13 @@ export default function Space() {
               style={upper}
             >
               <div className="space-identity">
-                {user.avatar_url && !avatarFailed ? (
-                  <img
-                    className="space-avatar"
-                    src={user.avatar_url}
-                    alt=""
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                  />
-                ) : (
-                  <span className="space-avatar space-avatar-fallback">{initial}</span>
-                )}
+                <AvatarImage
+                  className="space-avatar"
+                  fallbackClassName="space-avatar space-avatar-fallback"
+                  name={user.username}
+                  src={user.avatar_url}
+                  eager
+                />
                 <div className="space-copy">
                   <div className="space-name-row">
                     <h1>{user.username}</h1>
@@ -503,13 +493,12 @@ export default function Space() {
                   <div className="follow-list">
                     {followList.map((item) => (
                       <div className="follow-row" key={item.uid}>
-                        {item.avatar_url ? (
-                          <img className="follow-avatar" src={item.avatar_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-                        ) : (
-                          <span className="follow-avatar follow-avatar-fallback">
-                            {[...item.username][0]?.toUpperCase() ?? "?"}
-                          </span>
-                        )}
+                        <AvatarImage
+                          className="follow-avatar"
+                          fallbackClassName="follow-avatar follow-avatar-fallback"
+                          name={item.username}
+                          src={item.avatar_url}
+                        />
                         <div className="follow-copy">
                           <Link to={`/u/${item.uid}`}>{item.username}</Link>
                           <p>{item.bio || `UID ${item.uid}`}</p>
