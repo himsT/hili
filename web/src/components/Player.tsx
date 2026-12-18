@@ -96,6 +96,7 @@ export default function Player({
   onError,
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
@@ -106,7 +107,72 @@ export default function Player({
   );
 
   useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const toggleRootFullscreen = () => {
+      const el = root as HTMLElement & { webkitRequestFullscreen?: () => void };
+      if (document.fullscreenElement) {
+        const exit = document.exitFullscreen?.();
+        if (exit) exit.catch(() => undefined);
+        return;
+      }
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => undefined);
+      else el.webkitRequestFullscreen?.();
+    };
+
+    // Video.js fullscreens its inner media container. Keep the wrapper as the
+    // fullscreen element so the danmaku canvas and the controls stay together.
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      if (!target || !target.closest(".media-fullscreen-button")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleRootFullscreen();
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "f" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!root.contains(document.activeElement) && document.activeElement !== document.body) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleRootFullscreen();
+    };
+
+    root.addEventListener("click", onClick, true);
+    root.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      root.removeEventListener("click", onClick, true);
+      root.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, []);
+
+  useEffect(() => {
     const onFullscreen = () => {
+      const root = rootRef.current;
+      if (root) {
+        const active = document.fullscreenElement === root;
+        const button = root.querySelector<HTMLElement>(".media-fullscreen-button");
+        if (button) {
+          if (active) {
+            button.setAttribute("data-fullscreen", "");
+            button.setAttribute("aria-label", "Exit fullscreen");
+          } else {
+            button.removeAttribute("data-fullscreen");
+            button.setAttribute("aria-label", "Enter fullscreen");
+          }
+        }
+      }
       const orientation = screen.orientation as ScreenOrientation & {
         lock?: (value: string) => Promise<void>;
         unlock?: () => void;
@@ -142,7 +208,7 @@ export default function Player({
 
   if (mode === "hls") {
     return (
-      <div className="hili-player">
+      <div className="hili-player" ref={rootRef}>
         <HlsVideo
           src={src}
           poster={poster}
@@ -162,7 +228,7 @@ export default function Player({
   }
 
   return (
-    <div className="hili-player">
+    <div className="hili-player" ref={rootRef}>
       <VideoPlayer poster={poster}>
         <NeutralVideoSkin>
           {mode === "dash" ? (

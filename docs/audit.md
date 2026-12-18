@@ -154,6 +154,8 @@
 
 - **统一焦点与过渡。** 保留全局 `:focus-visible` 描边，主按钮、消息发送键和空间背景预设的焦点环向外扩 3px；视频卡片不再在整张卡片和外层重复描边，焦点环直接落在封面上。Shell 顶部加入“跳到主要内容”跳转链接，`main` 带 `id="main-content"` 和 `tabIndex={-1}`，主导航当前项补 `aria-current="page"`。内容区用 `.page-stage` 按路径切换做 220ms 淡入上移；基础样式和组件级 `prefers-reduced-motion` 都会关闭动画与过渡。WebKit 实测 1440 和 437 宽无横向溢出，`page-enter` 动画、`aria-current` 和跳转链接均存在。
 
+- **全屏弹幕修复。** 用真实指针点击 Video.js 全屏按钮时发现，原实现只把内层 `.media-container` 放进全屏，外层 `.hili-player` 和弹幕 Canvas 仍是 1152×652，弹幕不会出现在全屏里。现在在播放器根节点捕获全屏按钮点击和 `F` 键，阻止内层全屏并改为让 `.hili-player` 进入全屏；`fullscreenchange` 时同步按钮的 `data-fullscreen` 和 `aria-label`，横屏锁定逻辑保持不变。WebKit 实测全屏后播放器、视频和 Canvas 均为 1440×1000，发布一条“全屏弹幕测试”后截图可见弹幕绘制在画面上；再次点击按钮和按 Esc 均能退出并恢复图标。HLS 使用原生 video controls 的全屏仍由浏览器处理，移动端横屏锁定待真实手机验证。
+
 ## 仍然存在的风险
 
 ### 高
