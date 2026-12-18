@@ -130,7 +130,7 @@
 
 - **移动端全屏/横屏。** 播放器监听 fullscreenchange，在小于 900px 的屏幕进入全屏时尝试 `screen.orientation.lock("landscape")`，退出时解锁；补了 `.hili-player:fullscreen` 铺满和横屏去圆角样式。浏览器 API 不支持时静默降级，真实手机横屏行为还没实测。
 
-- **IP 属地自动识别。** 新增可选 `geoip.db_path` / `HILI_GEOIP_DB` 指向 MaxMind GeoLite2 City mmdb；登录时查国家/省/市写入 `accounts.ip_location`（迁移 0031），空间页展示“IP 属地”。未配置数据库或查不到时保持为空，不影响手动城市。测试用假定位器验证登录和空间返回；本地没有 mmdb，真实查库效果待部署验证。
+- **IP 属地自动识别。** 新增可选 `geoip.db_path` / `HILI_GEOIP_DB` 指向 MaxMind GeoLite2 City mmdb；登录时查国家/省/市写入 `accounts.ip_location`（迁移 0031），空间页展示“IP 属地”。未配置数据库或查不到时保持为空，不影响手动城市。测试用假定位器覆盖登录和空间返回；另加可选 `HILI_TEST_GEOIP_DB` 测试，并用 MaxMind GeoIP2 City 测试库实测 `81.2.69.160` 返回“英国 · 英格兰 · 伦敦”、`216.160.83.56` 返回“美国 · 华盛顿州 · Milton”、回环和非法 IP 返回空。
 
 - **评论列表虚拟化。** 评论项加 `content-visibility: auto` 与 `contain-intrinsic-size: auto 120px`，超过一屏的评论由浏览器跳过布局和绘制，避免 200 条以上 DOM 全部参与渲染；不引入 JS 窗口计算，滚动条和回复表单不会因为估算高度而跳动。
 
@@ -197,6 +197,8 @@
 - **账号菜单 ARIA 与焦点。** 账号菜单容器已有 `role="menu"`，但里面的链接和按钮没有菜单项语义，Esc 关闭后焦点也会丢失。现在 11 个菜单项统一补 `role="menuitem"`，账号按钮加 ref，Esc 关闭菜单后把焦点放回账号按钮；保留点击外部关闭。Chrome 390 触控模拟下实测菜单项 11 个、`aria-expanded` 从 true 切到 false、关闭后 `activeElement` 为 `account-btn`，无横向溢出。
 
 - **未读角标自动刷新。** 原来顶栏通知铃铛和底部私信角标只在登录账号、画像或路由变化时请求一次，页面停留久了数字不会更新。现在同一 effect 内提供 `loadUnread`，在窗口 focus、`visibilitychange` 恢复可见以及每 60 秒且页面可见时刷新两个未读接口，离开页面或切换账号时清理监听和定时器。Chrome 用 route 模拟未读数从通知 7/私信 3 变为 9/4，派发 `visibilitychange` 后角标同步变为 9 和 4，私信接口请求次数从 1 增至 2。
+
+- **GeoIP 真实 mmdb 查库。** 下载 MaxMind 公开测试库到 `/tmp`（不写入仓库），新增 `internal/geo/geo_mmdb_test.go`，只有设置 `HILI_TEST_GEOIP_DB` 时才运行，CI 默认跳过。本地运行 `HILI_TEST_GEOIP_DB=/tmp/GeoIP2-City-Test.mmdb go test ./internal/geo` 通过，确认中英文名称选择和“国家 · 省州 · 城市”拼接正常，非法 IP 返回空不报错。
 
 ## 仍然存在的风险
 
