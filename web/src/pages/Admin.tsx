@@ -573,6 +573,18 @@ export default function Admin() {
                         稿件 #{item.target_id}
                         {item.target_label ? ` · ${item.target_label}` : ""}
                       </Link>
+                    ) : item.target_type === "danmaku" ? (
+                      item.target_video_id ? (
+                        <Link to={`/v/${item.target_video_id}`}>
+                          弹幕 #{item.target_id}
+                          {item.target_label ? ` · ${item.target_label}` : ""}
+                        </Link>
+                      ) : (
+                        <span>
+                          弹幕 #{item.target_id}
+                          {item.target_label ? ` · ${item.target_label}` : ""}
+                        </span>
+                      )
                     ) : item.target_video_id ? (
                       <Link to={`/v/${item.target_video_id}?comment=${item.target_id}`}>
                         评论 #{item.target_id}

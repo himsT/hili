@@ -412,7 +412,7 @@ export type AdminReport = {
   id: number;
   reporter_uid: number;
   reporter_name: string;
-  target_type: "video" | "comment" | "user";
+  target_type: "video" | "comment" | "danmaku" | "user";
   target_id: number;
   target_label: string;
   target_video_id?: number;

@@ -111,6 +111,10 @@ func TestAdminReportTargetContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	danmaku, err := a.SendDanmaku(ctx, accountID, profileID, post.ID, 12.5, "被举报的弹幕内容", "#ffffff", "scroll", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if err := a.CreateReport(ctx, accountID, profileID, "video", post.ID, "稿件原因", "127.0.0.1"); err != nil {
 		t.Fatal(err)
@@ -118,12 +122,15 @@ func TestAdminReportTargetContext(t *testing.T) {
 	if err := a.CreateReport(ctx, accountID, profileID, "comment", comment.ID, "评论原因", "127.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.CreateReport(ctx, accountID, profileID, "danmaku", danmaku.ID, "弹幕原因", "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
 	if err := a.CreateReport(ctx, accountID, profileID, "user", uid, "用户原因", "127.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
 
 	items, total, err := a.AdminReports(ctx, "open", 50, 0)
-	if err != nil || total != 3 {
+	if err != nil || total != 4 {
 		t.Fatalf("open reports = %+v total=%d err=%v", items, total, err)
 	}
 	byType := map[string]Report{}
@@ -138,6 +145,12 @@ func TestAdminReportTargetContext(t *testing.T) {
 	}
 	if got := byType["comment"].TargetVideoID; got == nil || *got != post.ID {
 		t.Fatalf("comment video id = %v", got)
+	}
+	if got := byType["danmaku"].TargetLabel; got != "被举报的弹幕内容" {
+		t.Fatalf("danmaku label = %q", got)
+	}
+	if got := byType["danmaku"].TargetVideoID; got == nil || *got != post.ID {
+		t.Fatalf("danmaku video id = %v", got)
 	}
 	if got := byType["user"].TargetLabel; got == "" || got != "ctx_"+suffix {
 		t.Fatalf("user label = %q", got)

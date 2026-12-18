@@ -9,7 +9,7 @@ export function ReportDialog({
   targetId,
   onClose,
 }: {
-  targetType: "video" | "comment" | "user";
+  targetType: "video" | "comment" | "danmaku" | "user";
   targetId: number;
   onClose: () => void;
 }) {

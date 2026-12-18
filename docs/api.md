@@ -950,7 +950,7 @@ X-Api-Key2: hk1_...
 { "target_type": "video", "target_id": 4, "reason": "写清楚问题" }
 ```
 
-`target_type` 为 `video`、`comment` 或 `user`；理由 1 到 500 字。同一账号对同一目标只能有一条待处理举报，重复返回 400。
+`target_type` 为 `video`、`comment`、`danmaku` 或 `user`；理由 1 到 500 字。同一账号对同一目标只能有一条待处理举报，重复返回 400。
 
 ## 通知
 
@@ -1032,7 +1032,7 @@ X-Api-Key2: hk1_...
 
 仅 admin。列出举报，按时间倒序。`status` 可为 `open`、`resolved`、`dismissed`。
 
-每条举报带目标上下文：`target_label` 是稿件标题、评论前 80 字或用户名；评论举报另有 `target_video_id`，用于跳到详情页定位。稿件已删除时标题可能为空，目标 ID 仍然保留。
+每条举报带目标上下文：`target_label` 是稿件标题、评论前 80 字、弹幕前 80 字或用户名；评论和弹幕举报另有 `target_video_id`，用于跳到详情页定位。稿件已删除时标题可能为空，目标 ID 仍然保留。
 
 ```json
 {

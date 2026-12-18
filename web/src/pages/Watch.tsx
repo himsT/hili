@@ -106,11 +106,12 @@ export default function Watch() {
   const [danmakuOpacity, setDanmakuOpacity] = useState(0.85);
   const [danmakuText, setDanmakuText] = useState("");
   const [danmakuBusy, setDanmakuBusy] = useState(false);
+  const [danmakuListOpen, setDanmakuListOpen] = useState(false);
   const [emojis, setEmojis] = useState<Emoji[]>([]);
   const [playbackError, setPlaybackError] = useState(false);
   const [playerVersion, setPlayerVersion] = useState(0);
   const [reportTarget, setReportTarget] = useState<
-    { type: "video" | "comment"; id: number } | null
+    { type: "video" | "comment" | "danmaku"; id: number } | null
   >(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
@@ -748,7 +749,37 @@ export default function Watch() {
               </button>
             </form>
             <span className="hint num">{visibleDanmaku.length} 条</span>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => setDanmakuListOpen((v) => !v)}
+            >
+              {danmakuListOpen ? "收起弹幕" : "弹幕列表"}
+            </button>
           </div>
+          {danmakuListOpen && (
+            <div className="danmaku-list">
+              {danmaku.length === 0 ? (
+                <p className="hint">还没有弹幕。</p>
+              ) : (
+                danmaku.slice(0, 200).map((item) => (
+                  <div className="danmaku-row" key={item.id}>
+                    <span className="num">{duration(item.time_seconds)}</span>
+                    <span className="danmaku-text">{item.content}</span>
+                    {current && (
+                      <button
+                        type="button"
+                        className="comment-reply"
+                        onClick={() => setReportTarget({ type: "danmaku", id: item.id })}
+                      >
+                        举报
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
         </>
       ) : (

@@ -25,8 +25,8 @@ type Report struct {
 
 func (a *App) CreateReport(ctx context.Context, accountID int64, profileID uuid.UUID,
 	targetType string, targetID int64, reason, ip string) error {
-	if targetType != "video" && targetType != "comment" && targetType != "user" {
-		return Invalid("target_type must be video, comment or user")
+	if targetType != "video" && targetType != "comment" && targetType != "danmaku" && targetType != "user" {
+		return Invalid("target_type must be video, comment, danmaku or user")
 	}
 	if targetID <= 0 {
 		return Invalid("target id is not valid")
@@ -52,6 +52,11 @@ func (a *App) CreateReport(ctx context.Context, accountID int64, profileID uuid.
 		err = tx.QueryRow(ctx,
 			`SELECT true FROM profile_comments WHERE id = $1 AND deleted_at IS NULL`,
 			targetID).Scan(&exists)
+	case "danmaku":
+		err = tx.QueryRow(ctx,
+			`SELECT true FROM danmaku d
+			 JOIN videos v ON v.id = d.video_id
+			 WHERE d.id = $1 AND v.deleted_at IS NULL`, targetID).Scan(&exists)
 	case "user":
 		err = tx.QueryRow(ctx, `SELECT true FROM accounts WHERE uid = $1`, targetID).Scan(&exists)
 	}
@@ -89,13 +94,14 @@ func (a *App) AdminReports(ctx context.Context, status string, limit, offset int
 	}
 	rows, err := a.DB.Admin.Query(ctx,
 		`SELECT r.id, a.uid, a.username, r.target_type, r.target_id,
-		        coalesce(v.title, left(pc.content, 80), tu.username, ''),
-		        pc.video_id,
+		        coalesce(v.title, left(pc.content, 80), left(d.content, 80), tu.username, ''),
+		        coalesce(pc.video_id, d.video_id),
 		        r.reason, r.status, r.created_at::text
 		 FROM reports r
 		 JOIN accounts a ON a.id = r.reporter_account_id
 		 LEFT JOIN videos v ON r.target_type = 'video' AND v.id = r.target_id
 		 LEFT JOIN profile_comments pc ON r.target_type = 'comment' AND pc.id = r.target_id
+		 LEFT JOIN danmaku d ON r.target_type = 'danmaku' AND d.id = r.target_id
 		 LEFT JOIN accounts tu ON r.target_type = 'user' AND tu.uid = r.target_id
 		 WHERE r.status = $1
 		 ORDER BY r.created_at DESC
