@@ -45,6 +45,7 @@ type Parsing struct {
 	SocketTimeoutSeconds int    `toml:"socket_timeout_seconds"`
 	BinDir               string `toml:"bin_dir"`
 	YtdlpPath            string `toml:"ytdlp_path"`
+	BilibiliCookie       string `toml:"bilibili_cookie"`
 }
 
 type HTTP struct {
@@ -134,6 +135,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("HILI_YTDLP_PATH"); v != "" {
 		cfg.Parsing.YtdlpPath = v
+	}
+	if v := os.Getenv("HILI_BILIBILI_COOKIE"); v != "" {
+		cfg.Parsing.BilibiliCookie = v
 	}
 	if v := os.Getenv("HILI_CORS_ORIGINS"); v != "" {
 		cfg.HTTP.CORSOrigins = splitList(v)

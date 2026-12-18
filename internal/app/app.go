@@ -69,6 +69,7 @@ func New(db *database.DB, cfg config.Config) *App {
 		time.Duration(cfg.Parsing.ParseTimeoutSeconds)*time.Second,
 		time.Duration(cfg.Parsing.SocketTimeoutSeconds)*time.Second,
 		cfg.Parsing.YtdlpPath,
+		cfg.Parsing.BilibiliCookie,
 	)
 	return a
 }

@@ -114,6 +114,8 @@
 
 - **HLS 支持。** 迁移 0027 允许 `video_streams.manifest_mode='hls'`。yt-dlp 解析保留带音视频的 muxed HLS 格式，源站 m3u8 由 `/api/stream/:id/:quality/video` 代理，清单里的变体和子分片/密钥 URI 全部改写成带 HMAC 签名的同源地址（签名绑定稿件、清晰度、类型和目标 URL），子请求再次验签并通过 `netguard` 校验地址；清单不暴露源站地址。前端 `Player` 增加 HLS 分支，用 hls.js（Safari 走原生 HLS）播放，清晰度面板能选 HLS 流。测试覆盖 muxed HLS 解析、签名校验、篡改拒绝和清单改写。
 
+- **B 站登录 Cookie 配置。** `parsing.bilibili_cookie`（或 `HILI_BILIBILI_COOKIE`）只用于部署级请求头，进入 `bilibili.com` 公开 API 的 curl/Go 请求；短链跳转不携带 Cookie，不写入数据库和日志。测试用本地 HTTP 服务确认 Cookie 头正确发送；真实登录 Cookie 是否能拿到更高清晰度还没在线验证。
+
 ## 仍然存在的风险
 
 ### 高

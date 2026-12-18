@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,24 +21,26 @@ var (
 // YTDLP calls the yt-dlp binary above a fixed concurrency ceiling. It never
 // forwards user input as a flag: Run passes the URL after "--".
 type YTDLP struct {
-	sem           chan struct{}
-	timeout       time.Duration
-	socketTimeout float64
-	binPath       string
+	sem            chan struct{}
+	timeout        time.Duration
+	socketTimeout  float64
+	binPath        string
+	bilibiliCookie string
 
 	installOnce sync.Once
 	installErr  error
 }
 
-func NewYTDLP(concurrency int, timeout, socketTimeout time.Duration, binPath string) *YTDLP {
+func NewYTDLP(concurrency int, timeout, socketTimeout time.Duration, binPath, bilibiliCookie string) *YTDLP {
 	if concurrency < 1 {
 		concurrency = 1
 	}
 	return &YTDLP{
-		sem:           make(chan struct{}, concurrency),
-		timeout:       timeout,
-		socketTimeout: socketTimeout.Seconds(),
-		binPath:       binPath,
+		sem:            make(chan struct{}, concurrency),
+		timeout:        timeout,
+		socketTimeout:  socketTimeout.Seconds(),
+		binPath:        binPath,
+		bilibiliCookie: strings.TrimSpace(bilibiliCookie),
 	}
 }
 
@@ -57,7 +60,7 @@ func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (*Result, error) {
 	// The Bilibili video page often returns 412 to server IPs, but its public
 	// API is reachable. Use it before touching yt-dlp.
 	if isBilibiliURL(rawURL) {
-		return ResolveBilibili(ctx, rawURL)
+		return ResolveBilibiliWithCookie(ctx, rawURL, y.bilibiliCookie)
 	}
 	if y.binPath == "" {
 		if err := y.install(ctx); err != nil {

@@ -37,6 +37,9 @@ socket_timeout_seconds = 15
 bin_dir = "./data/bin"
 # Optional preinstalled yt-dlp binary. When set, auto-download is skipped.
 # ytdlp_path = "/usr/local/bin/yt-dlp"
+# Deployment-level Bilibili Cookie for higher quality play URLs. Never stored in
+# the database or included in logs; leave empty to use the public API.
+# bilibili_cookie = "SESSDATA=..."
 
 [http]
 # Comma separated in env: HILI_CORS_ORIGINS

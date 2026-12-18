@@ -35,6 +35,12 @@ func isBilibiliURL(raw string) bool {
 // ResolveBilibili uses the public web API instead of the video page. The page
 // often answers 412 to datacenter addresses, while the API stays available.
 func ResolveBilibili(ctx context.Context, rawURL string) (*Result, error) {
+	return ResolveBilibiliWithCookie(ctx, rawURL, "")
+}
+
+// ResolveBilibiliWithCookie passes an optional deployment-level Cookie header
+// to the public API calls. It is never written to the database or logs.
+func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Result, error) {
 	client := &http.Client{
 		Timeout: 20 * time.Second,
 		Transport: &http.Transport{
@@ -63,7 +69,7 @@ func ResolveBilibili(ctx context.Context, rawURL string) (*Result, error) {
 		return nil, fmt.Errorf("%w: no BV id in link", ErrBadPayload)
 	}
 
-	view, err := fetchBiliView(ctx, client, bv)
+	view, err := fetchBiliView(ctx, client, bv, cookie)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +81,7 @@ func ResolveBilibili(ctx context.Context, rawURL string) (*Result, error) {
 		return nil, errors.New("bilibili response has no cid")
 	}
 
-	play, err := fetchBiliPlay(ctx, client, bv, cid)
+	play, err := fetchBiliPlay(ctx, client, bv, cid, cookie)
 	if err != nil {
 		return nil, err
 	}
@@ -165,9 +171,9 @@ type biliPlay struct {
 	} `json:"data"`
 }
 
-func fetchBiliView(ctx context.Context, client *http.Client, bv string) (*biliView, error) {
+func fetchBiliView(ctx context.Context, client *http.Client, bv, cookie string) (*biliView, error) {
 	var out biliView
-	if err := biliGet(ctx, client, "https://api.bilibili.com/x/web-interface/view", url.Values{"bvid": {bv}}, &out); err != nil {
+	if err := biliGet(ctx, client, "https://api.bilibili.com/x/web-interface/view", url.Values{"bvid": {bv}}, cookie, &out); err != nil {
 		return nil, err
 	}
 	if out.Code != 0 {
@@ -179,7 +185,7 @@ func fetchBiliView(ctx context.Context, client *http.Client, bv string) (*biliVi
 	return &out, nil
 }
 
-func fetchBiliPlay(ctx context.Context, client *http.Client, bv string, cid int64) (*biliPlay, error) {
+func fetchBiliPlay(ctx context.Context, client *http.Client, bv string, cid int64, cookie string) (*biliPlay, error) {
 	query := url.Values{
 		"bvid":  {bv},
 		"cid":   {fmt.Sprintf("%d", cid)},
@@ -188,7 +194,7 @@ func fetchBiliPlay(ctx context.Context, client *http.Client, bv string, cid int6
 		"fourk": {"1"},
 	}
 	var out biliPlay
-	if err := biliGet(ctx, client, "https://api.bilibili.com/x/player/playurl", query, &out); err != nil {
+	if err := biliGet(ctx, client, "https://api.bilibili.com/x/player/playurl", query, cookie, &out); err != nil {
 		return nil, err
 	}
 	if out.Code != 0 {
@@ -200,20 +206,25 @@ func fetchBiliPlay(ctx context.Context, client *http.Client, bv string, cid int6
 	return &out, nil
 }
 
-func biliGet(ctx context.Context, client *http.Client, endpoint string, query url.Values, dst any) error {
+func biliGet(ctx context.Context, client *http.Client, endpoint string, query url.Values, cookie string, dst any) error {
 	full := endpoint + "?" + query.Encode()
+	cookie = strings.TrimSpace(cookie)
 
 	// Bilibili's edge rejects Go's TLS fingerprint with 412, while curl's
 	// OpenSSL handshake is accepted. Use curl when it is present and fall back
 	// to the Go client on hosts without it.
 	if path, err := exec.LookPath("curl"); err == nil {
-		cmd := exec.CommandContext(ctx, path,
+		args := []string{
 			"-sS", "--max-time", "20",
 			"-A", biliUA,
 			"-H", "Referer: https://www.bilibili.com/",
 			"-H", "Accept: application/json",
-			full,
-		)
+		}
+		if cookie != "" {
+			args = append(args, "-H", "Cookie: "+cookie)
+		}
+		args = append(args, full)
+		cmd := exec.CommandContext(ctx, path, args...)
 		if out, err := cmd.Output(); err == nil && len(out) > 0 {
 			if err := json.Unmarshal(out, dst); err == nil {
 				return nil
@@ -228,6 +239,9 @@ func biliGet(ctx context.Context, client *http.Client, endpoint string, query ur
 	req.Header.Set("User-Agent", biliUA)
 	req.Header.Set("Referer", "https://www.bilibili.com/")
 	req.Header.Set("Accept", "application/json")
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
