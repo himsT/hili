@@ -1180,7 +1180,11 @@ export default function Watch() {
               <Flag size={17} strokeWidth={1.8} />
               举报
             </button>
-            {actionNote && <span className="action-note">{actionNote}</span>}
+            {actionNote && (
+              <span className="action-note" role="status">
+                {actionNote}
+              </span>
+            )}
           </div>
 
           {isVideo && video.description && <p className="watch-desc">{video.description}</p>}

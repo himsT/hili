@@ -208,6 +208,8 @@
 
 - **静态资源缓存策略。** 构建产物文件名带哈希，但 Gin 静态目录原来没有 Cache-Control。现在安全头中间件按路径补缓存头：`/assets/*` 一年 immutable，`/favicon.svg`、`/icon-192.png`、`/icon-512.png` 缓存一天，入口 HTML 仍由 NoRoute 设 `no-cache`，API 各自的缓存头不受影响。curl 确认 index JS 返回 `public, max-age=31536000, immutable`、图标返回 `max-age=86400`、首页返回 `no-cache`；e2e 测试会写入临时 assets 文件并检查 immutable。
 
+- **手机搜索记录与操作反馈。** 手机端顶栏搜索原来提交后不会写入最近搜索，Esc 也不能关闭搜索条；现在和桌面共用 `rememberSearch`，输入框补 `enterKeyHint="search"`、Esc 关闭搜索条。Chrome 390 触控模拟下清空最近搜索后打开手机搜索、输入“第”并回车，跳到 `/?q=第`，本机 `hili.recent_searches.v1` 写入 `["第"]`，搜索条关闭。播放页操作反馈 `action-note` 补 `role="status"`，让复制/转发/不感兴趣结果可被读屏播报。
+
 ## 仍然存在的风险
 
 ### 高

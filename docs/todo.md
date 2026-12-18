@@ -68,7 +68,7 @@
 
 - [x] 首页与搜索分页，单次 24 条，“加载更多”追加。
 - [x] 搜索结果按标题完全匹配、前缀、包含、作者/简介分层排序。
-- [x] 最近搜索（本机最多 8 条，可清除）。
+- [x] 最近搜索（本机最多 8 条，可清除）；桌面和手机搜索框都会记录最近搜索，手机搜索支持 Esc 关闭和 `enterKeyHint=search`。
 - [x] 搜索建议（标题前缀优先，顶栏输入时出现）；顶栏搜索框支持上下键切换建议/最近搜索、Enter 选中、Esc 关闭，补 combobox/listbox ARIA。
 - [x] `robots.txt`、`sitemap.xml`、RSS `/feed.xml` 和 Web App Manifest；Manifest 带 192/512 PNG 图标和 maskable 用途，首页 HTML 带 apple-touch-icon。
 - [x] 详情页和空间页注入 Open Graph 标题、简介、封面，链接预览不再显示占位标题。

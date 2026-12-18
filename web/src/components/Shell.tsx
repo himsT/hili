@@ -381,6 +381,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 }}
                 placeholder="搜索视频、作者"
                 aria-label="搜索"
+                enterKeyHint="search"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={searchOpen && searchItems.length > 0}
@@ -629,6 +630,7 @@ export function Shell({ children }: { children: ReactNode }) {
             onSubmit={(e) => {
               e.preventDefault();
               const q = query.trim();
+              if (q) rememberSearch(q);
               navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
               setMobileSearchOpen(false);
             }}
@@ -638,8 +640,12 @@ export function Shell({ children }: { children: ReactNode }) {
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setMobileSearchOpen(false);
+              }}
               placeholder="搜索视频、作者"
               aria-label="搜索"
+              enterKeyHint="search"
             />
             <button type="button" className="icon-btn" onClick={() => setMobileSearchOpen(false)}>
               <X size={16} strokeWidth={1.7} />
