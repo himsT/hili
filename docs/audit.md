@@ -186,6 +186,8 @@
 
 - **表情选择器键盘细节。** 评论和私信共用的 `EmojiPicker` 按钮补 `aria-haspopup="listbox"` 和 `aria-expanded`，面板打开时按 Esc 会收起并把焦点放回“表情”按钮；新增 `EmojiPicker.test.tsx` 覆盖打开状态、点选表情和 Esc 关闭，组件测试增至 13 项。
 
+- **路由滚动位置。** 原来 SPA 内跳转保留上一页滚动位置，从设置页底部点排行会停在半空。Shell 现在按 `location.key` 把滚动位置存进 sessionStorage：PUSH/REPLACE 的页面用 rAF 回到顶部，POP 恢复上次保存值；带 hash 的路由不干预（交给设置页自己的锚点滚动），用 `activeKeyRef` 忽略切换瞬间旧监听器写回的钳制值，恢复期间暂停记录并在内容加载未撑开高度时最多重试 12 次。Chrome 实测设置页滚到 1500 后点排行，排行在滚动 0；浏览器后退回设置页恢复到 1500。
+
 ## 仍然存在的风险
 
 ### 高

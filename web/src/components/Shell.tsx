@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType, Link } from "react-router-dom";
 import {
   Bell,
   ChevronDown,
@@ -30,6 +30,7 @@ export function BrandMark({ name }: { name: string }) {
 export function Shell({ children }: { children: ReactNode }) {
   const { site, current, sessions, profileId, selectProfile, switchAccount, logout } = useSession();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -52,6 +53,67 @@ export function Shell({ children }: { children: ReactNode }) {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const name = site?.site_name ?? "";
+  const scrollPositions = useRef<Record<string, number>>({});
+  const activeKeyRef = useRef(location.key);
+  const restoringRef = useRef(false);
+  activeKeyRef.current = location.key;
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("hili.scroll.v1");
+      if (raw) scrollPositions.current = JSON.parse(raw) ?? {};
+    } catch {
+      scrollPositions.current = {};
+    }
+    const saveScroll = () => {
+      if (activeKeyRef.current !== location.key || restoringRef.current) return;
+      scrollPositions.current[location.key] = window.scrollY;
+      try {
+        sessionStorage.setItem("hili.scroll.v1", JSON.stringify(scrollPositions.current));
+      } catch {
+        // private mode may block storage
+      }
+    };
+    window.addEventListener("scroll", saveScroll, { passive: true });
+    return () => {
+      saveScroll();
+      window.removeEventListener("scroll", saveScroll);
+    };
+  }, [location.key]);
+
+  useEffect(() => {
+    if (location.hash) return;
+    if (navigationType !== "POP") {
+      const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    const saved = scrollPositions.current[location.key] ?? 0;
+    if (saved <= 0) {
+      const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    let cancelled = false;
+    let attempts = 0;
+    let timer = 0;
+    restoringRef.current = true;
+    const restore = () => {
+      if (cancelled) return;
+      window.scrollTo(0, saved);
+      attempts += 1;
+      if (Math.abs(window.scrollY - saved) > 2 && attempts < 12) {
+        timer = window.setTimeout(restore, 60);
+      } else {
+        restoringRef.current = false;
+      }
+    };
+    const frame = window.requestAnimationFrame(restore);
+    return () => {
+      cancelled = true;
+      restoringRef.current = false;
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [location.key, location.hash, navigationType]);
 
   useEffect(() => {
     setQuery(new URLSearchParams(location.search).get("q") ?? "");
