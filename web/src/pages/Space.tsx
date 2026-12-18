@@ -27,6 +27,7 @@ import { VideoCard } from "../components/VideoCard";
 import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
+import { handleTabListKeys } from "../lib/tabs";
 
 function background(value: unknown): CSSProperties | undefined {
   if (typeof value !== "string" || value.trim() === "") return undefined;
@@ -598,7 +599,7 @@ export default function Space() {
               className={lowerImage || overallImage ? "space-lower has-image" : "space-lower"}
               style={lower}
             >
-              <div className="space-tabs" role="tablist" aria-label="空间内容">
+              <div className="space-tabs" role="tablist" aria-label="空间内容" onKeyDown={handleTabListKeys}>
                 <button
                   role="tab"
                   aria-selected={tab === "posts"}
@@ -628,7 +629,7 @@ export default function Space() {
               {tab === "posts" ? (
                 <>
                   <div className="space-post-bar">
-                    <div className="rank-switch" role="tablist" aria-label="投稿排序">
+                    <div className="rank-switch" role="tablist" aria-label="投稿排序" onKeyDown={handleTabListKeys}>
                       <button
                         role="tab"
                         aria-selected={postSort === "latest"}

@@ -4,6 +4,7 @@ import { ArrowUpRight, Flame } from "lucide-react";
 import { ApiError, request, type RankItem } from "../lib/api";
 import { formatViews } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
+import { handleTabListKeys } from "../lib/tabs";
 
 type Board = "local" | "total";
 
@@ -72,7 +73,7 @@ export default function Rank() {
       </div>
 
       <div className="rank-toolbar">
-        <div className="rank-switch" role="tablist" aria-label="榜单">
+        <div className="rank-switch" role="tablist" aria-label="榜单" onKeyDown={handleTabListKeys}>
           <button
             role="tab"
             aria-selected={board === "local"}

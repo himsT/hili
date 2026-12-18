@@ -15,6 +15,7 @@ import { useSession } from "../lib/session";
 import { useToast } from "../components/ui";
 import { formatCount, formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
+import { handleTabListKeys } from "../lib/tabs";
 
 type Tab = "users" | "videos" | "comments" | "blocked" | "parse" | "reports";
 
@@ -282,7 +283,7 @@ export default function Admin() {
       </div>
 
       <div className="admin-toolbar">
-        <div className="admin-tabs" role="tablist" aria-label="后台分类">
+        <div className="admin-tabs" role="tablist" aria-label="后台分类" onKeyDown={handleTabListKeys}>
           {(["users", "videos", "comments", "blocked", "parse", "reports"] as Tab[]).map((t) => (
             <button
               key={t}
@@ -319,7 +320,7 @@ export default function Admin() {
         </form>
         )}
         {tab === "reports" && (
-          <div className="admin-tabs report-status" role="tablist" aria-label="举报状态">
+          <div className="admin-tabs report-status" role="tablist" aria-label="举报状态" onKeyDown={handleTabListKeys}>
             {(["open", "resolved", "dismissed"] as const).map((status) => (
               <button
                 key={status}

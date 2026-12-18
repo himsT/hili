@@ -6,6 +6,7 @@ import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 import { formatDuration } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
+import { handleTabListKeys } from "../lib/tabs";
 
 export default function Home() {
   const { current, profileId } = useSession();
@@ -113,7 +114,7 @@ export default function Home() {
       )}
 
       <div className="feed-bar">
-        <div className="chips" role="tablist" aria-label="稿件类型">
+        <div className="chips" role="tablist" aria-label="稿件类型" onKeyDown={handleTabListKeys}>
           {[
             ["", "全部"],
             ["video", "视频"],

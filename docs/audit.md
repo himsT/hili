@@ -228,6 +228,8 @@
 
 - **登录态缓存串数据修复。** Chrome 走关注流程时发现：POST `/api/users/2275/follow` 已成功，但紧接着的 GET 仍返回旧的 `is_following=false`，因为 `userSpace` 带账号相关字段却设置了 `Cache-Control: public, max-age=10`，浏览器复用了缓存。同类问题也存在于个性化/黑名单过滤后的 `/api/videos`。现在登录态访问 `/api/users/:uid` 和 `/api/videos` 返回 `private, no-store`，匿名访问保持 `public, max-age=10` 并加 `Vary: Authorization, X-Profile-Id`；关注/粉丝列表统一 `private, no-store`。e2e 增加匿名/登录态缓存头断言；Chrome 复测关注按钮 关注 → 已关注 → 关注，接口 following 与 followers 0→1→0 同步且 cache-control 为 `private, no-store`。
 
+- **标签页键盘切换。** 新增 `handleTabListKeys`，在 8 组 tablist 上监听左右键、Home、End，阻止默认滚动并在当前 tab 同组内移动焦点、触发点击选中。Chrome 实测首页稿件类型：焦点从“全部”按 ArrowRight 切到“视频”（URL `/?type=video`），End 切到“图文”，Home 回到“全部”（URL `/`），每次只有一个 `aria-selected=true`。
+
 ## 仍然存在的风险
 
 ### 高

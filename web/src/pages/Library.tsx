@@ -5,6 +5,7 @@ import { ApiError, request, type InteractionGroup, type LibraryItem } from "../l
 import { useSession } from "../lib/session";
 import { useDocumentTitle } from "../lib/title";
 import { VideoCard } from "../components/VideoCard";
+import { handleTabListKeys } from "../lib/tabs";
 
 type Kind = "favorite" | "like";
 
@@ -107,7 +108,7 @@ export default function Library() {
           <p className="sub">{total > 0 ? `${total} 条` : "还没有内容"}</p>
         </div>
         <div className="head-meta">
-          <div className="rank-switch" role="tablist" aria-label="列表">
+          <div className="rank-switch" role="tablist" aria-label="列表" onKeyDown={handleTabListKeys}>
             <button
               role="tab"
               aria-selected={kind === "favorite"}

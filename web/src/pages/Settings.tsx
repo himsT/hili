@@ -25,6 +25,7 @@ import { useSession } from "../lib/session";
 import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
+import { handleTabListKeys } from "../lib/tabs";
 
 const sections = [
   ["account", "账号"],
@@ -1569,7 +1570,7 @@ export default function Settings() {
               <p>收藏和关注可以分开整理，最多各 20 个。</p>
             </header>
 
-            <div className="rank-switch" role="tablist" aria-label="分组类型">
+            <div className="rank-switch" role="tablist" aria-label="分组类型" onKeyDown={handleTabListKeys}>
               <button
                 role="tab"
                 aria-selected={groupType === "favorite"}
