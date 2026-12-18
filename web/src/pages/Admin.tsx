@@ -282,10 +282,12 @@ export default function Admin() {
       </div>
 
       <div className="admin-toolbar">
-        <div className="admin-tabs" role="tablist">
+        <div className="admin-tabs" role="tablist" aria-label="后台分类">
           {(["users", "videos", "comments", "blocked", "parse", "reports"] as Tab[]).map((t) => (
             <button
               key={t}
+              role="tab"
+              aria-selected={tab === t}
               className="admin-tab"
               data-active={tab === t}
               onClick={() => switchTab(t)}
@@ -321,6 +323,8 @@ export default function Admin() {
             {(["open", "resolved", "dismissed"] as const).map((status) => (
               <button
                 key={status}
+                role="tab"
+                aria-selected={reportStatus === status}
                 className="admin-tab"
                 data-active={reportStatus === status}
                 onClick={() => {

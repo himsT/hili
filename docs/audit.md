@@ -214,6 +214,8 @@
 
 - **表情网格方向键导航。** `EmojiPicker` 打开时监听方向键：从触发按钮按 ArrowDown 进入第一项、ArrowUp 进入最后一项，网格内 ArrowRight/Left 前后移动，ArrowDown/Up 按 6 列上下移动，Esc 仍关闭并归还焦点。`EmojiPicker.test.tsx` 增加第二枚表情并断言焦点在选项间移动，组件测试 13 项全部通过。
 
+- **标签页 ARIA 语义。** 页面里已有 `role="tablist"` 的几组切换按钮之前没有 `role="tab"` / `aria-selected`，读屏只会当成普通按钮。现在首页稿件类型、收藏/点赞、设置分组类型、空间投稿/关注/粉丝与排序、后台分类和举报状态都补齐 tab 语义和 aria-label。Chrome 扫描 `/`、`/library`、`/settings`、`/admin`、`/rank` 的每组 tablist，子项均为 `role=tab` 且只有一个 `aria-selected=true`。
+
 ## 仍然存在的风险
 
 ### 高

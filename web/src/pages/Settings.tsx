@@ -1570,10 +1570,20 @@ export default function Settings() {
             </header>
 
             <div className="rank-switch" role="tablist" aria-label="分组类型">
-              <button data-active={groupType === "favorite"} onClick={() => setGroupType("favorite")}>
+              <button
+                role="tab"
+                aria-selected={groupType === "favorite"}
+                data-active={groupType === "favorite"}
+                onClick={() => setGroupType("favorite")}
+              >
                 收藏分组
               </button>
-              <button data-active={groupType === "follow"} onClick={() => setGroupType("follow")}>
+              <button
+                role="tab"
+                aria-selected={groupType === "follow"}
+                data-active={groupType === "follow"}
+                onClick={() => setGroupType("follow")}
+              >
                 关注分组
               </button>
             </div>

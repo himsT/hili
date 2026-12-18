@@ -122,6 +122,8 @@ export default function Home() {
           ].map(([value, label]) => (
             <button
               key={value || "all"}
+              role="tab"
+              aria-selected={type === value}
               className="chip"
               data-active={type === value}
               onClick={() => {

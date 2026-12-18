@@ -108,11 +108,21 @@ export default function Library() {
         </div>
         <div className="head-meta">
           <div className="rank-switch" role="tablist" aria-label="列表">
-            <button data-active={kind === "favorite"} onClick={() => setKind("favorite")}>
+            <button
+              role="tab"
+              aria-selected={kind === "favorite"}
+              data-active={kind === "favorite"}
+              onClick={() => setKind("favorite")}
+            >
               <Star size={12} strokeWidth={1.8} />
               收藏
             </button>
-            <button data-active={kind === "like"} onClick={() => setKind("like")}>
+            <button
+              role="tab"
+              aria-selected={kind === "like"}
+              data-active={kind === "like"}
+              onClick={() => setKind("like")}
+            >
               <ThumbsUp size={12} strokeWidth={1.8} />
               点赞
             </button>

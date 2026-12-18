@@ -598,14 +598,29 @@ export default function Space() {
               className={lowerImage || overallImage ? "space-lower has-image" : "space-lower"}
               style={lower}
             >
-              <div className="space-tabs" role="tablist">
-                <button data-active={tab === "posts"} onClick={() => setTab("posts")}>
+              <div className="space-tabs" role="tablist" aria-label="空间内容">
+                <button
+                  role="tab"
+                  aria-selected={tab === "posts"}
+                  data-active={tab === "posts"}
+                  onClick={() => setTab("posts")}
+                >
                   投稿 <span className="num">{video_count}</span>
                 </button>
-                <button data-active={tab === "following"} onClick={() => setTab("following")}>
+                <button
+                  role="tab"
+                  aria-selected={tab === "following"}
+                  data-active={tab === "following"}
+                  onClick={() => setTab("following")}
+                >
                   关注 <span className="num">{followingCount}</span>
                 </button>
-                <button data-active={tab === "followers"} onClick={() => setTab("followers")}>
+                <button
+                  role="tab"
+                  aria-selected={tab === "followers"}
+                  data-active={tab === "followers"}
+                  onClick={() => setTab("followers")}
+                >
                   粉丝 <span className="num">{followers}</span>
                 </button>
               </div>
@@ -614,10 +629,20 @@ export default function Space() {
                 <>
                   <div className="space-post-bar">
                     <div className="rank-switch" role="tablist" aria-label="投稿排序">
-                      <button data-active={postSort === "latest"} onClick={() => changePostSort("latest")}>
+                      <button
+                        role="tab"
+                        aria-selected={postSort === "latest"}
+                        data-active={postSort === "latest"}
+                        onClick={() => changePostSort("latest")}
+                      >
                         最新
                       </button>
-                      <button data-active={postSort === "views"} onClick={() => changePostSort("views")}>
+                      <button
+                        role="tab"
+                        aria-selected={postSort === "views"}
+                        data-active={postSort === "views"}
+                        onClick={() => changePostSort("views")}
+                      >
                         最多播放
                       </button>
                     </div>
