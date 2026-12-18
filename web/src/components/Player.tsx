@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Ref, type RefObject, type SyntheticEvent } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
+import { I18nProvider } from "@videojs/react/i18n";
+import "@videojs/react/i18n/locales/zh-CN/register";
 import { Video, VideoPlayer, NeutralVideoSkin } from "@videojs/react/video";
 import type { DashVideoProps } from "@videojs/react/media/dash-video";
 import "@videojs/react/video/neutral-skin.css";
@@ -286,10 +288,10 @@ export default function Player({
         if (button) {
           if (active) {
             button.setAttribute("data-fullscreen", "");
-            button.setAttribute("aria-label", "Exit fullscreen");
+            button.setAttribute("aria-label", "退出全屏");
           } else {
             button.removeAttribute("data-fullscreen");
-            button.setAttribute("aria-label", "Enter fullscreen");
+            button.setAttribute("aria-label", "全屏");
           }
         }
       }
@@ -364,20 +366,22 @@ export default function Player({
     return (
       <div className="hili-player" ref={rootRef}>
         {DashVideoComp ? (
-          <VideoPlayer poster={poster}>
-            <NeutralVideoSkin>
-              <DashVideoComp
-                ref={attach}
-                mediaRef={attachDash}
-                source={dashSource}
-                playsInline
-                poster={poster}
-                autoPlay={autoplay}
-                onLoadedMetadata={seekStart}
-                onError={onError}
-              />
-            </NeutralVideoSkin>
-          </VideoPlayer>
+          <I18nProvider locale="zh-CN">
+            <VideoPlayer poster={poster}>
+              <NeutralVideoSkin>
+                <DashVideoComp
+                  ref={attach}
+                  mediaRef={attachDash}
+                  source={dashSource}
+                  playsInline
+                  poster={poster}
+                  autoPlay={autoplay}
+                  onLoadedMetadata={seekStart}
+                  onError={onError}
+                />
+              </NeutralVideoSkin>
+            </VideoPlayer>
+          </I18nProvider>
         ) : (
           <div className="player-loading">正在装载播放器</div>
         )}
@@ -393,19 +397,21 @@ export default function Player({
 
   return (
     <div className="hili-player" ref={rootRef}>
-      <VideoPlayer poster={poster}>
-        <NeutralVideoSkin>
-          <Video
-            ref={attach}
-            src={src}
-            playsInline
-            poster={poster}
-            autoPlay={autoplay}
-            onLoadedMetadata={seekStart}
-            onError={onError}
-          />
-        </NeutralVideoSkin>
-      </VideoPlayer>
+      <I18nProvider locale="zh-CN">
+        <VideoPlayer poster={poster}>
+          <NeutralVideoSkin>
+            <Video
+              ref={attach}
+              src={src}
+              playsInline
+              poster={poster}
+              autoPlay={autoplay}
+              onLoadedMetadata={seekStart}
+              onError={onError}
+            />
+          </NeutralVideoSkin>
+        </VideoPlayer>
+      </I18nProvider>
       <DanmakuLayer
         video={videoEl}
         items={danmaku}
