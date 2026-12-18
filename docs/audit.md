@@ -236,6 +236,8 @@
 
 - **压缩响应统一 Vary。** 可压缩路径（`/assets/*`、`/api/*` 排除媒体）无论当前请求是否被压缩都返回 `Vary: Accept-Encoding`，避免共享缓存把未压缩版本按 URL 缓存后错误复用；e2e 断言静态资源的 Vary。
 
+- **账号菜单方向键导航。** 在已有 menuitem 语义和 Esc 归焦的基础上，账号菜单打开时监听 ArrowDown/ArrowUp/Home/End，在可见菜单项之间移动焦点：从按钮按 ArrowDown 进入首项、ArrowUp 进入末项，Home/End 到首尾。Chrome 390 触控模拟实测焦点 默认 → 验收画像 → 退出当前账号 → 默认，Esc 关闭后焦点回到 `account-btn`；测试后遗留的临时画像已删除。
+
 ## 仍然存在的风险
 
 ### 高

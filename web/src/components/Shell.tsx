@@ -225,7 +225,21 @@ export function Shell({ children }: { children: ReactNode }) {
       if (e.key === "Escape") {
         setMenuOpen(false);
         accountBtnRef.current?.focus();
+        return;
       }
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      const items = Array.from(
+        menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      ).filter((el) => el.getClientRects().length > 0);
+      if (items.length === 0) return;
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      let next = current;
+      if (e.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % items.length;
+      else if (e.key === "ArrowUp") next = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = items.length - 1;
+      e.preventDefault();
+      items[next].focus();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
