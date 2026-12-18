@@ -136,6 +136,8 @@
 
 - **视觉回归脚本。** 新增 `web/scripts/visual-check.mjs`（`npm run visual`），通过 WebDriver 依次打开首页、播放页、空间页（登录后加设置和私信），在 1440×1000、1024×768、390×844 截图并检查 `scrollWidth > clientWidth`；输出 PNG 和 `report.json`。需要本机有 WebDriver（如 WebKitWebDriver），不进 CI；本机预览库当前不稳定，完整基线还没生成。
 
+- **视觉走查实测。** 用 `npm run visual` 对最新构建跑过：1440、1024 和 437（WebKit 最小窗口宽度，代表 390 档）各 5 个页面，共 15 张截图，`scrollWidth` 全部等于 `clientWidth`，无横向溢出；登录态覆盖设置页和私信页。截图和 `report.json` 在 `/tmp/hili-shots`，真实 390px 设备还需一次实测。
+
 ## 仍然存在的风险
 
 ### 高
