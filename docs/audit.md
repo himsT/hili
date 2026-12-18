@@ -200,6 +200,8 @@
 
 - **GeoIP 真实 mmdb 查库。** 下载 MaxMind 公开测试库到 `/tmp`（不写入仓库），新增 `internal/geo/geo_mmdb_test.go`，只有设置 `HILI_TEST_GEOIP_DB` 时才运行，CI 默认跳过。本地运行 `HILI_TEST_GEOIP_DB=/tmp/GeoIP2-City-Test.mmdb go test ./internal/geo` 通过，确认中英文名称选择和“国家 · 省州 · 城市”拼接正常，非法 IP 返回空不报错。
 
+- **搜索框键盘导航。** 顶栏搜索框补 `role="combobox"`、`aria-autocomplete="list"`、`aria-expanded`、`aria-controls` 和 `aria-activedescendant`，建议和最近搜索项放进 `role="listbox"` 的选项里并同步 `aria-selected` 与高亮；ArrowDown/ArrowUp 循环切换，Enter 使用当前高亮项，Esc 关闭。Chrome 实测输入“第”后高亮第一条建议，Enter 跳到对应搜索结果页，标题同步为搜索词；回首页后 ArrowUp 高亮最近搜索、Esc 收起下拉，控制台无错误。
+
 ## 仍然存在的风险
 
 ### 高

@@ -5227,7 +5227,8 @@
   text-align: left;
 }
 
-.search-recent-item:hover {
+.search-recent-item:hover,
+.search-recent-item[data-active="true"] {
   background: var(--bg-soft);
   color: var(--ink);
 }

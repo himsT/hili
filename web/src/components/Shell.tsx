@@ -51,6 +51,7 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchIndex, setSearchIndex] = useState(-1);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const name = site?.site_name ?? "";
@@ -119,6 +120,10 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setQuery(new URLSearchParams(location.search).get("q") ?? "");
   }, [location.search]);
+
+  useEffect(() => {
+    setSearchIndex(-1);
+  }, [query, searchOpen, suggestions, recent]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -202,6 +207,15 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }
 
+  function chooseSearch(value: string) {
+    const q = value.trim();
+    if (!q) return;
+    rememberSearch(q);
+    navigate(`/?q=${encodeURIComponent(q)}`);
+    setSearchOpen(false);
+    setSearchIndex(-1);
+  }
+
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -261,6 +275,11 @@ export function Shell({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [current, profileId, location.pathname]);
+
+  const searchItems = query.trim()
+    ? suggestions.map((item) => item.title)
+    : recent;
+  const activeSearchItem = searchIndex >= 0 ? searchItems[searchIndex] : undefined;
 
   const nav = [
     { to: "/", label: "首页", icon: Home },
@@ -327,6 +346,10 @@ export function Shell({ children }: { children: ReactNode }) {
               className="search"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (activeSearchItem) {
+                  chooseSearch(activeSearchItem);
+                  return;
+                }
                 const q = query.trim();
                 if (q) rememberSearch(q);
                 navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
@@ -340,29 +363,54 @@ export function Shell({ children }: { children: ReactNode }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onFocus={() => setSearchOpen(true)}
+                onKeyDown={(e) => {
+                  if (!searchOpen) return;
+                  if (e.key === "ArrowDown" && searchItems.length > 0) {
+                    e.preventDefault();
+                    setSearchIndex((prev) => (prev + 1) % searchItems.length);
+                  } else if (e.key === "ArrowUp" && searchItems.length > 0) {
+                    e.preventDefault();
+                    setSearchIndex((prev) => (prev <= 0 ? searchItems.length - 1 : prev - 1));
+                  } else if (e.key === "Escape") {
+                    setSearchOpen(false);
+                    setSearchIndex(-1);
+                  } else if (e.key === "Enter" && activeSearchItem) {
+                    e.preventDefault();
+                    chooseSearch(activeSearchItem);
+                  }
+                }}
                 placeholder="搜索视频、作者"
                 aria-label="搜索"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={searchOpen && searchItems.length > 0}
+                aria-controls="search-suggestions"
+                aria-activedescendant={
+                  searchIndex >= 0 && activeSearchItem ? `search-option-${searchIndex}` : undefined
+                }
               />
               <kbd>⌘K</kbd>
             </form>
             {searchOpen && query.trim() && suggestions.length > 0 && (
               <div className="search-recent">
-                {suggestions.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="search-recent-item"
-                    onClick={() => {
-                      setQuery(item.title);
-                      rememberSearch(item.title);
-                      navigate(`/?q=${encodeURIComponent(item.title)}`);
-                      setSearchOpen(false);
-                    }}
-                  >
-                    <Search size={12} strokeWidth={1.7} />
-                    <span className="suggestion-title">{item.title}</span>
-                  </button>
-                ))}
+                <div id="search-suggestions" role="listbox" aria-label="搜索建议">
+                  {suggestions.map((item, index) => (
+                    <button
+                      key={item.id}
+                      id={`search-option-${index}`}
+                      type="button"
+                      role="option"
+                      aria-selected={searchIndex === index}
+                      data-active={searchIndex === index}
+                      className="search-recent-item"
+                      onMouseEnter={() => setSearchIndex(index)}
+                      onClick={() => chooseSearch(item.title)}
+                    >
+                      <Search size={12} strokeWidth={1.7} />
+                      <span className="suggestion-title">{item.title}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {searchOpen && !query.trim() && recent.length > 0 && (
@@ -373,22 +421,24 @@ export function Shell({ children }: { children: ReactNode }) {
                     清除
                   </button>
                 </div>
-                {recent.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className="search-recent-item"
-                    onClick={() => {
-                      setQuery(item);
-                      rememberSearch(item);
-                      navigate(`/?q=${encodeURIComponent(item)}`);
-                      setSearchOpen(false);
-                    }}
-                  >
-                    <Search size={12} strokeWidth={1.7} />
-                    {item}
-                  </button>
-                ))}
+                <div id="search-suggestions" role="listbox" aria-label="最近搜索">
+                  {recent.map((item, index) => (
+                    <button
+                      key={item}
+                      id={`search-option-${index}`}
+                      type="button"
+                      role="option"
+                      aria-selected={searchIndex === index}
+                      data-active={searchIndex === index}
+                      className="search-recent-item"
+                      onMouseEnter={() => setSearchIndex(index)}
+                      onClick={() => chooseSearch(item)}
+                    >
+                      <Search size={12} strokeWidth={1.7} />
+                      {item}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
