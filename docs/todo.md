@@ -14,10 +14,11 @@
 
 ## P0 下一批：先把现有链路验完
 
-- [~] 1440 宽无横向滚动：WebKitGTK 实测首页、`/v/4`、`/v/5`、`/u/1` 均通过；真实 Chrome 仍未跑。
+- [~] 1440 宽无横向滚动：WebKitGTK 实测首页、`/v/4`、`/v/5`、`/u/1`、`/me`、`/messages`、空间编辑弹窗均通过；真实 Chrome 仍未跑。
 - [~] 手机视口：WebKitGTK 实测 437px 宽（窗口最小宽度限制），首页改回单列大封面、播放页、设置页、空间页无横向滚动，评论框可用；真实 390px 手机仍待测。
-- [~] B 站稿件 `/v/4`：WebKit 加载了 `/api/manifest/4.mpd`，但本机 WebKitGTK 缺 H.264，播放器 readyState 停在 0，没发出分片请求也没出画面；真实 Chrome 待验。
-- [~] YouTube 稿件 `/v/5`：WebKit 加载了 `/api/manifest/5.mpd`，同样因缺 H.264 停在 readyState 0；起播时间待真实浏览器记录。
+- [x] B 站稿件 `/v/4`：本机补装 GStreamer libav/bad 插件后，WebKitGTK 支持 H.264；dash.js 发出 SegmentBase init/index 分片请求（`/api/stream/4/480p/video` 206），源刷新后 readyState 到 4，画面 853×480，约 12.9 秒起播到 1.07 秒，无错误遮罩。
+- [~] YouTube 稿件 `/v/5`：dash.js 加载 `/api/manifest/5.mpd` 并发起多条 206 Range 请求，WebKit 拿到 1280×720 元数据；但上游 googlevideo 在此环境限速约 90KB/s，720p 单文件 26MB 整段下载约需 5 分钟，95 秒内 readyState 停在 1，起播时间待网络正常时复测。
+- [x] 直链演示稿件 `/v/1`：`mode=direct` 走 `/api/stream/1/720p/video`，WebKitGTK 安装 H.264 解码后 readyState 4，画面 960×540，currentTime 正常前进并截到实际画面。
 - [x] 在播放页点赞、取消、收藏、投币两次、评论、删除评论，确认状态还在；HTTP 测试覆盖到接口层，WebKit 实测点赞/收藏/投币/评论写入。
 - [x] 我的收藏 / 点赞页，按互动时间倒序。
 - [x] 修改空间头像/简介/上部背景，确认整体、上部、下部三层背景叠加正常；在临时空间实测。
