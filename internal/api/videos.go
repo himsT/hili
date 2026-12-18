@@ -262,7 +262,12 @@ func (s *Server) publicFeed(c *gin.Context) {
 		handleErr(c, err)
 		return
 	}
-	c.Header("Cache-Control", "public, max-age=10")
+	if currentAccount(c) != nil {
+		c.Header("Cache-Control", "private, no-store")
+	} else {
+		c.Header("Cache-Control", "public, max-age=10")
+		c.Header("Vary", "Authorization, X-Profile-Id")
+	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 

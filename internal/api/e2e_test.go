@@ -183,6 +183,27 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("public feed = %d", res.StatusCode)
 	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "public") {
+		t.Fatalf("anonymous feed cache control = %q", cc)
+	}
+	res.Body.Close()
+
+	res = get("/api/videos?limit=5", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("authed feed = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("authed feed cache control = %q", cc)
+	}
+	res.Body.Close()
+
+	res = get("/api/users/"+strconv.FormatInt(accountUID, 10), session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("authed space = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("authed space cache control = %q", cc)
+	}
 	res.Body.Close()
 
 	res = get("/robots.txt", "")

@@ -226,6 +226,8 @@
 
 - **收藏分组移动与筛选 Chrome 走查。** 临时创建收藏分组并收藏 `/v/1`，在 `/library` 把稿件分组下拉切到新分组后接口返回 `group_id=168`、分组计数变为 1，点击分组筛选条只显示 1 张卡片；随后取消收藏并删除临时分组，控制台无错误。测试期间发现分组创建接口字段是 `group_type`，前端/文档一致，非实现问题。
 
+- **登录态缓存串数据修复。** Chrome 走关注流程时发现：POST `/api/users/2275/follow` 已成功，但紧接着的 GET 仍返回旧的 `is_following=false`，因为 `userSpace` 带账号相关字段却设置了 `Cache-Control: public, max-age=10`，浏览器复用了缓存。同类问题也存在于个性化/黑名单过滤后的 `/api/videos`。现在登录态访问 `/api/users/:uid` 和 `/api/videos` 返回 `private, no-store`，匿名访问保持 `public, max-age=10` 并加 `Vary: Authorization, X-Profile-Id`；关注/粉丝列表统一 `private, no-store`。e2e 增加匿名/登录态缓存头断言；Chrome 复测关注按钮 关注 → 已关注 → 关注，接口 following 与 followers 0→1→0 同步且 cache-control 为 `private, no-store`。
+
 ## 仍然存在的风险
 
 ### 高
