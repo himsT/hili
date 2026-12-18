@@ -224,26 +224,41 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!current) {
       setUnread(0);
+      setMessageUnread(0);
       return;
     }
     let alive = true;
-    request<{ count: number }>("/api/notifications/unread", {
-      token: current.token,
-    })
-      .then((data) => {
-        if (alive) setUnread(data.count ?? 0);
+    const loadUnread = () => {
+      request<{ count: number }>("/api/notifications/unread", {
+        token: current.token,
       })
-      .catch(() => undefined);
-    request<{ unread: number }>("/api/messages", {
-      token: current.token,
-      profileId,
-    })
-      .then((data) => {
-        if (alive) setMessageUnread(data.unread ?? 0);
+        .then((data) => {
+          if (alive) setUnread(data.count ?? 0);
+        })
+        .catch(() => undefined);
+      request<{ unread: number }>("/api/messages", {
+        token: current.token,
+        profileId,
       })
-      .catch(() => undefined);
+        .then((data) => {
+          if (alive) setMessageUnread(data.unread ?? 0);
+        })
+        .catch(() => undefined);
+    };
+    loadUnread();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadUnread();
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadUnread();
+    }, 60000);
     return () => {
       alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [current, profileId, location.pathname]);
 
