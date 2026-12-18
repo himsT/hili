@@ -129,7 +129,7 @@ func (a *App) Register(ctx context.Context, in RegisterInput, ip, userAgent stri
 	}
 	var registrationOpen bool
 	if err := a.SiteSetting(ctx, "registration_open", &registrationOpen); err == nil && !registrationOpen {
-		return nil, Invalid("registration is closed")
+		return nil, Invalid("本站目前关闭了注册")
 	}
 
 	hash, err := auth.HashPassword(in.Password)
@@ -156,9 +156,9 @@ func (a *App) Register(ctx context.Context, in RegisterInput, ip, userAgent stri
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			if pgErr.ConstraintName == "accounts_email_lower_key" {
-				return nil, Invalid("that email is already registered")
+				return nil, Invalid("这个邮箱已经注册过了")
 			}
-			return nil, Invalid("that username is taken")
+			return nil, Invalid("这个账号名已经被占用了")
 		}
 		return nil, err
 	}
@@ -298,7 +298,7 @@ func (a *App) ChangeUsername(ctx context.Context, accountID int64, profileID uui
 		return nil, err
 	}
 	if changedAt != nil && time.Since(*changedAt) < 7*24*time.Hour {
-		return nil, Invalid("username can be changed once every 7 days")
+		return nil, Invalid("账号名每 7 天只能修改一次")
 	}
 
 	tag, err := tx.Exec(ctx,
@@ -307,7 +307,7 @@ func (a *App) ChangeUsername(ctx context.Context, accountID int64, profileID uui
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, Invalid("that username is taken")
+			return nil, Invalid("这个账号名已经被占用了")
 		}
 		return nil, err
 	}
@@ -334,7 +334,7 @@ func (a *App) ChangePassword(ctx context.Context, accountID int64, profileID uui
 	}
 	ok, err := auth.VerifyPassword(oldPassword, acc.PasswordHash)
 	if err != nil || !ok {
-		return "", uuid.Nil, Invalid("current password is wrong")
+		return "", uuid.Nil, Invalid("当前密码不正确")
 	}
 	hash, err := auth.HashPassword(newPassword)
 	if err != nil {
@@ -378,7 +378,7 @@ func (a *App) ChangePassword(ctx context.Context, accountID int64, profileID uui
 // key, which lets the client clear a setting without sending the whole object.
 func (a *App) MergeGlobalSettings(ctx context.Context, accountID int64, profileID uuid.UUID, patch map[string]any, ip string) (*Account, error) {
 	if len(patch) > 64 {
-		return nil, Invalid("too many setting keys in one request")
+		return nil, Invalid("单次提交的设置项过多")
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -407,7 +407,7 @@ func (a *App) MergeGlobalSettings(ctx context.Context, accountID int64, profileI
 		return nil, err
 	}
 	if len(encoded) > 32*1024 {
-		return nil, Invalid("settings object is too large")
+		return nil, Invalid("设置内容过大")
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE accounts SET global_settings = $2, updated_at = now() WHERE id = $1`,

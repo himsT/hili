@@ -127,24 +127,24 @@ func ValidUsername(name string) error {
 		case r == '_' || r == '-' || r == '.':
 		case r > 0x7f && (isLetter(r) || isDigit(r)):
 		default:
-			return errors.New("username may only contain letters, numbers, dot, underscore or hyphen")
+			return errors.New("账号名只能包含字母、数字、点、下划线或连字符")
 		}
 	}
 	if n < 2 || n > 24 {
-		return errors.New("username must be 2 to 24 characters")
+		return errors.New("账号名长度需为 2 到 24 个字符")
 	}
 	if strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
-		return errors.New("username cannot start or end with a dot")
+		return errors.New("账号名不能以点开头或结尾")
 	}
 	return nil
 }
 
 func ValidPassword(p string) error {
 	if len(p) < 8 {
-		return errors.New("password must be at least 8 characters")
+		return errors.New("密码至少 8 个字符")
 	}
 	if len(p) > 128 {
-		return errors.New("password must be at most 128 bytes")
+		return errors.New("密码最多 128 字节")
 	}
 	return nil
 }

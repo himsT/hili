@@ -11,14 +11,14 @@ import (
 func ValidEmail(email string) error {
 	email = strings.TrimSpace(email)
 	if email == "" {
-		return errors.New("email is required")
+		return errors.New("邮箱不能为空")
 	}
 	if len(email) > 254 {
-		return errors.New("email is too long")
+		return errors.New("邮箱地址过长")
 	}
 	addr, err := mail.ParseAddress(email)
 	if err != nil || addr.Address != email || !strings.Contains(email, "@") {
-		return errors.New("email is not valid")
+		return errors.New("邮箱格式不正确")
 	}
 	return nil
 }

@@ -100,10 +100,10 @@ func (a *App) SendVerificationEmail(ctx context.Context, accountID int64, ip str
 		return err
 	}
 	if acc.Email == nil || strings.TrimSpace(*acc.Email) == "" {
-		return InvalidCode("email_missing", "add an email address first")
+		return InvalidCode("email_missing", "请先绑定邮箱")
 	}
 	if acc.EmailVerifiedAt != nil {
-		return InvalidCode("email_verified", "this email is already verified")
+		return InvalidCode("email_verified", "邮箱已经验证过了")
 	}
 	raw, err := a.storeToken(ctx, accountID, tokenPurposeVerifyEmail, *acc.Email, verifyTokenTTL)
 	if err != nil {
@@ -136,7 +136,7 @@ func (a *App) defaultProfileInTx(ctx context.Context, tx pgx.Tx, accountID int64
 func (a *App) VerifyEmail(ctx context.Context, rawToken, ip string) error {
 	rawToken = strings.TrimSpace(rawToken)
 	if rawToken == "" {
-		return InvalidCode("invalid_token", "verification link is invalid or expired")
+		return InvalidCode("invalid_token", "验证链接无效或已过期")
 	}
 	tx, err := a.DB.App.Begin(ctx)
 	if err != nil {
@@ -152,7 +152,7 @@ func (a *App) VerifyEmail(ctx context.Context, rawToken, ip string) error {
 		 RETURNING account_id, email`,
 		tokenHash(rawToken), tokenPurposeVerifyEmail).Scan(&accountID, &tokenEmail)
 	if isNoRows(err) {
-		return InvalidCode("invalid_token", "verification link is invalid or expired")
+		return InvalidCode("invalid_token", "验证链接无效或已过期")
 	}
 	if err != nil {
 		return err
@@ -172,7 +172,7 @@ func (a *App) VerifyEmail(ctx context.Context, rawToken, ip string) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return InvalidCode("invalid_token", "the email address has changed; request a new link")
+		return InvalidCode("invalid_token", "邮箱地址已经变更，请重新申请链接")
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "account.verify_email", "account", accountID,
 		map[string]any{}, ip); err != nil {
@@ -184,7 +184,7 @@ func (a *App) VerifyEmail(ctx context.Context, rawToken, ip string) error {
 func (a *App) ForgotPassword(ctx context.Context, email string, ip string) error {
 	email = strings.TrimSpace(email)
 	if email == "" || auth.ValidEmail(email) != nil {
-		return Invalid("a valid email address is required")
+		return Invalid("请填写有效的邮箱地址")
 	}
 	var accountID int64
 	var storedEmail *string
@@ -221,7 +221,7 @@ func (a *App) ForgotPassword(ctx context.Context, email string, ip string) error
 func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip string) error {
 	rawToken = strings.TrimSpace(rawToken)
 	if rawToken == "" {
-		return InvalidCode("invalid_token", "reset link is invalid or expired")
+		return InvalidCode("invalid_token", "重置链接无效或已过期")
 	}
 	if err := auth.ValidPassword(newPassword); err != nil {
 		return Invalid(err.Error())
@@ -243,7 +243,7 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 		 RETURNING account_id`,
 		tokenHash(rawToken), tokenPurposeResetPassword).Scan(&accountID)
 	if isNoRows(err) {
-		return InvalidCode("invalid_token", "reset link is invalid or expired")
+		return InvalidCode("invalid_token", "重置链接无效或已过期")
 	}
 	if err != nil {
 		return err
@@ -293,7 +293,7 @@ func (a *App) UpdateEmail(ctx context.Context, accountID int64, profileID uuid.U
 	}
 	ok, err := auth.VerifyPassword(password, acc.PasswordHash)
 	if err != nil || !ok {
-		return nil, InvalidCode("wrong_password", "password is incorrect")
+		return nil, InvalidCode("wrong_password", "密码不正确")
 	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
@@ -307,7 +307,7 @@ func (a *App) UpdateEmail(ctx context.Context, accountID int64, profileID uuid.U
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, Invalid("that email is already registered")
+			return nil, Invalid("这个邮箱已经注册过了")
 		}
 		return nil, err
 	}
