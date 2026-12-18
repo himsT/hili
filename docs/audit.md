@@ -134,7 +134,7 @@
 
 - **评论列表虚拟化。** 评论项加 `content-visibility: auto` 与 `contain-intrinsic-size: auto 120px`，超过一屏的评论由浏览器跳过布局和绘制，避免 200 条以上 DOM 全部参与渲染；不引入 JS 窗口计算，滚动条和回复表单不会因为估算高度而跳动。
 
-- **视觉回归脚本。** 新增 `web/scripts/visual-check.mjs`（`npm run visual`），通过 WebDriver 依次打开首页、播放页、空间页、我的、设置和私信，在 1440×1000、1024×768、390×844 截图并检查 `scrollWidth > clientWidth`；输出 PNG 和 `report.json`。需要本机有 WebDriver（如 WebKitWebDriver），不进 CI；后续已用它和 Chrome 生成并通过多轮截图检查。
+- **视觉回归脚本。** 新增 `web/scripts/visual-check.mjs`（`npm run visual`），通过 WebDriver 依次打开首页、播放页、空间页、关于、我的、设置和私信，在 1440×1000、1024×768、390×844 截图并检查 `scrollWidth > clientWidth`；输出 PNG 和 `report.json`。需要本机有 WebDriver（如 WebKitWebDriver），不进 CI；WebKitGTK 已跑出 21 张截图，全部无横向溢出。
 
 - **视觉走查实测。** 用 `npm run visual` 对最新构建跑过：1440、1024 和 437（WebKit 最小窗口宽度，代表 390 档）各 5 个页面，共 15 张截图，`scrollWidth` 全部等于 `clientWidth`，无横向溢出；登录态覆盖设置页和私信页。截图和 `report.json` 在 `/tmp/hili-shots`，真实 390px 设备还需一次实测。
 

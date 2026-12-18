@@ -72,7 +72,7 @@ try {
     if (result !== "ok") throw new Error(`visual login: ${result}`);
   }
 
-  const routes = [["home", "/"], ["watch", "/v/4"], ["space", "/u/1"]];
+  const routes = [["home", "/"], ["watch", "/v/4"], ["space", "/u/1"], ["about", "/about"]];
   if (user && pass) routes.push(["me", "/me"], ["settings", "/settings"], ["messages", "/messages"]);
 
   for (const [width, height] of viewports) {
