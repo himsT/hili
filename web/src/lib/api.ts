@@ -36,6 +36,18 @@ export type Site = {
   setup_required: boolean;
 };
 
+export type TriggerRule = {
+  id: number;
+  name: string;
+  condition: string;
+  action: "log" | "notify";
+  action_config: Record<string, unknown>;
+  enabled: boolean;
+  video_id: number | null;
+  last_fired: string | null;
+  created_at: string;
+};
+
 export type LoginSession = {
   id: string;
   user_agent: string;
@@ -359,7 +371,7 @@ export type VideoStats = {
 
 export type AppNotification = {
   id: number;
-  kind: "reply" | "comment" | "follow" | "like";
+  kind: "reply" | "comment" | "follow" | "like" | "trigger";
   read: boolean;
   created_at: string;
   comment_id: number | null;

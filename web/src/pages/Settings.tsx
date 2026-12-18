@@ -19,6 +19,7 @@ import {
   type LoginSession,
   type LogEntry,
   type Profile,
+  type TriggerRule,
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
@@ -31,6 +32,7 @@ const sections = [
   ["api", "API"],
   ["emoji", "表情"],
   ["groups", "分组"],
+  ["triggers", "触发"],
   ["playback", "播放"],
   ["privacy", "隐私"],
   ["logs", "日志"],
@@ -49,6 +51,10 @@ const actionLabels: Record<string, string> = {
   "account.password_reset_request": "申请重置密码",
   "account.session_revoke": "撤销登录设备",
   "account.session_revoke_others": "退出其他设备",
+  "trigger.create": "创建触发规则",
+  "trigger.update": "更新触发规则",
+  "trigger.delete": "删除触发规则",
+  "trigger.fire": "触发规则命中",
   "account.settings_change": "修改设置",
   "apikey.issue": "生成密钥",
   "apikey.delete": "删除密钥",
@@ -132,6 +138,12 @@ export default function Settings() {
   const [loginSessions, setLoginSessions] = useState<LoginSession[]>([]);
   const [sessionsError, setSessionsError] = useState("");
   const [sessionsBusy, setSessionsBusy] = useState(false);
+  const [triggers, setTriggers] = useState<TriggerRule[]>([]);
+  const [triggerName, setTriggerName] = useState("");
+  const [triggerCondition, setTriggerCondition] = useState('action == "like" && likes >= 0');
+  const [triggerAction, setTriggerAction] = useState<"log" | "notify">("log");
+  const [triggerError, setTriggerError] = useState("");
+  const [triggerBusy, setTriggerBusy] = useState(false);
   const [bio, setBio] = useState("");
   const [upperBg, setUpperBg] = useState("");
   const [lowerBg, setLowerBg] = useState("");
@@ -359,6 +371,23 @@ export default function Settings() {
     loadLogs(1, "");
   }, [loadLogs]);
 
+  const loadTriggers = useCallback(async () => {
+    if (!current) return;
+    try {
+      const data = await request<{ items: TriggerRule[] }>("/api/me/triggers", {
+        token: current.token,
+        profileId,
+      });
+      setTriggers(data.items ?? []);
+    } catch {
+      // leave the previous list in place
+    }
+  }, [current, profileId]);
+
+  useEffect(() => {
+    loadTriggers();
+  }, [loadTriggers]);
+
   const loadLoginSessions = useCallback(async () => {
     if (!current) return;
     try {
@@ -482,6 +511,71 @@ export default function Settings() {
       toast.showError(err instanceof ApiError ? err.message : "操作失败");
     } finally {
       setSessionsBusy(false);
+    }
+  }
+
+  async function createTrigger(e: FormEvent) {
+    e.preventDefault();
+    setTriggerError("");
+    if (!triggerName.trim() || !triggerCondition.trim()) {
+      setTriggerError("填规则名和条件");
+      return;
+    }
+    setTriggerBusy(true);
+    try {
+      const data = await request<{ rule: TriggerRule }>("/api/me/triggers", {
+        method: "POST",
+        token: authToken,
+        profileId,
+        body: {
+          name: triggerName.trim(),
+          condition: triggerCondition.trim(),
+          action: triggerAction,
+          enabled: true,
+        },
+      });
+      setTriggers((prev) => [data.rule, ...prev]);
+      setTriggerName("");
+      toast.show("规则已创建");
+    } catch (err) {
+      setTriggerError(err instanceof ApiError ? err.message : "创建失败");
+    } finally {
+      setTriggerBusy(false);
+    }
+  }
+
+  async function toggleTrigger(rule: TriggerRule) {
+    try {
+      const data = await request<{ rule: TriggerRule }>(`/api/me/triggers/${rule.id}`, {
+        method: "PATCH",
+        token: authToken,
+        profileId,
+        body: {
+          name: rule.name,
+          condition: rule.condition,
+          action: rule.action,
+          action_config: rule.action_config,
+          enabled: !rule.enabled,
+          video_id: rule.video_id,
+        },
+      });
+      setTriggers((prev) => prev.map((item) => (item.id === rule.id ? data.rule : item)));
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "更新失败");
+    }
+  }
+
+  async function deleteTrigger(id: number) {
+    if (!window.confirm("删除这条触发规则？")) return;
+    try {
+      await request(`/api/me/triggers/${id}`, {
+        method: "DELETE",
+        token: authToken,
+        profileId,
+      });
+      setTriggers((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "删除失败");
     }
   }
 
@@ -1539,6 +1633,90 @@ export default function Settings() {
                       </button>
                     </>
                   )}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="setting-section" id="triggers">
+            <header>
+              <h2>触发规则</h2>
+              <p>点赞、收藏、投币、转发或评论时，用 CEL 条件判断是否记录或发通知。</p>
+            </header>
+
+            <form onSubmit={createTrigger}>
+              <div className="setting-row">
+                <div>
+                  <div className="label">新建规则</div>
+                  <p className="desc">
+                    可用变量：action、active、comment、title、author、platform、duration、views、likes、favorites、comments、coins、shares。规则命中后 1 分钟内不重复触发。
+                  </p>
+                </div>
+                <div className="control">
+                  <input
+                    className="input"
+                    value={triggerName}
+                    onChange={(e) => setTriggerName(e.target.value)}
+                    maxLength={80}
+                    placeholder="规则名，比如 长视频点赞记录"
+                    aria-label="规则名"
+                  />
+                  <textarea
+                    className="textarea textarea-mono"
+                    value={triggerCondition}
+                    onChange={(e) => setTriggerCondition(e.target.value)}
+                    rows={3}
+                    maxLength={1000}
+                    aria-label="CEL 条件"
+                    placeholder='action == "like" && duration > 300.0'
+                  />
+                  <select
+                    className="input"
+                    value={triggerAction}
+                    onChange={(e) => setTriggerAction(e.target.value as "log" | "notify")}
+                    aria-label="动作"
+                  >
+                    <option value="log">写入触发日志</option>
+                    <option value="notify">发站内通知</option>
+                  </select>
+                  <ErrorLine>{triggerError}</ErrorLine>
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button className="btn" disabled={triggerBusy}>
+                      {triggerBusy ? "创建中" : "添加规则"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+
+            <div className="trigger-list">
+              {triggers.length === 0 && <p className="hint">还没有规则。</p>}
+              {triggers.map((rule) => (
+                <div className="trigger-item" key={rule.id}>
+                  <div>
+                    <strong>{rule.name}</strong>
+                    <code className="trigger-condition">{rule.condition}</code>
+                    <span className="hint">
+                      {rule.action === "notify" ? "站内通知" : "触发日志"}
+                      {rule.last_fired ? ` · 上次命中 ${formatDate(rule.last_fired)}` : " · 尚未命中"}
+                    </span>
+                  </div>
+                  <div className="trigger-actions">
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={() => toggleTrigger(rule)}
+                    >
+                      {rule.enabled ? "停用" : "启用"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={() => deleteTrigger(rule.id)}
+                    >
+                      删除
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

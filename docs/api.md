@@ -166,6 +166,46 @@ X-Api-Key2: hk1_...
 }
 ```
 
+### `GET /api/me/triggers`
+
+需要 Bearer 令牌和画像。返回当前画像的触发规则。规则条件用 CEL 编写，写入时解析并检查类型，输出必须是 bool。
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "name": "长视频点赞",
+      "condition": "action == \"like\" && duration > 300.0",
+      "action": "log",
+      "action_config": {},
+      "enabled": true,
+      "video_id": null,
+      "last_fired": null,
+      "created_at": "..."
+    }
+  ]
+}
+```
+
+可用变量：`action`（like/favorite/coin/share/comment）、`active`、`comment`、`title`、`author`、`platform`、`duration`（毫秒/秒，来自稿件秒数）、`views`、`likes`、`favorites`、`comments`、`coins`、`shares`、`position`、`progress`。只有启用的规则参与评估，同一规则命中后 1 分钟内不重复触发。
+
+### `POST /api/me/triggers`
+
+```json
+{ "name": "长视频点赞", "condition": "action == \"like\" && duration > 300.0", "action": "log", "enabled": true }
+```
+
+`action` 为 `log` 或 `notify`。条件编译失败返回 `400 invalid_condition`。成功返回 `201 { "rule": { ... } }`。
+
+### `PATCH /api/me/triggers/:id`
+
+字段同创建，返回 `200 { "rule": { ... } }`，不存在的规则返回 404。
+
+### `DELETE /api/me/triggers/:id`
+
+删除自己的规则，返回 204。
+
 ### `GET /api/me/sessions`
 
 需要 Bearer 令牌和画像。返回当前账号未撤销的登录会话，按最近活动倒序。

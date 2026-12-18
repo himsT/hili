@@ -846,6 +846,44 @@
   overflow-wrap: anywhere;
 }
 
+.trigger-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.trigger-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.trigger-item strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.trigger-condition {
+  display: block;
+  margin: 6px 0;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.trigger-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
 .session-list {
   display: grid;
   gap: 8px;
@@ -927,6 +965,44 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.trigger-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.trigger-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.trigger-item strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.trigger-condition {
+  display: block;
+  margin: 6px 0;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.trigger-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
 }
 
 .session-list {

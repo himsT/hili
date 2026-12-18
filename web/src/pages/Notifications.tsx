@@ -15,6 +15,8 @@ function actionText(n: AppNotification): string {
       return "关注了你";
     case "like":
       return "赞了你的稿件";
+    case "trigger":
+      return "触发了你设置的规则";
     default:
       return "有新动态";
   }

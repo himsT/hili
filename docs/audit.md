@@ -110,6 +110,8 @@
 
 - **直链刷新状态机。** `recordStreamBlocked` 在数据库里维护 `blocked_window_start` 和 `blocked_window_count`，先把 `last_refreshed` 原子推进到当前时间作为刷新租约，避免并发重复刷新；`RefreshVideoStreams` 用原 `source_url` 重新解析，按清晰度 upsert 流、停用消失的清晰度、更新源快照并写 admin 审计。后台 goroutine 有进程内 in-flight 去重；多实例时数据库租约仍能限制 20 分钟内只刷一次。
 
+- **触发任务 CEL。** 复用已有的 `trigger_rules` 表，新增 cel-go 条件环境（15 个变量），创建和更新时编译并检查输出为 bool；动作支持 `log` 写 `trigger.fire` 审计和 `notify` 站内通知（迁移 0026 把通知 kind 扩到 `trigger`）。点赞、收藏、投币、转发和评论成功后评估，只有 `active` 为真才执行，同一规则 1 分钟冷却，评估失败不影响用户操作。设置页增加触发规则列表、创建、启停和删除。测试覆盖 CEL 语法/类型错误拒绝、命中去重、cooldown、通知写入、更新和删除。
+
 ## 仍然存在的风险
 
 ### 高

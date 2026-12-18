@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -153,6 +154,11 @@ func (a *App) ToggleReaction(ctx context.Context, accountID int64, profileID uui
 	if err := tx.Commit(ctx); err != nil {
 		return nil, false, err
 	}
+	if err := a.FireTriggers(ctx, accountID, profileID, videoID, TriggerEvent{
+		Action: kind, Active: active,
+	}); err != nil {
+		log.Printf("fire triggers after %s: %v", kind, err)
+	}
 	return &stats, active, nil
 }
 
@@ -249,6 +255,11 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
+	}
+	if err := a.FireTriggers(ctx, accountID, profileID, videoID, TriggerEvent{
+		Action: "comment", Comment: content, Active: true,
+	}); err != nil {
+		log.Printf("fire triggers after comment: %v", err)
 	}
 	return &c, nil
 }
