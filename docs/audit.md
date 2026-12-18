@@ -122,6 +122,8 @@
 
 - **私信。** 迁移 0029 新增 `conversations`（账号对排序唯一）和 `direct_messages`，两张表都开 FORCE RLS，只有参与者可读写。接口支持对话列表、未读数、打开对话自动标记已读、发送消息；发送要求邮箱验证，写 `message.send` 审计，并通过 `notify_account` 给收件人发 `message` 通知。前端新增 `/messages` 双栏页，空间页和账号菜单有入口，通知点击跳到对应对话。测试覆盖发送、自聊拒绝、超长拒绝、未读计数、打开即已读、回复和通知写入；RLS 由 CI 的 `hili_app` 角色验证。
 
+- **前端组件测试。** 引入 vitest + jsdom + Testing Library，CI 前端 job 增加 `npm test`。测试覆盖视频卡片跳转/元信息/懒加载/文字稿占位/封面加载失败回退、`AvatarImage` 空地址和 404 回退、`CommentText` 已知表情替换和未知 token 保留。HLS 的 hls.js 改为动态导入，只在 HLS 播放时加载单独 chunk，播放器主 chunk 维持约 1.14MB。
+
 ## 仍然存在的风险
 
 ### 高

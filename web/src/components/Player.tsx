@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { Video, VideoPlayer, NeutralVideoSkin } from "@videojs/react/video";
 import { DashVideo } from "@videojs/react/media/dash-video";
-import Hls from "hls.js";
 import "@videojs/react/video/neutral-skin.css";
 import type { Danmaku } from "../lib/api";
 import { DanmakuLayer } from "./DanmakuLayer";
@@ -42,20 +41,29 @@ function HlsVideo({
     const video = videoRef.current;
     if (!video) return;
     callbacks.current.attach(video);
-    let hls: Hls | null = null;
+    let hls: import("hls.js").default | null = null;
+    let destroyed = false;
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = src;
-    } else if (Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) callbacks.current.onError?.();
-      });
-      hls.loadSource(src);
-      hls.attachMedia(video);
     } else {
-      callbacks.current.onError?.();
+      import("hls.js")
+        .then(({ default: Hls }) => {
+          if (destroyed) return;
+          if (!Hls.isSupported()) {
+            callbacks.current.onError?.();
+            return;
+          }
+          hls = new Hls({ enableWorker: true });
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (data.fatal) callbacks.current.onError?.();
+          });
+          hls.loadSource(src);
+          hls.attachMedia(video);
+        })
+        .catch(() => callbacks.current.onError?.());
     }
     return () => {
+      destroyed = true;
       if (hls) hls.destroy();
       callbacks.current.attach(null);
     };

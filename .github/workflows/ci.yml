@@ -98,6 +98,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check:images
       - run: npm run check:contrast
+      - run: npm test
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
       - run: npm run build
