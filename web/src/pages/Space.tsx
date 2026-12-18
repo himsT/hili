@@ -1,6 +1,17 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Flag, Mail, MapPin, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
+import {
+  Eye,
+  Flag,
+  LoaderCircle,
+  Mail,
+  MapPin,
+  Pencil,
+  UserCheck,
+  UserPlus,
+  UserX,
+  X,
+} from "lucide-react";
 import {
   ApiError,
   request,
@@ -27,6 +38,78 @@ function background(value: unknown): CSSProperties | undefined {
     };
   }
   return { background: v };
+}
+
+const BACKGROUND_PRESETS = ["#ffffff", "#f4f4f6", "#eef3f8", "#f8f4ec", "#f6ecf0", "#e9edf2"];
+
+function layerLabel(value: string) {
+  const v = value.trim();
+  if (!v) return "默认";
+  if (v.startsWith("http://") || v.startsWith("https://")) return "图片";
+  return "颜色";
+}
+
+function BackgroundField({
+  id,
+  label,
+  value,
+  placeholder,
+  covered,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  placeholder: string;
+  covered?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const trimmed = value.trim();
+  return (
+    <div className="bg-field" data-covered={covered ? "true" : undefined}>
+      <div className="bg-field-head">
+        <label htmlFor={id}>
+          {label}
+          {covered && <span className="bg-covered">被整体背景盖住</span>}
+        </label>
+        {trimmed && (
+          <button type="button" className="bg-clear" onClick={() => onChange("")}>
+            <X size={12} strokeWidth={1.8} />
+            清除
+          </button>
+        )}
+      </div>
+      <div className="bg-input-row">
+        <span
+          className="bg-current"
+          style={trimmed ? background(trimmed) : undefined}
+          aria-hidden="true"
+        />
+        <input
+          id={id}
+          className="input"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+        />
+      </div>
+      <div className="bg-presets" role="group" aria-label={`${label}预设颜色`}>
+        <span className="bg-presets-label">预设</span>
+        {BACKGROUND_PRESETS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className="bg-preset"
+            style={{ background: color }}
+            data-active={trimmed.toLowerCase() === color}
+            title={color}
+            aria-label={`${label} ${color}`}
+            onClick={() => onChange(color)}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function Space() {
@@ -625,82 +708,197 @@ export default function Space() {
         />
       )}
       {editOpen && (
-        <Modal title="编辑空间" onClose={() => setEditOpen(false)} wide>
-          <form className="form-stack" onSubmit={saveSpaceEdit}>
-            <div className="field">
-              <label htmlFor="space-edit-avatar">头像地址</label>
-              <input
-                id="space-edit-avatar"
-                className="input"
-                value={editAvatar}
-                onChange={(e) => setEditAvatar(e.target.value)}
-                placeholder="https://...，留空显示首字"
-              />
+        <Modal title="编辑空间" onClose={() => setEditOpen(false)} size="xl">
+          <form className="space-editor" onSubmit={saveSpaceEdit}>
+            <div className="space-editor-body">
+              <section className="space-editor-preview" aria-label="空间实时预览">
+                <div className="space-preview-caption">
+                  <span>
+                    <Eye size={14} strokeWidth={1.7} />
+                    实时预览
+                  </span>
+                  <span className="hint">默认视图</span>
+                </div>
+                <div className="space-preview">
+                  <div
+                    className={[
+                      "space-preview-upper",
+                      (editUpper.startsWith("http") || editOverall.startsWith("http")) ? "has-image" : "",
+                    ].join(" ").trim()}
+                    style={
+                      background(editUpper) ??
+                      (background(editOverall) ? { background: "transparent" } : undefined)
+                    }
+                  >
+                    <AvatarImage
+                      className="space-preview-avatar"
+                      fallbackClassName="space-preview-avatar space-preview-avatar-fallback"
+                      name={user.username}
+                      src={editAvatar.trim() || null}
+                      eager
+                    />
+                    <div className="space-preview-copy">
+                      <strong>{user.username}</strong>
+                      <p>{editBio.trim() || "还没有写简介。"}</p>
+                    </div>
+                  </div>
+                  <div
+                    className={[
+                      "space-preview-lower",
+                      (editLower.startsWith("http") || editOverall.startsWith("http")) ? "has-image" : "",
+                    ].join(" ").trim()}
+                    style={
+                      background(editLower) ??
+                      (background(editOverall) ? { background: "transparent" } : undefined)
+                    }
+                  >
+                    <div className="space-preview-tabs">
+                      <span data-active="true">投稿</span>
+                      <span>关注</span>
+                      <span>粉丝</span>
+                    </div>
+                    <div className="space-preview-grid" aria-hidden="true">
+                      {[0, 1, 2, 3].map((item) => (
+                        <div className="space-preview-card" key={item}>
+                          <span className="space-preview-thumb" />
+                          <i />
+                          <i />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-layer-status">
+                  <span data-on={Boolean(editOverall.trim())}>
+                    <i style={{ background: editOverall.trim().startsWith("http") ? "#eef3f8" : editOverall.trim() || "#ededf0" }} />
+                    整体 {layerLabel(editOverall)}
+                  </span>
+                  <span data-on={Boolean(editUpper.trim())}>
+                    <i style={{ background: editUpper.trim().startsWith("http") ? "#eef3f8" : editUpper.trim() || "#ededf0" }} />
+                    上部 {layerLabel(editUpper)}
+                  </span>
+                  <span data-on={Boolean(editLower.trim())}>
+                    <i style={{ background: editLower.trim().startsWith("http") ? "#eef3f8" : editLower.trim() || "#ededf0" }} />
+                    下部 {layerLabel(editLower)}
+                  </span>
+                </div>
+              </section>
+
+              <section className="space-editor-fields">
+                <p className="space-editor-lede">
+                  改动会立刻显示在预览里，保存后应用到你的默认空间。
+                </p>
+
+                <div className="space-editor-section">
+                  <header>
+                    <span className="space-editor-step">01</span>
+                    <div>
+                      <h3>头像与简介</h3>
+                      <p>头像填外链地址，留空时显示用户名首字。</p>
+                    </div>
+                  </header>
+                  <div className="field">
+                    <label htmlFor="space-edit-avatar">头像地址</label>
+                    <input
+                      id="space-edit-avatar"
+                      className="input"
+                      value={editAvatar}
+                      onChange={(e) => setEditAvatar(e.target.value)}
+                      placeholder="https://...，留空显示首字"
+                    />
+                  </div>
+                  <div className="field">
+                    <div className="auth-label-row">
+                      <label htmlFor="space-edit-bio">简介</label>
+                      <span className="hint">{editBio.length} / 200</span>
+                    </div>
+                    <textarea
+                      id="space-edit-bio"
+                      className="textarea"
+                      rows={2}
+                      maxLength={200}
+                      value={editBio}
+                      onChange={(e) => setEditBio(e.target.value)}
+                      placeholder="写一句介绍"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-editor-section">
+                  <header>
+                    <span className="space-editor-step">02</span>
+                    <div>
+                      <h3>三层背景</h3>
+                      <p>整体背景在上下两层后面铺满，不填时使用默认底色。</p>
+                    </div>
+                  </header>
+                  <BackgroundField
+                    id="space-edit-overall"
+                    label="整体背景"
+                    value={editOverall}
+                    placeholder="#fafafa 或 https://..."
+                    onChange={setEditOverall}
+                  />
+                  <BackgroundField
+                    id="space-edit-upper"
+                    label="上部背景"
+                    value={editUpper}
+                    placeholder="#f6f6f7 或 https://..."
+                    covered={Boolean(editOverall.trim()) && !editUpper.trim()}
+                    onChange={setEditUpper}
+                  />
+                  <BackgroundField
+                    id="space-edit-lower"
+                    label="下部背景"
+                    value={editLower}
+                    placeholder="#ffffff 或 https://..."
+                    covered={Boolean(editOverall.trim()) && !editLower.trim()}
+                    onChange={setEditLower}
+                  />
+                </div>
+
+                <div className="space-editor-section">
+                  <header>
+                    <span className="space-editor-step">03</span>
+                    <div>
+                      <h3>自定义 CSS</h3>
+                      <p>放在沙盒 iframe 里渲染，只在自定义视图中生效。</p>
+                    </div>
+                  </header>
+                  <div className="field">
+                    <div className="auth-label-row">
+                      <label htmlFor="space-edit-css">样式代码</label>
+                      <span className="hint">{editCss.length} / 8192</span>
+                    </div>
+                    <textarea
+                      id="space-edit-css"
+                      className="textarea textarea-mono"
+                      rows={5}
+                      maxLength={8192}
+                      value={editCss}
+                      onChange={(e) => setEditCss(e.target.value)}
+                      placeholder={".space { padding: 48px 24px; }"}
+                    />
+                  </div>
+                </div>
+              </section>
             </div>
-            <div className="field">
-              <label htmlFor="space-edit-bio">简介</label>
-              <textarea
-                id="space-edit-bio"
-                className="textarea"
-                rows={2}
-                maxLength={200}
-                value={editBio}
-                onChange={(e) => setEditBio(e.target.value)}
-                placeholder="写一句介绍"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="space-edit-upper">上部背景</label>
-              <input
-                id="space-edit-upper"
-                className="input"
-                value={editUpper}
-                onChange={(e) => setEditUpper(e.target.value)}
-                placeholder="#f6f6f7 或 https://..."
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="space-edit-lower">下部背景</label>
-              <input
-                id="space-edit-lower"
-                className="input"
-                value={editLower}
-                onChange={(e) => setEditLower(e.target.value)}
-                placeholder="#ffffff 或 https://..."
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="space-edit-overall">整体背景</label>
-              <input
-                id="space-edit-overall"
-                className="input"
-                value={editOverall}
-                onChange={(e) => setEditOverall(e.target.value)}
-                placeholder="#fafafa 或 https://..."
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="space-edit-css">自定义 CSS</label>
-              <textarea
-                id="space-edit-css"
-                className="textarea textarea-mono"
-                rows={6}
-                maxLength={8192}
-                value={editCss}
-                onChange={(e) => setEditCss(e.target.value)}
-                placeholder={".space { padding: 48px 24px; }"}
-              />
-              <span className="hint">{editCss.length} / 8192，保存后以沙盒 iframe 渲染</span>
-            </div>
-            <ErrorLine>{editError}</ErrorLine>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="btn btn-quiet" onClick={() => setEditOpen(false)}>
-                取消
-              </button>
-              <button className="btn btn-primary" disabled={savingEdit}>
-                {savingEdit ? "保存中" : "保存空间"}
-              </button>
-            </div>
+
+            <footer className="space-editor-foot">
+              <div className="space-editor-foot-note">
+                <ErrorLine>{editError}</ErrorLine>
+                <span className="hint">保存后会立即刷新你的空间。</span>
+              </div>
+              <div className="space-editor-actions">
+                <button type="button" className="btn btn-quiet" onClick={() => setEditOpen(false)}>
+                  取消
+                </button>
+                <button className="btn btn-primary" disabled={savingEdit}>
+                  {savingEdit && <LoaderCircle className="spin" size={14} strokeWidth={1.8} />}
+                  {savingEdit ? "保存中" : "保存空间"}
+                </button>
+              </div>
+            </footer>
           </form>
         </Modal>
       )}

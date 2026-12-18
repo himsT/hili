@@ -58,12 +58,17 @@ export function Modal({
   children,
   onClose,
   wide,
+  size,
+  className,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  size?: "wide" | "xl";
+  className?: string;
 }) {
+  const modalSize = size ?? (wide ? "wide" : undefined);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -85,13 +90,12 @@ export function Modal({
       }}
     >
       <div
-        className="modal"
+        className={`modal${modalSize ? ` modal-${modalSize}` : ""}${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        style={wide ? { width: "min(560px, 100%)" } : undefined}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+        <div className="modal-head">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="关闭">
             <X size={18} strokeWidth={1.6} />

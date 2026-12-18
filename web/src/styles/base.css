@@ -423,6 +423,31 @@ svg {
 .modal h2 {
   font-size: 20px;
 }
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.modal-wide {
+  width: min(560px, 100%);
+}
+
+.modal-xl {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 100%);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.modal-xl .modal-head {
+  flex: none;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
 
 .modal-actions {
   display: flex;
