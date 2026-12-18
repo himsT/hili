@@ -14,11 +14,22 @@ const DASH_ENGINE = {
   },
 };
 
+type DashRendition = {
+  id?: string;
+  selected?: boolean;
+  active?: boolean;
+};
+
+type DashRenditionList = EventTarget & {
+  [Symbol.iterator]?: () => Iterator<DashRendition>;
+};
+
 type DashAdapterLike = {
   engine?: {
     on?: (event: string, listener: (event: unknown) => void) => void;
     off?: (event: string, listener: (event: unknown) => void) => void;
   };
+  videoRenditions?: DashRenditionList;
 };
 
 type Props = {
@@ -138,6 +149,49 @@ export default function Player({
     return () => {
       engine.off?.("error", fail);
       engine.off?.("playbackError", fail);
+    };
+  }, [dashAdapter]);
+
+  useEffect(() => {
+    const list = dashAdapter?.videoRenditions;
+    if (!list || typeof list[Symbol.iterator] !== "function") return;
+    let saved = "";
+    try {
+      saved = localStorage.getItem("hili.quality.v1") ?? "";
+    } catch {
+      saved = "";
+    }
+    let applied = false;
+    let timer = 0;
+    const items = () => Array.from(list as unknown as Iterable<DashRendition>);
+    const applySaved = () => {
+      if (applied || !saved) return;
+      const match = items().find((item) => item.id === saved);
+      if (!match) return;
+      applied = true;
+      if (!match.selected) match.selected = true;
+    };
+    const onAdd = () => {
+      if (applied) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(applySaved, 0);
+    };
+    const onChange = () => {
+      const selected = items().find((item) => item.selected);
+      try {
+        if (selected?.id) localStorage.setItem("hili.quality.v1", selected.id);
+        else localStorage.removeItem("hili.quality.v1");
+      } catch {
+        // private mode may block storage
+      }
+    };
+    list.addEventListener("addrendition", onAdd);
+    list.addEventListener("change", onChange);
+    applySaved();
+    return () => {
+      window.clearTimeout(timer);
+      list.removeEventListener("addrendition", onAdd);
+      list.removeEventListener("change", onChange);
     };
   }, [dashAdapter]);
 

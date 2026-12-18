@@ -50,7 +50,7 @@
 - [x] 首页显示“继续观看”，按画像读取最近进度。
 - [x] 观看历史页 `/history`，包含已看完的稿件。
 - [x] 继续观看链接带 `?t=`，播放器元数据加载后跳转。
-- [x] 清晰度偏好从 `global_settings.player_quality` 读取并应用。
+- [x] 清晰度偏好从 `global_settings.player_quality` 读取并应用；直链/HLS/DASH 在播放器里选过的清晰度写入本机 `hili.quality.v1`，DASH 通过 videoRenditions 在下次打开时自动固定到同一档，选“自动”会清掉本机偏好。
 - [x] 自动播放设置应用到播放器。
 - [x] 弹幕发送、拉取、Canvas 渲染、显示开关、透明度。
 - [x] 弹幕按视频时间轴绘制，暂停/拖动后按当前时间重算。

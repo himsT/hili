@@ -180,6 +180,8 @@
 
 - **PWA 图标补齐。** 生成与 favicon 一致的 192×192 和 512×512 PNG（白底、浅描边、红色播放标记），加入 `web/public` 并随 Vite 构建复制到静态根目录；`/manifest.webmanifest` 返回两个 PNG 条目和 SVG，512 标为 `any maskable`，首页增加 `apple-touch-icon`。服务端新增 `/icon-192.png`、`/icon-512.png` 静态路由；curl 确认均返回 200 `image/png`，e2e 测试解码清单检查图标字段。
 
+- **DASH 清晰度记忆。** 原来直链和 HLS 选择会写入 localStorage，DASH 只通过播放器菜单临时切换，刷新后回到自动。现在通过 DashAdapter 的 `videoRenditions` 监听 `addrendition` / `change`：菜单切换时保存当前 rendition id，下次打开先等 rendition 列表出现再选中同一档；选择 Auto（无选中 rendition）会删除本机偏好。Chrome 实测预置 `360p` 打开 `/v/4` 后视频为 640×360，在播放器菜单切到 `480p` 后 localStorage 写入 `480p`，刷新后视频为 853×480，控制台无错误。
+
 ## 仍然存在的风险
 
 ### 高
