@@ -195,6 +195,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app">
+      <a href="#main-content" className="skip-link">
+        跳到主要内容
+      </a>
       <aside className="rail">
         <Link to="/" className="rail-brand" aria-label={name || "首页"}>
           <BrandMark name={name} />
@@ -209,7 +212,13 @@ export function Shell({ children }: { children: ReactNode }) {
                   ? meActive
                   : location.pathname.startsWith(to);
             return (
-              <Link key={to} to={to} className="rail-link" data-active={active}>
+              <Link
+                key={to}
+                to={to}
+                className="rail-link"
+                data-active={active}
+                aria-current={active ? "page" : undefined}
+              >
                 <span className="rail-icon">
                   <Icon size={19} strokeWidth={1.5} />
                   {badge ? <span className="nav-badge">{badge > 99 ? "99+" : badge}</span> : null}
@@ -470,7 +479,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link to="/settings">{current.account.email ? "重发验证邮件" : "去绑定邮箱"}</Link>
           </div>
         )}
-        <main className="content">{children}</main>
+        <main className="content" id="main-content" tabIndex={-1}>
+          <div className="page-stage" key={location.pathname}>
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );
