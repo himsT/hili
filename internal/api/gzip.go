@@ -25,7 +25,7 @@ func (w *gzipResponseWriter) ensure() {
 	w.writer = gz
 	w.Header().Del("Content-Length")
 	w.Header().Set("Content-Encoding", "gzip")
-	w.Header().Add("Vary", "Accept-Encoding")
+	w.Header().Set("Vary", "Accept-Encoding")
 }
 
 func (w *gzipResponseWriter) WriteHeader(code int) {
