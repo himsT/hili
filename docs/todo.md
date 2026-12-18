@@ -72,6 +72,8 @@
 - [x] 搜索建议（标题前缀优先，顶栏输入时出现）。
 - [x] `robots.txt`、`sitemap.xml`、RSS `/feed.xml` 和 Web App Manifest；Manifest 带 192/512 PNG 图标和 maskable 用途，首页 HTML 带 apple-touch-icon。
 - [x] 详情页和空间页注入 Open Graph 标题、简介、封面，链接预览不再显示占位标题。
+- [x] 详情页源统计为空兜底：源快照缺失或 `source.stats` 为 null 时，播放页统计列显示 `--`，不再整页崩溃。
+
 - [x] 全站排行：local_heat 与 total_heat 双榜。
 - [x] 关闭个性化推荐后，首页退回按站内互动热度排序。
 - [x] 热度公式读取 `site_settings.heat_weights` 与半衰期。
@@ -96,7 +98,7 @@
 
 ## P2 解析层
 
-- [x] HLS 源支持：`mode=hls`，hls.js 播放；服务端代理重写 m3u8，子分片用 HMAC 签名地址。
+- [x] HLS 源支持：`mode=hls`，hls.js 播放；服务端代理重写 m3u8，子分片用 HMAC 签名地址；清单请求忽略 Range 且接受上游 206，Chrome 用临时 Mux 测试流验证签名子请求和 320×184 播放。
 - [x] 同一稿件多源合并：作者可给视频添加备用源，解析后流按 `平台-清晰度` 合并，可删除。
 - [x] 直链刷新状态机：5 分钟内 2 次 403/410 且距上次刷新 20 分钟，异步重解析源并替换直链。
 - [x] 播放失败时提示“源可能暂时不可用”并重试：DASH 通过 DashAdapter 的 `error` / `playbackError` 事件转发到播放器错误态，Chrome 模拟清单 502 和分片 503 均出现提示，点击重试后恢复播放；后端直链刷新状态机已接。

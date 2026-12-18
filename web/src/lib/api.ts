@@ -177,7 +177,7 @@ export type LocalStats = {
 export type VideoDetail = {
   video: Video;
   source: {
-    stats: SourceStats;
+    stats: SourceStats | null;
     fetched_at: string;
     status: string;
     author_avatar?: string;

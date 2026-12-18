@@ -80,7 +80,7 @@ function saveDraft(id: string, value: string) {
   }
 }
 
-function combine(local: LocalStats, sourceStats: SourceStats | undefined): LocalStats {
+function combine(local: LocalStats, sourceStats: SourceStats | null | undefined): LocalStats {
   if (!sourceStats) return local;
   return {
     likes: local.likes + (sourceStats.like ?? 0),
@@ -1484,9 +1484,10 @@ function StatsColumn({
 }: {
   label: string;
   tone: "source" | "local" | "ink";
-  stats: SourceStats | LocalStats;
+  stats: SourceStats | LocalStats | null;
 }) {
   const get = (key: keyof LocalStats): number | null => {
+    if (!stats) return null;
     const raw = stats as unknown as Record<string, number | null>;
     const aliases: Record<keyof LocalStats, keyof SourceStats> = {
       likes: "like",

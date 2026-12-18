@@ -352,7 +352,11 @@ func (s *Server) stream(c *gin.Context) {
 		target.URL = child
 	}
 
-	resp, err := s.Media.Open(c.Request.Context(), target.URL, target.Headers, c.GetHeader("Range"))
+	rangeHeader := c.GetHeader("Range")
+	if target.ManiMode == "hls" || strings.Contains(strings.ToLower(target.URL), ".m3u8") {
+		rangeHeader = ""
+	}
+	resp, err := s.Media.Open(c.Request.Context(), target.URL, target.Headers, rangeHeader)
 	if err != nil {
 		var blocked *media.BlockedError
 		switch {
@@ -369,7 +373,7 @@ func (s *Server) stream(c *gin.Context) {
 	defer resp.Body.Close()
 
 	if isHLSManifest(target.URL, resp.Header.Get("Content-Type")) {
-		if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
 			fail(c, http.StatusBadGateway, "source_error", "Could not read the HLS manifest")
 			return
 		}
