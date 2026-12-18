@@ -147,6 +147,7 @@ export default function Space() {
   const [editCss, setEditCss] = useState("");
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [frameVersion, setFrameVersion] = useState(0);
   useDocumentTitle(space?.user.username ?? "");
 
   useEffect(() => {
@@ -467,6 +468,7 @@ export default function Space() {
       setSpace(fresh);
       setPostItems(fresh.videos ?? []);
       setPostSort("latest");
+      setFrameVersion((v) => v + 1);
       setEditOpen(false);
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : "保存空间失败");
@@ -500,7 +502,7 @@ export default function Space() {
       {showCustom ? (
         <iframe
           className="space-frame"
-          src={`/u/${user.uid}/frame`}
+          src={`/u/${user.uid}/frame?v=${frameVersion}`}
           title={`${user.username} 的空间`}
           sandbox="allow-top-navigation-by-user-activation"
           referrerPolicy="no-referrer"
