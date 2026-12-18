@@ -5,23 +5,43 @@ import Me from "./Me";
 
 vi.mock("../lib/session", () => ({
   useSession: () => ({
+    profileId: "profile-1",
     current: {
+      token: "token",
       account: {
         uid: 1,
         username: "alice",
         email: "alice@example.test",
+        email_verified_at: "2026-12-18T00:00:00Z",
         is_admin: false,
         avatar_url: null,
+        bio: null,
+        location_city: null,
+        ip_location: "上海",
+        global_settings: {},
+        space_settings: {},
         created_at: "2026-12-18T00:00:00Z",
       },
+      profiles: [{ id: "profile-1", name: "默认", is_default: true }],
     },
+  }),
+}));
+
+vi.mock("../lib/api", () => ({
+  request: vi.fn((path: string) => {
+    if (path.startsWith("/api/me/history")) return Promise.resolve({ total: 7 });
+    if (path.includes("kind=favorite")) return Promise.resolve({ total: 5 });
+    if (path.includes("kind=like")) return Promise.resolve({ total: 4 });
+    if (path === "/api/messages") return Promise.resolve({ items: [], unread: 2 });
+    if (path === "/api/notifications/unread") return Promise.resolve({ count: 1 });
+    return Promise.resolve({ items: [] });
   }),
 }));
 
 afterEach(cleanup);
 
 describe("Me page", () => {
-  it("lists personal links for profile, history, likes, favorites and private messages", () => {
+  it("lists personal links and shows real counts", async () => {
     render(
       <MemoryRouter>
         <Me />
@@ -35,11 +55,17 @@ describe("Me page", () => {
       "/library?kind=favorite",
       "/messages",
       "/notifications",
+      "/publish",
+      "/publish/post",
       "/settings",
     ]) {
       expect(links).toContain(target);
     }
     expect(screen.getByText("alice")).toBeTruthy();
     expect(screen.getByText("个人主页")).toBeTruthy();
+    for (const value of ["7", "5", "4", "2", "1"]) {
+      expect(await screen.findByText(value)).toBeTruthy();
+    }
+    expect(screen.getByText("上海")).toBeTruthy();
   });
 });
