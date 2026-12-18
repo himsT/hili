@@ -420,6 +420,10 @@ svg {
   animation: modal-in 200ms var(--ease) both;
 }
 
+.modal:focus {
+  outline: none;
+}
+
 .modal h2 {
   font-size: 20px;
 }
