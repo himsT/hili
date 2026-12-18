@@ -7,7 +7,7 @@ const rows = [
   ["Space", "播放 / 暂停"],
   ["← / →", "后退 / 前进 5 秒"],
   ["↑ / ↓", "调音量"],
-  ["F", "全屏（播放器自带）"],
+  ["F", "进入 / 退出全屏（含弹幕）"],
   ["M", "静音 / 取消静音"],
 ];
 
@@ -23,7 +23,7 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <p className="hint" style={{ marginTop: 12 }}>
-        播放器快捷键由 Video.js 提供，点击播放器后生效。
+        播放器快捷键由 Video.js 提供，点击播放器后生效；HLS 使用原生视频控件。
       </p>
     </Modal>
   );

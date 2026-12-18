@@ -216,6 +216,8 @@
 
 - **标签页 ARIA 语义。** 页面里已有 `role="tablist"` 的几组切换按钮之前没有 `role="tab"` / `aria-selected`，读屏只会当成普通按钮。现在首页稿件类型、收藏/点赞、设置分组类型、空间投稿/关注/粉丝与排序、后台分类和举报状态都补齐 tab 语义和 aria-label。Chrome 扫描 `/`、`/library`、`/settings`、`/admin`、`/rank` 的每组 tablist，子项均为 `role=tab` 且只有一个 `aria-selected=true`。
 
+- **播放器 F 键复测。** Chrome 在 `/v/1` 点击播放器后按 `F`，焦点在 `.media-container`，快捷键由播放器根节点捕获并把 `.hili-player` 切到全屏（1440×1000），不会只放大内层容器。快捷键帮助里的 F 键说明同步改为“进入 / 退出全屏（含弹幕）”，并注明 HLS 使用原生视频控件。
+
 ## 仍然存在的风险
 
 ### 高
