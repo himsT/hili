@@ -165,6 +165,9 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("me = %d", res.StatusCode)
 	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("me cache control = %q", cc)
+	}
 	res.Body.Close()
 
 	res = get("/api/me/triggers", session.Token)

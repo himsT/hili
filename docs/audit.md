@@ -238,6 +238,8 @@
 
 - **账号菜单方向键导航。** 在已有 menuitem 语义和 Esc 归焦的基础上，账号菜单打开时监听 ArrowDown/ArrowUp/Home/End，在可见菜单项之间移动焦点：从按钮按 ArrowDown 进入首项、ArrowUp 进入末项，Home/End 到首尾。Chrome 390 触控模拟实测焦点 默认 → 验收画像 → 退出当前账号 → 默认，Esc 关闭后焦点回到 `account-btn`；测试后遗留的临时画像已删除。
 
+- **登录态 API 默认 no-store。** 在 `requireAuth`、`optionalAuth` 和双密钥认证成功后统一写 `Cache-Control: private, no-store`，覆盖 `/api/me`、评论、表情、首页流、通知、私信、后台等所有个性化接口；公开静态内容和无登录请求保持原缓存策略。e2e 断言 `/api/me` 带 no-store，curl 抽查评论、表情和登录态首页流均为 `private, no-store`。
+
 ## 仍然存在的风险
 
 ### 高

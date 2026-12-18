@@ -85,6 +85,7 @@ func (s *Server) requireAuth() gin.HandlerFunc {
 			unauthorized(c)
 			return
 		}
+		c.Header("Cache-Control", "private, no-store")
 		ctx := contextWithAccountValue(c.Request.Context(), acc)
 		ctx = context.WithValue(ctx, ctxSession, sessionID)
 		c.Request = c.Request.WithContext(ctx)
@@ -138,6 +139,7 @@ func (s *Server) optionalAuth() gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		c.Header("Cache-Control", "private, no-store")
 		ctx := contextWithAccountValue(c.Request.Context(), acc)
 		ctx = context.WithValue(ctx, ctxSession, sessionID)
 		c.Request = c.Request.WithContext(ctx)
@@ -283,6 +285,7 @@ func (s *Server) apiKeyScope() gin.HandlerFunc {
 			unauthorized(c)
 			return
 		}
+		c.Header("Cache-Control", "private, no-store")
 		ctx := contextWithAccountValue(c.Request.Context(), acc)
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
