@@ -274,6 +274,28 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("gzip asset body = %q", assetBody)
 	}
 
+	apiGzipReq, err := http.NewRequest(http.MethodGet, server.URL+"/api/site", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiGzipReq.Header.Set("Accept-Encoding", "gzip")
+	apiRes, err := http.DefaultClient.Do(apiGzipReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if apiRes.StatusCode != http.StatusOK || apiRes.Header.Get("Content-Encoding") != "gzip" {
+		t.Fatalf("gzip api status=%d encoding=%q", apiRes.StatusCode, apiRes.Header.Get("Content-Encoding"))
+	}
+	apiGzr, err := gzip.NewReader(apiRes.Body)
+	if err != nil {
+		t.Fatalf("api gzip reader: %v", err)
+	}
+	if _, err := io.ReadAll(apiGzr); err != nil {
+		t.Fatalf("read gzip api: %v", err)
+	}
+	_ = apiGzr.Close()
+	apiRes.Body.Close()
+
 	res = get("/v/999999999", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("spa fallback = %d", res.StatusCode)

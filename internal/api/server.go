@@ -32,7 +32,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	}
 
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors(), staticGzip())
+	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors(), responseGzip())
 	r.MaxMultipartMemory = 8 << 20
 
 	r.GET("/robots.txt", s.robots)

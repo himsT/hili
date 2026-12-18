@@ -55,13 +55,24 @@ func (w *gzipResponseWriter) WriteString(data string) (int, error) {
 	return w.Write([]byte(data))
 }
 
-// staticGzip compresses hashed frontend assets when the client accepts gzip.
-// Media streams and API responses are left untouched.
-func staticGzip() gin.HandlerFunc {
+func compressiblePath(path string) bool {
+	if strings.HasPrefix(path, "/assets/") {
+		return true
+	}
+	if !strings.HasPrefix(path, "/api/") {
+		return false
+	}
+	return !strings.HasPrefix(path, "/api/stream/") && !strings.HasPrefix(path, "/api/manifest/")
+}
+
+// responseGzip compresses hashed frontend assets and JSON API responses when
+// the client accepts gzip. Media streams, manifests and Range requests are left
+// untouched.
+func responseGzip() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 		accepts := strings.Contains(strings.ToLower(c.GetHeader("Accept-Encoding")), "gzip")
-		if c.Request.Method != http.MethodGet || !strings.HasPrefix(path, "/assets/") || !accepts || c.GetHeader("Range") != "" {
+		if c.Request.Method != http.MethodGet || !compressiblePath(path) || !accepts || c.GetHeader("Range") != "" {
 			c.Next()
 			return
 		}
