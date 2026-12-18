@@ -325,7 +325,12 @@ export default function Watch() {
     () => streams.filter((s) => s.mode === "direct" && s.available),
     [streams],
   );
+  const hlsStreams = useMemo(
+    () => streams.filter((s) => s.mode === "hls" && s.available),
+    [streams],
+  );
   const selected = direct.find((s) => s.quality === quality) ?? direct[0];
+  const selectedHls = hlsStreams.find((s) => s.quality === quality) ?? hlsStreams[0];
   const hasDash = streams.some((s) => s.mode === "dash" && s.available);
 
   if (loading) {
@@ -649,6 +654,20 @@ export default function Watch() {
                   key={`${selected.quality}-${playerVersion}`}
                   src={src}
                   mode="direct"
+                  poster={video.cover_url ?? undefined}
+                  videoRef={videoRef}
+                  danmaku={visibleDanmaku}
+                  danmakuEnabled={danmakuOn}
+                  danmakuOpacity={danmakuOpacity}
+                  startTime={startTime}
+                  autoplay={autoplay}
+                  onError={() => setPlaybackError(true)}
+                />
+              ) : selectedHls ? (
+                <Player
+                  key={`hls-${selectedHls.quality}-${playerVersion}`}
+                  src={`/api/stream/${video.id}/${selectedHls.quality}/video`}
+                  mode="hls"
                   poster={video.cover_url ?? undefined}
                   videoRef={videoRef}
                   danmaku={visibleDanmaku}
@@ -998,12 +1017,18 @@ export default function Watch() {
               </div>
               <div className="quality-list">
                 {streams.map((s) => {
-                  const usable = s.mode === "direct" && s.available;
+                  const usable = (s.mode === "direct" || s.mode === "hls") && s.available;
+                  const active =
+                    s.mode === "direct"
+                      ? s.quality === selected?.quality
+                      : s.mode === "hls"
+                        ? !selected && s.quality === selectedHls?.quality
+                        : false;
                   return (
                     <button
                       key={`${s.quality}-${s.mode}`}
                       className="quality-item"
-                      data-active={s.quality === selected?.quality}
+                      data-active={active}
                       disabled={!usable}
                       onClick={() => {
                         setQuality(s.quality);
@@ -1016,13 +1041,13 @@ export default function Watch() {
                       title={usable ? s.quality : "由播放器自适应切换"}
                     >
                       <span className="num">{s.quality}</span>
-                      <span>{s.mode === "dash" ? "DASH" : "直链"}</span>
+                      <span>{s.mode === "dash" ? "DASH" : s.mode === "hls" ? "HLS" : "直链"}</span>
                     </button>
                   );
                 })}
                 {streams.length === 0 && <span className="hint">没有可用流</span>}
               </div>
-              {direct.length === 0 && hasDash && (
+              {direct.length === 0 && hlsStreams.length === 0 && hasDash && (
                 <p className="hint" style={{ marginTop: 8 }}>
                   DASH 自适应流，清晰度在播放器菜单里切换。
                 </p>

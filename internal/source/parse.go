@@ -33,7 +33,7 @@ type Stats struct {
 
 type Stream struct {
 	Quality         string            `json:"quality"`
-	Mode            string            `json:"mode"` // dash or direct
+	Mode            string            `json:"mode"` // dash, direct or hls
 	URL             string            `json:"url"`
 	Headers         map[string]string `json:"headers,omitempty"`
 	AudioURL        string            `json:"audio_url,omitempty"`
@@ -219,8 +219,12 @@ func normalizePlatform(keys ...string) string {
 }
 
 func selectStreams(formats []rawFormat) []Stream {
-	var videos, muxed, audios []rawFormat
+	var videos, muxed, audios, hlsFormats []rawFormat
 	for _, f := range formats {
+		if usableHLSURL(f) && classify(f.VCodec, f.ACodec) == "muxed" {
+			hlsFormats = append(hlsFormats, f)
+			continue
+		}
 		if !usableMediaURL(f) {
 			continue
 		}
@@ -291,12 +295,32 @@ func selectStreams(formats []rawFormat) []Stream {
 		}
 	}
 
+	if len(hlsFormats) > 0 {
+		sort.SliceStable(hlsFormats, func(i, j int) bool {
+			return sortWeight(hlsFormats[i]) > sortWeight(hlsFormats[j])
+		})
+		for _, h := range hlsFormats {
+			add(Stream{
+				Quality:    qualityLabel(h),
+				Mode:       "hls",
+				URL:        h.URL,
+				Headers:    safeHeaders(h.HTTPHeaders),
+				Height:     int(number(h.Height)),
+				Width:      int(number(h.Width)),
+				Bandwidth:  bitrate(h.TBR),
+				VideoCodec: h.VCodec,
+				AudioCodec: h.ACodec,
+				MimeType:   "application/vnd.apple.mpegurl",
+			})
+		}
+	}
+
 	sort.SliceStable(streams, func(i, j int) bool {
 		if streams[i].Height != streams[j].Height {
 			return streams[i].Height > streams[j].Height
 		}
 		if streams[i].Mode != streams[j].Mode {
-			return streams[i].Mode == "dash"
+			return streamModeRank(streams[i].Mode) < streamModeRank(streams[j].Mode)
 		}
 		return streams[i].Bandwidth > streams[j].Bandwidth
 	})
@@ -325,6 +349,33 @@ func usableMediaURL(f rawFormat) bool {
 		}
 	}
 	return true
+}
+
+func usableHLSURL(f rawFormat) bool {
+	u := strings.ToLower(strings.TrimSpace(f.URL))
+	if u == "" {
+		return false
+	}
+	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		return false
+	}
+	p := strings.ToLower(f.Protocol)
+	if strings.Contains(p, "mhtml") || strings.Contains(u, "storyboard") {
+		return false
+	}
+	return strings.Contains(p, "m3u8") || strings.Contains(u, ".m3u8") ||
+		strings.Contains(u, "hls_playlist") || strings.Contains(u, "/manifest/hls")
+}
+
+func streamModeRank(mode string) int {
+	switch mode {
+	case "dash":
+		return 0
+	case "hls":
+		return 1
+	default:
+		return 2
+	}
 }
 
 func preferVideo(in []rawFormat) []rawFormat {

@@ -343,6 +343,14 @@ func (s *Server) stream(c *gin.Context) {
 		handleErr(c, err)
 		return
 	}
+	if payload := c.Query("u"); payload != "" || c.Query("s") != "" {
+		child, ok := verifyHLSSignature(s.Cfg.Auth.JWTSecret, id, quality, kind, payload, c.Query("s"))
+		if !ok {
+			fail(c, http.StatusForbidden, "invalid_signature", "Stream link is not valid")
+			return
+		}
+		target.URL = child
+	}
 
 	resp, err := s.Media.Open(c.Request.Context(), target.URL, target.Headers, c.GetHeader("Range"))
 	if err != nil {
@@ -359,6 +367,29 @@ func (s *Server) stream(c *gin.Context) {
 		return
 	}
 	defer resp.Body.Close()
+
+	if isHLSManifest(target.URL, resp.Header.Get("Content-Type")) {
+		if resp.StatusCode != http.StatusOK {
+			fail(c, http.StatusBadGateway, "source_error", "Could not read the HLS manifest")
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		if err != nil {
+			fail(c, http.StatusBadGateway, "source_error", "Could not read the HLS manifest")
+			return
+		}
+		rewritten := rewriteHLSManifest(body, target.URL, func(child string) string {
+			return signedHLSURL(s.Cfg.Auth.JWTSecret, id, quality, kind, child)
+		})
+		c.Header("Content-Type", "application/vnd.apple.mpegurl")
+		c.Header("Cache-Control", "no-store")
+		c.Status(http.StatusOK)
+		if c.Request.Method == http.MethodHead {
+			return
+		}
+		_, _ = c.Writer.Write(rewritten)
+		return
+	}
 
 	media.CopyResponseHeaders(c.Writer.Header(), resp.Header)
 	// Some CDNs label audio-only m4s as video/mp4. The element kind is more

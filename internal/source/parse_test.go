@@ -213,3 +213,38 @@ func TestBuildMPDRejectsEmpty(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestParseDumpKeepsMuxedHLS(t *testing.T) {
+	data := []byte(`{
+	  "_type": "video",
+	  "id": "hls1",
+	  "title": "HLS 视频",
+	  "webpage_url": "https://example.com/watch/hls1",
+	  "formats": [
+	    {
+	      "url": "https://cdn.example/master.m3u8",
+	      "format_id": "hls-720",
+	      "protocol": "m3u8_native",
+	      "vcodec": "avc1.4d401f",
+	      "acodec": "mp4a.40.2",
+	      "height": 720,
+	      "width": 1280,
+	      "tbr": 1800
+	    }
+	  ]
+	}`)
+	r, err := ParseDump(data, "")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(r.Streams) != 1 {
+		t.Fatalf("streams = %+v", r.Streams)
+	}
+	s := r.Streams[0]
+	if s.Mode != "hls" || s.URL != "https://cdn.example/master.m3u8" || s.Quality != "720p" {
+		t.Fatalf("hls stream = %+v", s)
+	}
+	if s.MimeType != "application/vnd.apple.mpegurl" {
+		t.Fatalf("mime = %q", s.MimeType)
+	}
+}

@@ -187,7 +187,7 @@ export type VideoDetail = {
   combined: LocalStats;
   streams: {
     quality: string;
-    mode: "dash" | "direct";
+    mode: "dash" | "direct" | "hls";
     available: boolean;
     has_audio: boolean;
     height?: number;
@@ -251,7 +251,7 @@ export type UserSpace = {
 
 export type PreviewStream = {
   quality: string;
-  mode: "dash" | "direct";
+  mode: "dash" | "direct" | "hls";
   height?: number;
   width?: number;
   bandwidth?: number;

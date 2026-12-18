@@ -112,6 +112,8 @@
 
 - **触发任务 CEL。** 复用已有的 `trigger_rules` 表，新增 cel-go 条件环境（15 个变量），创建和更新时编译并检查输出为 bool；动作支持 `log` 写 `trigger.fire` 审计和 `notify` 站内通知（迁移 0026 把通知 kind 扩到 `trigger`）。点赞、收藏、投币、转发和评论成功后评估，只有 `active` 为真才执行，同一规则 1 分钟冷却，评估失败不影响用户操作。设置页增加触发规则列表、创建、启停和删除。测试覆盖 CEL 语法/类型错误拒绝、命中去重、cooldown、通知写入、更新和删除。
 
+- **HLS 支持。** 迁移 0027 允许 `video_streams.manifest_mode='hls'`。yt-dlp 解析保留带音视频的 muxed HLS 格式，源站 m3u8 由 `/api/stream/:id/:quality/video` 代理，清单里的变体和子分片/密钥 URI 全部改写成带 HMAC 签名的同源地址（签名绑定稿件、清晰度、类型和目标 URL），子请求再次验签并通过 `netguard` 校验地址；清单不暴露源站地址。前端 `Player` 增加 HLS 分支，用 hls.js（Safari 走原生 HLS）播放，清晰度面板能选 HLS 流。测试覆盖 muxed HLS 解析、签名校验、篡改拒绝和清单改写。
+
 ## 仍然存在的风险
 
 ### 高

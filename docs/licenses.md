@@ -28,6 +28,7 @@
 | @videojs/react | Apache-2.0 |
 | @videojs/dash-video | Apache-2.0 |
 | lucide-react | ISC |
+| hls.js | Apache-2.0 |
 
 ## 外部服务
 

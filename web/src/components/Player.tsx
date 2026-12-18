@@ -1,13 +1,14 @@
-import { useCallback, useState, type RefObject, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { Video, VideoPlayer, NeutralVideoSkin } from "@videojs/react/video";
 import { DashVideo } from "@videojs/react/media/dash-video";
+import Hls from "hls.js";
 import "@videojs/react/video/neutral-skin.css";
 import type { Danmaku } from "../lib/api";
 import { DanmakuLayer } from "./DanmakuLayer";
 
 type Props = {
   src: string;
-  mode: "dash" | "direct";
+  mode: "dash" | "direct" | "hls";
   poster?: string;
   videoRef?: RefObject<HTMLVideoElement | null>;
   danmaku?: Danmaku[];
@@ -17,6 +18,62 @@ type Props = {
   autoplay?: boolean;
   onError?: () => void;
 };
+
+function HlsVideo({
+  src,
+  poster,
+  autoplay,
+  attach,
+  onLoadedMetadata,
+  onError,
+}: {
+  src: string;
+  poster?: string;
+  autoplay: boolean;
+  attach: (el: HTMLVideoElement | null) => void;
+  onLoadedMetadata?: (e: SyntheticEvent<HTMLVideoElement>) => void;
+  onError?: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const callbacks = useRef({ attach, onLoadedMetadata, onError });
+  callbacks.current = { attach, onLoadedMetadata, onError };
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    callbacks.current.attach(video);
+    let hls: Hls | null = null;
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = src;
+    } else if (Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true });
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) callbacks.current.onError?.();
+      });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+    } else {
+      callbacks.current.onError?.();
+    }
+    return () => {
+      if (hls) hls.destroy();
+      callbacks.current.attach(null);
+    };
+  }, [src]);
+
+  return (
+    <video
+      ref={videoRef}
+      className="hls-video"
+      controls
+      playsInline
+      poster={poster}
+      autoPlay={autoplay}
+      onLoadedMetadata={onLoadedMetadata}
+      onError={onError}
+    />
+  );
+}
 
 export default function Player({
   src,
@@ -50,6 +107,27 @@ export default function Player({
       }
     }
   };
+
+  if (mode === "hls") {
+    return (
+      <div className="hili-player">
+        <HlsVideo
+          src={src}
+          poster={poster}
+          autoplay={autoplay}
+          attach={attach}
+          onLoadedMetadata={seekStart}
+          onError={onError}
+        />
+        <DanmakuLayer
+          video={videoEl}
+          items={danmaku}
+          enabled={danmakuEnabled}
+          opacity={danmakuOpacity}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="hili-player">

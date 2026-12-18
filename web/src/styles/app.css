@@ -1724,6 +1724,10 @@
   --media-scale-unit: 16px;
 }
 
+.hls-video {
+  background: #000;
+}
+
 .hili-player video {
   width: 100%;
   height: 100%;

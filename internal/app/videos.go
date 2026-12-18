@@ -90,9 +90,10 @@ type VideoDetail struct {
 }
 
 type StreamSource struct {
-	RowID   int64
-	URL     string
-	Headers map[string]string
+	RowID    int64
+	ManiMode string
+	URL      string
+	Headers  map[string]string
 }
 
 // PublishVideo resolves the link before opening a database transaction, so a
@@ -212,7 +213,7 @@ func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID
 			audioURL = &stream.AudioURL
 		}
 		mode := stream.Mode
-		if mode != "dash" && mode != "direct" {
+		if mode != "dash" && mode != "direct" && mode != "hls" {
 			mode = "direct"
 		}
 		if _, err := tx.Exec(ctx,
@@ -418,17 +419,18 @@ func (a *App) StreamSource(ctx context.Context, id int64, quality, kind string) 
 		return nil, ErrNotFound
 	}
 	var rowID int64
+	var maniMode string
 	var videoURL string
 	var videoHeaders, audioHeaders []byte
 	var audioURL *string
 	err := a.DB.App.QueryRow(ctx,
-		`SELECT vs.id, vs.stream_url, vs.headers, vs.audio_url, vs.audio_headers
+		`SELECT vs.id, vs.manifest_mode, vs.stream_url, vs.headers, vs.audio_url, vs.audio_headers
 		 FROM video_streams vs
 		 JOIN videos v ON v.id = vs.video_id
 		 WHERE vs.video_id = $1 AND vs.quality_label = $2 AND vs.is_available
 		   AND v.visibility = 'public' AND v.deleted_at IS NULL
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())`,
-		id, quality).Scan(&rowID, &videoURL, &videoHeaders, &audioURL, &audioHeaders)
+		id, quality).Scan(&rowID, &maniMode, &videoURL, &videoHeaders, &audioURL, &audioHeaders)
 	if isNoRows(err) {
 		return nil, ErrNotFound
 	}
@@ -436,7 +438,7 @@ func (a *App) StreamSource(ctx context.Context, id int64, quality, kind string) 
 		return nil, err
 	}
 
-	out := &StreamSource{RowID: rowID, URL: videoURL}
+	out := &StreamSource{RowID: rowID, ManiMode: maniMode, URL: videoURL}
 	headers := videoHeaders
 	if kind == "audio" {
 		if audioURL == nil || *audioURL == "" {

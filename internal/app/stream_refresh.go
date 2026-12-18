@@ -121,7 +121,7 @@ func (a *App) RefreshVideoStreams(ctx context.Context, videoID int64) error {
 			audioURL = &stream.AudioURL
 		}
 		mode := stream.Mode
-		if mode != "dash" && mode != "direct" {
+		if mode != "dash" && mode != "direct" && mode != "hls" {
 			mode = "direct"
 		}
 		qualities = append(qualities, stream.Quality)
