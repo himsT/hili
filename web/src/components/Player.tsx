@@ -105,6 +105,30 @@ export default function Player({
     [videoRef],
   );
 
+  useEffect(() => {
+    const onFullscreen = () => {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (value: string) => Promise<void>;
+        unlock?: () => void;
+      };
+      if (document.fullscreenElement && window.innerWidth < 900 && orientation?.lock) {
+        orientation.lock("landscape").catch(() => undefined);
+      } else if (!document.fullscreenElement && orientation?.unlock) {
+        try {
+          orientation.unlock();
+        } catch {
+          // not locked
+        }
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
+    document.addEventListener("webkitfullscreenchange", onFullscreen);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      document.removeEventListener("webkitfullscreenchange", onFullscreen);
+    };
+  }, []);
+
   const seekStart = (e: SyntheticEvent<HTMLVideoElement>) => {
     const t = Math.max(0, startTime);
     if (t > 0 && Number.isFinite(t)) {

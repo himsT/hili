@@ -2180,6 +2180,24 @@
   --media-scale-unit: 16px;
 }
 
+.hili-player:fullscreen,
+.hili-player:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  background: #000;
+}
+
+.hili-player video:fullscreen,
+.hili-player video:-webkit-full-screen {
+  object-fit: contain;
+}
+
+@media (max-width: 960px) and (orientation: landscape) {
+  .player-frame {
+    border-radius: 0;
+  }
+}
+
 .hls-video {
   background: #000;
 }
