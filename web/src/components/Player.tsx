@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { Video, VideoPlayer, NeutralVideoSkin } from "@videojs/react/video";
 import { DashVideo } from "@videojs/react/media/dash-video";
 import "@videojs/react/video/neutral-skin.css";
@@ -101,6 +102,7 @@ function HlsVideo({
       ref={videoRef}
       className="hls-video"
       controls
+      controlsList="nofullscreen"
       playsInline
       poster={poster}
       autoPlay={autoplay}
@@ -124,6 +126,7 @@ export default function Player({
 }: Props) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const [dashAdapter, setDashAdapter] = useState<DashAdapterLike | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -203,20 +206,21 @@ export default function Player({
     [videoRef],
   );
 
+  const toggleRootFullscreen = useCallback(() => {
+    const el = rootRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      const exit = document.exitFullscreen?.();
+      if (exit) exit.catch(() => undefined);
+      return;
+    }
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => undefined);
+    else el.webkitRequestFullscreen?.();
+  }, []);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-
-    const toggleRootFullscreen = () => {
-      const el = root as HTMLElement & { webkitRequestFullscreen?: () => void };
-      if (document.fullscreenElement) {
-        const exit = document.exitFullscreen?.();
-        if (exit) exit.catch(() => undefined);
-        return;
-      }
-      if (el.requestFullscreen) el.requestFullscreen().catch(() => undefined);
-      else el.webkitRequestFullscreen?.();
-    };
 
     // Video.js fullscreens its inner media container. Keep the wrapper as the
     // fullscreen element so the danmaku canvas and the controls stay together.
@@ -252,13 +256,14 @@ export default function Player({
       root.removeEventListener("click", onClick, true);
       root.removeEventListener("keydown", onKeyDown, true);
     };
-  }, []);
+  }, [toggleRootFullscreen]);
 
   useEffect(() => {
     const onFullscreen = () => {
       const root = rootRef.current;
       if (root) {
         const active = document.fullscreenElement === root;
+        setIsFullscreen(active);
         const button = root.querySelector<HTMLElement>(".media-fullscreen-button");
         if (button) {
           if (active) {
@@ -314,6 +319,19 @@ export default function Player({
           onLoadedMetadata={seekStart}
           onError={onError}
         />
+        <button
+          type="button"
+          className="hls-fullscreen"
+          onClick={toggleRootFullscreen}
+          aria-label={isFullscreen ? "退出全屏" : "全屏"}
+          title={isFullscreen ? "退出全屏" : "全屏"}
+        >
+          {isFullscreen ? (
+            <Minimize2 size={16} strokeWidth={1.7} />
+          ) : (
+            <Maximize2 size={16} strokeWidth={1.7} />
+          )}
+        </button>
         <DanmakuLayer
           video={videoEl}
           items={danmaku}

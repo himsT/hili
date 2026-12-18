@@ -2473,6 +2473,32 @@
   background: #000;
 }
 
+.hls-fullscreen {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: rgba(15, 15, 16, 0.55);
+  color: #fff;
+  backdrop-filter: blur(4px);
+  transition: background var(--fast), transform 0.18s var(--ease);
+}
+
+.hls-fullscreen:hover {
+  background: rgba(15, 15, 16, 0.78);
+  transform: scale(1.04);
+}
+
+.hili-player:fullscreen .hls-fullscreen {
+  top: 20px;
+  right: 20px;
+}
+
 .hili-player video {
   width: 100%;
   height: 100%;

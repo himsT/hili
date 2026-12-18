@@ -154,7 +154,7 @@
 
 - **统一焦点与过渡。** 保留全局 `:focus-visible` 描边，主按钮、消息发送键和空间背景预设的焦点环向外扩 3px；视频卡片不再在整张卡片和外层重复描边，焦点环直接落在封面上。Shell 顶部加入“跳到主要内容”跳转链接，`main` 带 `id="main-content"` 和 `tabIndex={-1}`，主导航当前项补 `aria-current="page"`。内容区用 `.page-stage` 按路径切换做 220ms 淡入上移；基础样式和组件级 `prefers-reduced-motion` 都会关闭动画与过渡。WebKit 实测 1440 和 437 宽无横向溢出，`page-enter` 动画、`aria-current` 和跳转链接均存在。
 
-- **全屏弹幕修复。** 用真实指针点击 Video.js 全屏按钮时发现，原实现只把内层 `.media-container` 放进全屏，外层 `.hili-player` 和弹幕 Canvas 仍是 1152×652，弹幕不会出现在全屏里。现在在播放器根节点捕获全屏按钮点击和 `F` 键，阻止内层全屏并改为让 `.hili-player` 进入全屏；`fullscreenchange` 时同步按钮的 `data-fullscreen` 和 `aria-label`，横屏锁定逻辑保持不变。WebKit 实测全屏后播放器、视频和 Canvas 均为 1440×1000，发布一条“全屏弹幕测试”后截图可见弹幕绘制在画面上；再次点击按钮和按 Esc 均能退出并恢复图标。HLS 使用原生 video controls 的全屏仍由浏览器处理，移动端横屏锁定待真实手机验证。
+- **全屏弹幕修复。** 用真实指针点击 Video.js 全屏按钮时发现，原实现只把内层 `.media-container` 放进全屏，外层 `.hili-player` 和弹幕 Canvas 仍是 1152×652，弹幕不会出现在全屏里。现在在播放器根节点捕获全屏按钮点击和 `F` 键，阻止内层全屏并改为让 `.hili-player` 进入全屏；`fullscreenchange` 时同步按钮的 `data-fullscreen` 和 `aria-label`，横屏锁定逻辑保持不变。WebKit 实测全屏后播放器、视频和 Canvas 均为 1440×1000，发布一条“全屏弹幕测试”后截图可见弹幕绘制在画面上；再次点击按钮和按 Esc 均能退出并恢复图标。HLS 原生 video controls 全屏后续改成自定义容器全屏按钮（见下方 HLS 全屏），移动端横屏锁定待真实手机验证。
 
 - **Chrome 与 390 视口实测。** 在 `/tmp` 临时解压 Chrome for Testing（未写入仓库），用 Playwright 跑 1440×1000、1024×768、390×844 三档。首页/`/v/1`/空间/我的/设置/私信 6 个路由共 18 张截图 `scrollWidth` 全部等于 `clientWidth`；390 宽首页单列，封面宽 362px，无封面叉号，底部导航为首页/排行/投稿/私信/我的；登录、注册、忘记密码、重置密码 4 个认证页在 390 宽都是极简居中卡片、无侧栏。Chrome 播放 `/v/1` 3.1 秒元数据就绪（960×540），`/v/4` 11.2 秒就绪（853×480，`readyState` 4，请求 `/api/manifest/4.mpd` 与 360p/480p 视频/音频流），两页全屏后播放器、视频、弹幕 Canvas 均为 1440×1000。
 
@@ -191,6 +191,8 @@
 - **HLS 实测与空源统计兜底。** 用临时预览稿件挂 Mux 公开 HLS 测试流走完整代理播放流程时发现两个问题：没有源快照的稿件 `source.stats` 为 null，`StatsColumn` 读取 `views` 会崩溃；hls.js 带 Range 请求 m3u8 时代理把 List 请求 Range 原样透传给支持 206 的源站，随后被“清单必须 200”的判断误报 502。现在播放页类型允许源统计为 null，统计列返回 `--`；HLS 清单请求不再向上游传 Range，并接受 200/206。Chrome 实测 HLS 代理返回签名子清单/分片，播放器 readyState 4、320×184、currentTime 前进并截图确认；测试后临时稿件已删除。
 
 - **评论交互 Chrome 走查。** 在 `/v/1` 用预览账号走完整评论流程：输入并发表评论、点赞（`data-active=true`）、展开回复表单并发表回复、删除顶层评论后回复一起消失，控制台无错误，测试评论已清理。评论框的 `aria-label`、表情选择器和草稿逻辑在真实表单下工作正常。
+
+- **HLS 全屏弹幕。** HLS 播放分支原来直接用原生 video controls，浏览器全屏只放大 video 元素，弹幕 Canvas 会被排除。现在 video 加 `controlsList="nofullscreen"` 隐藏原生全屏按钮，播放器右上角增加 `hls-fullscreen` 按钮，调用与 DASH/直链相同的 `toggleRootFullscreen` 让 `.hili-player` 进入全屏，并根据 `fullscreenchange` 切换 Maximize/Minimize 图标和 aria-label。Chrome 用临时 Mux HLS 流实测：点击后 `fullscreenElement` 为 `.hili-player`，播放器、视频和 Canvas 都是 1440×1000，aria-label 变为“退出全屏”；再次点击退出恢复“全屏”，控制台无错误，临时稿件已删除。
 
 ## 仍然存在的风险
 
