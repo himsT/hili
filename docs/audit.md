@@ -120,6 +120,8 @@
 
 - **图文图片统计与失效标记。** 渲染后的正文按 `<img>` 统计图片数，`VideoDetail.image_count` 和作者数据页 `video.image_count` 都可读。前端渲染文章后给正文图片统一加 `loading="lazy"`、`decoding="async"`、`no-referrer`；图片加载失败（含已缓存但自然宽度为 0）时加 `image-broken` 类、改写 alt/title 并用虚线占位样式显示“图片加载失败”，不依赖服务端抓外链，避免 SSRF。
 
+- **私信。** 迁移 0029 新增 `conversations`（账号对排序唯一）和 `direct_messages`，两张表都开 FORCE RLS，只有参与者可读写。接口支持对话列表、未读数、打开对话自动标记已读、发送消息；发送要求邮箱验证，写 `message.send` 审计，并通过 `notify_account` 给收件人发 `message` 通知。前端新增 `/messages` 双栏页，空间页和账号菜单有入口，通知点击跳到对应对话。测试覆盖发送、自聊拒绝、超长拒绝、未读计数、打开即已读、回复和通知写入；RLS 由 CI 的 `hili_app` 角色验证。
+
 ## 仍然存在的风险
 
 ### 高

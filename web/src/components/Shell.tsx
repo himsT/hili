@@ -7,6 +7,7 @@ import {
   Home,
   Keyboard,
   LogOut,
+  Mail,
   Plus,
   Search,
   Settings as SettingsIcon,
@@ -351,6 +352,14 @@ export function Shell({ children }: { children: ReactNode }) {
                     >
                       <UserRound size={15} strokeWidth={1.7} />
                       <span>我的空间</span>
+                    </Link>
+                    <Link
+                      to="/messages"
+                      className="account-menu-item"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <Mail size={15} strokeWidth={1.7} />
+                      <span>私信</span>
                     </Link>
                     <Link
                       to="/history"

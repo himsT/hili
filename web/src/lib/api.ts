@@ -371,9 +371,34 @@ export type VideoStats = {
   days: StatDay[];
 };
 
+export type ConversationSummary = {
+  uid: number;
+  username: string;
+  avatar_url: string | null;
+  last_message: string;
+  unread: number;
+  updated_at: string;
+};
+
+export type DirectMessage = {
+  id: number;
+  mine: boolean;
+  body: string;
+  created_at: string;
+};
+
+export type MessageThread = {
+  user: {
+    uid: number;
+    username: string;
+    avatar_url: string | null;
+  };
+  messages: DirectMessage[];
+};
+
 export type AppNotification = {
   id: number;
-  kind: "reply" | "comment" | "follow" | "like" | "trigger" | "publish";
+  kind: "reply" | "comment" | "follow" | "like" | "trigger" | "publish" | "message";
   read: boolean;
   created_at: string;
   comment_id: number | null;

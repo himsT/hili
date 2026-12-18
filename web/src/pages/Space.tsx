@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Flag, MapPin, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
+import { Flag, Mail, MapPin, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
 import {
   ApiError,
   request,
@@ -397,6 +397,12 @@ export default function Space() {
                       >
                         <UserPlus size={14} strokeWidth={1.7} />
                         登录后关注
+                      </Link>
+                    )}
+                    {current && current.account.uid !== user.uid && (
+                      <Link to={`/messages/${user.uid}`} className="btn btn-quiet space-block">
+                        <Mail size={14} strokeWidth={1.7} />
+                        私信
                       </Link>
                     )}
                     {current && current.account.uid !== user.uid && (

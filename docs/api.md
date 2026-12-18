@@ -206,6 +206,38 @@ X-Api-Key2: hk1_...
 
 删除自己的规则，返回 204。
 
+### `GET /api/messages`
+
+需要 Bearer 令牌和画像。返回当前账号的私信对话摘要和未读总数。
+
+```json
+{
+  "items": [
+    {
+      "uid": 2,
+      "username": "fan",
+      "avatar_url": null,
+      "last_message": "你好",
+      "unread": 1,
+      "updated_at": "..."
+    }
+  ],
+  "unread": 1
+}
+```
+
+### `GET /api/messages/:uid`
+
+打开与某个 UID 的对话，返回用户信息和最近 200 条消息，并把对方发来的未读消息标为已读。没有对话时返回空消息数组。
+
+### `POST /api/messages/:uid`
+
+```json
+{ "content": "你好" }
+```
+
+发送 1 到 2000 字私信；不能发给自己，目标不存在返回 404。需要已验证邮箱。成功返回 `201 { "message": { "id": 1, "mine": true, "body": "你好", "created_at": "..." } }`。
+
 ### `GET /api/me/sessions`
 
 需要 Bearer 令牌和画像。返回当前账号未撤销的登录会话，按最近活动倒序。
@@ -1017,7 +1049,7 @@ X-Api-Key2: hk1_...
 }
 ```
 
-`kind`：`reply`、`comment`、`follow`、`like`、`trigger`、`publish`。自己对自己的操作不会产生通知。`publish` 是关注的人定时稿件到点发布；`trigger` 是自己设置的触发规则命中。
+`kind`：`reply`、`comment`、`follow`、`like`、`trigger`、`publish`、`message`。自己对自己的操作不会产生通知。`publish` 是关注的人定时稿件到点发布；`trigger` 是自己设置的触发规则命中。
 
 ### `GET /api/notifications/unread`
 

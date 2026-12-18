@@ -137,6 +137,11 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.DELETE("/me/keys/:slot", s.deleteKey)
 	me.GET("/logs", s.logs)
 
+	messages := r.Group("/api/messages", s.requireAuth(), s.profileScope())
+	messages.GET("", s.listConversations)
+	messages.GET("/:uid", s.openThread)
+	messages.POST("/:uid", s.requireVerifiedEmail(), s.sendMessage)
+
 	profiles := r.Group("/api/profiles", s.requireAuth(), s.profileScope())
 	profiles.GET("", s.listProfiles)
 	profiles.POST("", s.createProfile)

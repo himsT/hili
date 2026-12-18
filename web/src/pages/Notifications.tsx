@@ -19,6 +19,8 @@ function actionText(n: AppNotification): string {
       return "触发了你设置的规则";
     case "publish":
       return "发布了定时稿件";
+    case "message":
+      return "给你发了私信";
     default:
       return "有新动态";
   }
@@ -80,7 +82,9 @@ export default function Notifications() {
         // opening the target still works
       }
     }
-    if (n.video) {
+    if (n.kind === "message") {
+      navigate(`/messages/${n.actor.uid}`);
+    } else if (n.video) {
       const anchor = n.comment_id ? `?comment=${n.comment_id}` : "";
       navigate(`/v/${n.video.id}${anchor}`);
     } else {
