@@ -273,13 +273,13 @@ func (s *Server) publicFeed(c *gin.Context) {
 
 func (s *Server) rank(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	local, total, err := s.App.RankBoards(c.Request.Context(), limit)
+	local, total, halfLife, err := s.App.RankBoards(c.Request.Context(), limit)
 	if err != nil {
 		handleErr(c, err)
 		return
 	}
 	c.Header("Cache-Control", "public, max-age=30")
-	c.JSON(http.StatusOK, gin.H{"local": local, "total": total})
+	c.JSON(http.StatusOK, gin.H{"local": local, "total": total, "half_life_days": halfLife})
 }
 
 func (s *Server) suggest(c *gin.Context) {

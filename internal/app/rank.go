@@ -29,6 +29,7 @@ type rankCache struct {
 	mu       sync.Mutex
 	local    []RankItem
 	total    []RankItem
+	halfLife float64
 	loadedAt time.Time
 	ttl      time.Duration
 }
@@ -67,7 +68,7 @@ func (a *App) heatConfig(ctx context.Context) (HeatWeights, float64) {
 // RankBoards returns both boards from one snapshot. Results are cached for a
 // minute: the query touches every public video and the numbers do not need to
 // be fresher than that.
-func (a *App) RankBoards(ctx context.Context, limit int) ([]RankItem, []RankItem, error) {
+func (a *App) RankBoards(ctx context.Context, limit int) ([]RankItem, []RankItem, float64, error) {
 	if limit < 1 || limit > 100 {
 		limit = 50
 	}
@@ -77,7 +78,7 @@ func (a *App) RankBoards(ctx context.Context, limit int) ([]RankItem, []RankItem
 
 	if len(a.rank.local) >= limit && time.Since(a.rank.loadedAt) < a.rank.ttl {
 		return append([]RankItem(nil), a.rank.local[:limit]...),
-			append([]RankItem(nil), a.rank.total[:limit]...), nil
+			append([]RankItem(nil), a.rank.total[:limit]...), a.rank.halfLife, nil
 	}
 
 	weights, halfLife := a.heatConfig(ctx)
@@ -124,7 +125,7 @@ func (a *App) RankBoards(ctx context.Context, limit int) ([]RankItem, []RankItem
 		weights.Like, weights.Comment, weights.Favorite, weights.Coin, weights.Share, weights.View,
 		halfLife)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	defer rows.Close()
 
@@ -137,12 +138,12 @@ func (a *App) RankBoards(ctx context.Context, limit int) ([]RankItem, []RankItem
 			&item.Stats.Likes, &item.Stats.Comments, &item.Stats.Favorites,
 			&item.Stats.Coins, &item.Stats.Shares, &item.Stats.Views,
 			&item.LocalHeat, &item.TotalHeat); err != nil {
-			return nil, nil, err
+			return nil, nil, 0, err
 		}
 		all = append(all, item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 
 	local := append([]RankItem(nil), all...)
@@ -162,11 +163,12 @@ func (a *App) RankBoards(ctx context.Context, limit int) ([]RankItem, []RankItem
 
 	a.rank.local = local
 	a.rank.total = total
+	a.rank.halfLife = halfLife
 	a.rank.loadedAt = time.Now()
 
 	n := limit
 	if len(local) < n {
 		n = len(local)
 	}
-	return append([]RankItem(nil), local[:n]...), append([]RankItem(nil), total[:n]...), nil
+	return append([]RankItem(nil), local[:n]...), append([]RankItem(nil), total[:n]...), halfLife, nil
 }

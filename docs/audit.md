@@ -270,6 +270,8 @@
 
 - **手机搜索栏关闭按钮没有名称且焦点丢失。** 在 390 触控模拟下打开手机搜索栏，关闭 X 按钮没有 `aria-label`，且按 Esc 或点关闭后焦点随输入框一起消失。现在关闭按钮补“关闭搜索”，搜索按钮补 `aria-expanded` 和 `aria-controls`，Esc/关闭按钮统一关闭并把焦点还给搜索按钮。Chrome 实测打开时 `aria-expanded=true`、焦点在搜索输入框，Esc 与点击关闭后均回到 `icon-btn mobile-search-btn` 且 `aria-expanded=false`，展开搜索、输入查询、账号菜单和快捷键弹窗状态扫描均无未命名控件。
 
+- **排行页半衰期写死 7 天。** 后台可以修改 `heat_half_life_days`，但 `/api/rank` 没返回当前值，排行页右上角一直显示“7 天半衰期”。`RankBoards` 现在返回并缓存实际半衰期，接口响应增加 `half_life_days`，前端按接口值显示。实测把预览库半衰期临时改为 10 并重启服务后，`/api/rank` 返回 `half_life_days: 10`，Chrome 打开 `/rank` 显示“10 天半衰期”，无横向溢出和控制台错误；之后已恢复为 7 并确认接口回到 7。Go 测试断言半衰期为正数。
+
 ## 仍然存在的风险
 
 ### 高

@@ -704,14 +704,15 @@ X-Api-Key2: hk1_...
       "total_heat": 320.5
     }
   ],
-  "total": []
+  "total": [],
+  "half_life_days": 7
 }
 ```
 
 - `local` 只算本站互动：`like*3 + comment*5 + favorite*4 + coin*3 + share*2 + view*0.1`。
 - `total` 在同样的互动数上再加源平台统计。
 - 两边都按 `0.5 ^ (age_days / half_life_days)` 衰减，默认半衰期 7 天。
-- 权重和半衰期读 `site_settings.heat_weights` 与 `heat_half_life_days`，后台可改。
+- 权重和半衰期读 `site_settings.heat_weights` 与 `heat_half_life_days`，后台可改；响应的 `half_life_days` 返回当前缓存榜单使用的半衰期，排行页标题区按它显示。
 
 ### `GET /api/videos/:id`
 

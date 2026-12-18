@@ -67,12 +67,15 @@ func TestRankBoardsOrderByLocalHeat(t *testing.T) {
 		t.Fatalf("comment two: %v", err)
 	}
 
-	local, total, err := a.RankBoards(ctx, 100)
+	local, total, halfLife, err := a.RankBoards(ctx, 100)
 	if err != nil {
 		t.Fatalf("rank boards: %v", err)
 	}
 	if len(local) == 0 || len(total) == 0 {
 		t.Fatal("empty boards")
+	}
+	if halfLife <= 0 {
+		t.Fatalf("half life = %v", halfLife)
 	}
 
 	pos := map[int64]int{}

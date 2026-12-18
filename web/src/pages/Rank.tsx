@@ -29,17 +29,20 @@ export default function Rank() {
   const [board, setBoard] = useState<Board>("local");
   const [local, setLocal] = useState<RankItem[]>([]);
   const [total, setTotal] = useState<RankItem[]>([]);
+  const [halfLife, setHalfLife] = useState(7);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    request<{ local: RankItem[]; total: RankItem[] }>("/api/rank?limit=50")
+    request<{ local: RankItem[]; total: RankItem[]; half_life_days?: number }>("/api/rank?limit=50")
       .then((data) => {
         if (!alive) return;
         setLocal(data.local ?? []);
         setTotal(data.total ?? []);
+        const days = Number(data.half_life_days);
+        if (Number.isFinite(days) && days > 0) setHalfLife(days);
         setError("");
       })
       .catch((err) => {
@@ -68,7 +71,7 @@ export default function Rank() {
           <p className="sub">按互动计算，每 60 秒更新。</p>
         </div>
         <div className="head-meta">
-          <span className="rank-window">7 天半衰期</span>
+          <span className="rank-window">{halfLife} 天半衰期</span>
         </div>
       </div>
 
