@@ -116,6 +116,8 @@
 
 - **B 站登录 Cookie 配置。** `parsing.bilibili_cookie`（或 `HILI_BILIBILI_COOKIE`）只用于部署级请求头，进入 `bilibili.com` 公开 API 的 curl/Go 请求；短链跳转不携带 Cookie，不写入数据库和日志。测试用本地 HTTP 服务确认 Cookie 头正确发送；真实登录 Cookie 是否能拿到更高清晰度还没在线验证。
 
+- **定时发布调度器。** 迁移 0028 给 `videos` 增加 `publish_notified_at`，并给通知 kind 加 `publish`；迁移时把已到点的历史稿件标记为已通知，避免部署后补发一堆旧通知。`DispatchScheduledPublish` 每分钟用 `FOR UPDATE SKIP LOCKED` 锁定最多 20 条到点未通知的公开稿件，在同一事务里写 `publish_notified_at` 并给关注者插入通知，失败回滚后下一轮自动重试；多实例也不会重复。测试覆盖到点通知、未到点不通知、第二次执行幂等。
+
 ## 仍然存在的风险
 
 ### 高

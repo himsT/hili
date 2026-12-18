@@ -1017,7 +1017,7 @@ X-Api-Key2: hk1_...
 }
 ```
 
-`kind`：`reply`、`comment`、`follow`、`like`。自己对自己的操作不会产生通知。
+`kind`：`reply`、`comment`、`follow`、`like`、`trigger`、`publish`。自己对自己的操作不会产生通知。`publish` 是关注的人定时稿件到点发布；`trigger` 是自己设置的触发规则命中。
 
 ### `GET /api/notifications/unread`
 

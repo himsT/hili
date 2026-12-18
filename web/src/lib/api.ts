@@ -371,7 +371,7 @@ export type VideoStats = {
 
 export type AppNotification = {
   id: number;
-  kind: "reply" | "comment" | "follow" | "like" | "trigger";
+  kind: "reply" | "comment" | "follow" | "like" | "trigger" | "publish";
   read: boolean;
   created_at: string;
   comment_id: number | null;

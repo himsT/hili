@@ -66,6 +66,7 @@ func run() error {
 	a := app.New(db, cfg)
 	a.StartAuditCleanup(ctx)
 	a.StartStatsRollup(ctx)
+	a.StartScheduledPublish(ctx)
 	router := api.New(a, cfg)
 
 	srv := &http.Server{
