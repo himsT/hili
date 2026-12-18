@@ -11,9 +11,16 @@ type Kind = "favorite" | "like";
 
 export default function Library() {
   const { current, profileId } = useSession();
-  const [params] = useSearchParams();
-  const [kind, setKind] = useState<Kind>(params.get("kind") === "like" ? "like" : "favorite");
+  const [params, setParams] = useSearchParams();
+  const kind: Kind = params.get("kind") === "like" ? "like" : "favorite";
   useDocumentTitle(kind === "favorite" ? "收藏" : "点赞");
+
+  function setKind(next: Kind) {
+    const nextParams = new URLSearchParams(params);
+    if (next === "like") nextParams.set("kind", "like");
+    else nextParams.delete("kind");
+    setParams(nextParams);
+  }
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
