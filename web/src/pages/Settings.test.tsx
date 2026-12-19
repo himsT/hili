@@ -218,4 +218,43 @@ describe("Settings page", () => {
     expect((screen.getByLabelText("空间整体背景") as HTMLInputElement).value).toBe("");
     expect(screen.getByRole("button", { name: "暖砂主题：柔和米色" }).getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("groups all log actions in the filter and translates log rows", async () => {
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path === "/api/me/keys") return Promise.resolve({ keys: [] });
+      if (path.startsWith("/api/logs")) {
+        return Promise.resolve({
+          logs: [
+            {
+              id: 1,
+              action: "video.update",
+              target_type: "video",
+              target_id: 8,
+              detail: {},
+              ip_address: "127.0.0.1",
+              created_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
+      }
+      if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+      if (path === "/api/me/sessions") return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+    renderPage();
+    const filter = (await screen.findByLabelText("日志动作筛选")) as HTMLSelectElement;
+    expect(filter.querySelectorAll("optgroup").length).toBe(3);
+    expect(filter.querySelector('option[value="video.update"]')?.textContent).toBe("编辑视频信息");
+    expect(filter.querySelector('option[value="admin.user_bulk_disable"]')?.textContent).toBe("批量封禁账号");
+    expect(filter.querySelector('option[value="account.space_change"]')?.textContent).toBe("编辑空间");
+    await waitFor(() =>
+      expect(document.querySelector(".log-table td.action")?.textContent).toBe("编辑视频信息"),
+    );
+    const cells = document.querySelectorAll(".log-table tbody tr td");
+    expect(cells[2]?.textContent).toContain("稿件 / 8");
+  });
 });

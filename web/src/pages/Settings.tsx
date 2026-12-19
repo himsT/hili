@@ -43,30 +43,104 @@ const sections = [
 
 type SectionId = (typeof sections)[number][0];
 
-const actionLabels: Record<string, string> = {
-  "account.register": "注册",
-  "account.login": "登录",
-  "account.username_change": "修改账号名",
-  "account.password_change": "修改密码",
-  "account.verify_email": "验证邮箱",
-  "account.email_change": "修改邮箱",
-  "account.reset_password": "重置密码",
-  "account.password_reset_request": "申请重置密码",
-  "account.session_revoke": "撤销登录设备",
-  "account.session_revoke_others": "退出其他设备",
-  "trigger.create": "创建触发规则",
-  "trigger.update": "更新触发规则",
-  "trigger.delete": "删除触发规则",
-  "trigger.fire": "触发规则命中",
-  "account.settings_change": "修改设置",
-  "apikey.issue": "生成密钥",
-  "apikey.delete": "删除密钥",
-  "apikey.note": "备注密钥",
-  "profile.create": "新建画像",
-  "profile.rename": "重命名画像",
-  "profile.delete": "删除画像",
-  "admin.settings_change": "全站设置",
-  "setup.complete": "建立站点",
+const actionGroups: { label: string; actions: [string, string][] }[] = [
+  {
+    label: "账号与安全",
+    actions: [
+      ["account.register", "注册"],
+      ["account.login", "登录"],
+      ["account.username_change", "修改账号名"],
+      ["account.password_change", "修改密码"],
+      ["account.email_change", "修改邮箱"],
+      ["account.verify_email", "验证邮箱"],
+      ["account.password_reset_request", "申请重置密码"],
+      ["account.reset_password", "重置密码"],
+      ["account.session_revoke", "撤销登录设备"],
+      ["account.session_revoke_others", "退出其他设备"],
+      ["account.settings_change", "修改设置"],
+      ["account.location", "修改位置"],
+      ["account.space_change", "编辑空间"],
+      ["apikey.issue", "生成密钥"],
+      ["apikey.delete", "删除密钥"],
+      ["apikey.note", "备注密钥"],
+      ["profile.create", "新建画像"],
+      ["profile.rename", "重命名画像"],
+      ["profile.delete", "删除画像"],
+    ],
+  },
+  {
+    label: "内容与互动",
+    actions: [
+      ["video.publish", "发布视频"],
+      ["video.update", "编辑视频信息"],
+      ["post.publish", "发布文字或图文"],
+      ["post.update", "编辑文字或图文"],
+      ["video.reaction", "稿件互动"],
+      ["video.not_interested", "标记不感兴趣"],
+      ["video.not_interested.clear", "清除不感兴趣"],
+      ["video.source_add", "添加备用源"],
+      ["video.source_remove", "删除备用源"],
+      ["video.stream_refresh", "刷新播放流"],
+      ["comment.create", "发表评论"],
+      ["comment.delete", "删除评论"],
+      ["comment.like", "点赞评论"],
+      ["comment.unlike", "取消点赞评论"],
+      ["danmaku.send", "发送弹幕"],
+      ["message.send", "发送私信"],
+      ["watch.remove", "移除观看历史"],
+      ["watch.clear", "清空观看历史"],
+      ["user.follow", "关注用户"],
+      ["user.unfollow", "取消关注"],
+      ["group.create", "创建分组"],
+      ["group.rename", "重命名分组"],
+      ["group.delete", "删除分组"],
+      ["favorite.group", "移动收藏分组"],
+      ["follow.group", "移动关注分组"],
+      ["emoji.create", "添加表情"],
+      ["emoji.delete", "删除表情"],
+      ["report.create", "提交举报"],
+      ["trigger.create", "创建触发规则"],
+      ["trigger.update", "更新触发规则"],
+      ["trigger.delete", "删除触发规则"],
+      ["trigger.fire", "触发规则命中"],
+    ],
+  },
+  {
+    label: "管理与站点",
+    actions: [
+      ["setup.complete", "建立站点"],
+      ["admin.settings_change", "全站设置"],
+      ["admin.user_disable", "封禁账号"],
+      ["admin.user_enable", "解封账号"],
+      ["admin.user_bulk_disable", "批量封禁账号"],
+      ["admin.user_bulk_enable", "批量解封账号"],
+      ["admin.video_visibility", "修改稿件可见性"],
+      ["admin.video_bulk", "批量处理稿件"],
+      ["admin.comment_delete", "删除评论（后台）"],
+      ["report.open", "举报待处理"],
+      ["report.resolved", "举报已处理"],
+      ["report.dismissed", "举报已忽略"],
+    ],
+  },
+];
+
+const actionLabels: Record<string, string> = Object.fromEntries(
+  actionGroups.flatMap((group) => group.actions),
+);
+
+const targetLabels: Record<string, string> = {
+  account: "账号",
+  video: "稿件",
+  comment: "评论",
+  user: "用户",
+  danmaku: "弹幕",
+  emoji: "表情",
+  group: "分组",
+  trigger_rule: "触发规则",
+  profile: "画像",
+  session: "设备",
+  report: "举报",
+  site: "站点",
 };
 
 function sessionLabel(ua: string) {
@@ -2251,10 +2325,14 @@ export default function Settings() {
                   aria-label="日志动作筛选"
                 >
                   <option value="">全部动作</option>
-                  {Object.entries(actionLabels).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
+                  {actionGroups.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.actions.map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </div>
@@ -2293,7 +2371,9 @@ export default function Settings() {
                       <td>{new Date(log.created_at).toLocaleString("zh-CN")}</td>
                       <td className="action">{actionLabels[log.action] ?? log.action}</td>
                       <td>
-                        {log.target_type ?? "-"}
+                        {log.target_type
+                          ? targetLabels[log.target_type] ?? log.target_type
+                          : "-"}
                         {log.target_id ? ` / ${log.target_id}` : ""}
                       </td>
                       <td className="num">{log.ip_address ?? "-"}</td>
