@@ -18,7 +18,7 @@ func (a *App) SitemapEntries(ctx context.Context, limit int) ([]SitemapEntry, er
 		`SELECT id, updated_at FROM videos
 		 WHERE deleted_at IS NULL AND visibility = 'public'
 		   AND (publish_at IS NULL OR publish_at <= now())
-		 ORDER BY created_at DESC LIMIT $1`, limit)
+		 ORDER BY created_at DESC, id DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}

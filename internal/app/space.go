@@ -113,7 +113,7 @@ func (a *App) UserVideos(ctx context.Context, uid int64, sortBy string, limit, o
 		   CASE WHEN $2 = 'views' THEN
 		     coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0)
 		   ELSE 0 END DESC,
-		   v.created_at DESC
+		   v.created_at DESC, v.id DESC
 		 LIMIT $3 OFFSET $4`, uid, sortBy, limit, offset)
 	if err != nil {
 		return nil, err

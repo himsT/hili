@@ -50,7 +50,7 @@ func (a *App) Groups(ctx context.Context, profileID uuid.UUID, groupType string)
 		        END
 		 FROM interaction_groups g
 		 WHERE g.profile_id = $1 AND g.group_type = $2
-		 ORDER BY g.created_at ASC`, profileID, groupType)
+		 ORDER BY g.created_at ASC, g.id ASC`, profileID, groupType)
 	if err != nil {
 		return nil, err
 	}

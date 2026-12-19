@@ -131,7 +131,7 @@ func (a *App) ListTriggerRules(ctx context.Context, accountID int64, profileID u
 		`SELECT id, name, condition, action, action_config, enabled, video_id, last_fired, created_at
 		 FROM trigger_rules
 		 WHERE profile_id = $1
-		 ORDER BY created_at DESC`, profileID)
+		 ORDER BY created_at DESC, id DESC`, profileID)
 	if err != nil {
 		return nil, err
 	}

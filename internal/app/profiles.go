@@ -23,7 +23,7 @@ func (a *App) ListProfiles(ctx context.Context, accountID int64) ([]Profile, err
 	rows, err := tx.Query(ctx,
 		`SELECT id, name, is_default, settings, created_at
 		 FROM profiles WHERE account_id = $1 AND deleted_at IS NULL
-		 ORDER BY is_default DESC, created_at ASC`, accountID)
+		 ORDER BY is_default DESC, created_at ASC, id ASC`, accountID)
 	if err != nil {
 		return nil, err
 	}

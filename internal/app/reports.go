@@ -104,7 +104,7 @@ func (a *App) AdminReports(ctx context.Context, status string, limit, offset int
 		 LEFT JOIN danmaku d ON r.target_type = 'danmaku' AND d.id = r.target_id
 		 LEFT JOIN accounts tu ON r.target_type = 'user' AND tu.uid = r.target_id
 		 WHERE r.status = $1
-		 ORDER BY r.created_at DESC
+		 ORDER BY r.created_at DESC, r.id DESC
 		 LIMIT $2 OFFSET $3`, status, limit, offset)
 	if err != nil {
 		return nil, 0, err

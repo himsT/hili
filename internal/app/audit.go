@@ -85,7 +85,7 @@ func (a *App) ListLogs(ctx context.Context, tx pgx.Tx, action string, limit, off
 		`SELECT id, action, target_type, target_id, detail, host(ip_address), created_at::text
 		 FROM audit_logs
 		 WHERE ($1 = '' OR action = $1)
-		 ORDER BY created_at DESC
+		 ORDER BY created_at DESC, id DESC
 		 LIMIT $2 OFFSET $3`, action, limit, offset)
 	if err != nil {
 		return nil, 0, err

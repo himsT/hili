@@ -25,7 +25,7 @@ func (a *App) AuditExport(ctx context.Context, action string, limit int) ([]Audi
 		        coalesce(host(ip_address), ''), detail::text
 		 FROM audit_logs
 		 WHERE ($1 = '' OR action = $1)
-		 ORDER BY created_at DESC
+		 ORDER BY created_at DESC, id DESC
 		 LIMIT $2`, action, limit)
 	if err != nil {
 		return nil, err

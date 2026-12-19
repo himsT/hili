@@ -47,7 +47,7 @@ func (a *App) LibraryFiltered(ctx context.Context, profileID uuid.UUID, kind str
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())
 		   AND (($5::boolean AND e.group_id IS NULL)
 		        OR (NOT $5::boolean AND ($6::bigint IS NULL OR e.group_id = $6)))
-		 ORDER BY e.created_at DESC
+		 ORDER BY e.created_at DESC, e.id DESC
 		 LIMIT $3 OFFSET $4`, profileID, kind, limit, offset, ungrouped, groupID)
 	if err != nil {
 		return nil, 0, err

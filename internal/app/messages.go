@@ -55,7 +55,7 @@ func (a *App) ListConversations(ctx context.Context, accountID int64, profileID 
 		 JOIN accounts a ON a.id = CASE WHEN c.account_a = $1 THEN c.account_b ELSE c.account_a END
 		 WHERE (c.account_a = $1 OR c.account_b = $1)
 		   AND a.disabled_at IS NULL
-		 ORDER BY c.updated_at DESC
+		 ORDER BY c.updated_at DESC, c.id DESC
 		 LIMIT 100`, accountID)
 	if err != nil {
 		return nil, err

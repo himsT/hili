@@ -113,7 +113,7 @@ func (a *App) ContinueWatchingFiltered(ctx context.Context, profileID uuid.UUID,
 		   AND (cardinality($5::text[]) = 0 OR v.source_url IS NULL OR NOT (
 		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($5)
 		   ))
-		 ORDER BY w.updated_at DESC
+		 ORDER BY w.updated_at DESC, w.video_id DESC
 		 LIMIT $2`, profileID, limit, users, keywords, domains)
 	if err != nil {
 		return nil, err

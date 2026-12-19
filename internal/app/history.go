@@ -28,7 +28,7 @@ func (a *App) WatchHistory(ctx context.Context, profileID uuid.UUID, limit, offs
 		 WHERE w.profile_id = $1
 		   AND v.deleted_at IS NULL AND v.visibility = 'public'
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())
-		 ORDER BY w.updated_at DESC
+		 ORDER BY w.updated_at DESC, w.video_id DESC
 		 LIMIT $2 OFFSET $3`, profileID, limit, offset)
 	if err != nil {
 		return nil, 0, err

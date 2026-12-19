@@ -142,7 +142,7 @@ func isUniqueViolation(err error, target **pgconn.PgError) bool {
 func (a *App) ListAlternateSources(ctx context.Context, videoID int64) ([]AlternateSource, error) {
 	rows, err := a.DB.App.Query(ctx,
 		`SELECT id, source_platform, source_video_id, source_url, source_data
-		 FROM video_sources WHERE video_id = $1 ORDER BY created_at ASC`, videoID)
+		 FROM video_sources WHERE video_id = $1 ORDER BY created_at ASC, id ASC`, videoID)
 	if err != nil {
 		return nil, err
 	}

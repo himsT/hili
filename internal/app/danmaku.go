@@ -28,7 +28,7 @@ func (a *App) Danmaku(ctx context.Context, videoID int64) ([]Danmaku, error) {
 	rows, err := q.Query(ctx,
 		`SELECT id, time_seconds, content, color, mode, created_at
 		 FROM danmaku WHERE video_id = $1
-		 ORDER BY time_seconds ASC
+		 ORDER BY time_seconds ASC, id ASC
 		 LIMIT 3000`, videoID)
 	if err != nil {
 		return nil, err

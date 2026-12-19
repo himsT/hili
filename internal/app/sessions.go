@@ -84,7 +84,7 @@ func (a *App) ListSessions(ctx context.Context, accountID int64, current uuid.UU
 		`SELECT id, user_agent, coalesce(host(ip_address), ''), created_at, last_seen_at
 		 FROM account_sessions
 		 WHERE account_id = $1 AND revoked_at IS NULL
-		 ORDER BY last_seen_at DESC`, accountID)
+		 ORDER BY last_seen_at DESC, created_at DESC, id DESC`, accountID)
 	if err != nil {
 		return nil, err
 	}
