@@ -7,6 +7,7 @@ import type { DashVideoProps } from "@videojs/react/media/dash-video";
 import "@videojs/react/video/neutral-skin.css";
 import type { Danmaku } from "../lib/api";
 import { DanmakuLayer } from "./DanmakuLayer";
+import { readPlaybackRate, savePlaybackRate } from "../lib/playback";
 
 // Single-file YouTube DASH segments can be tens of megabytes. dash.js aborts a
 // fragment after 20 seconds by default, which turns a slow source into an
@@ -217,6 +218,33 @@ export default function Player({
       list.removeEventListener("change", onChange);
     };
   }, [dashAdapter]);
+
+  useEffect(() => {
+    const video = videoEl;
+    if (!video) return;
+    let saved = readPlaybackRate();
+    const apply = () => {
+      if (Math.abs(video.playbackRate - saved) < 0.001) return;
+      try {
+        video.playbackRate = saved;
+      } catch {
+        // some streams reject rate changes until metadata is ready
+      }
+    };
+    const onRateChange = () => {
+      const next = video.playbackRate;
+      if (!Number.isFinite(next) || Math.abs(next - saved) < 0.001) return;
+      saved = next;
+      savePlaybackRate(next);
+    };
+    apply();
+    video.addEventListener("ratechange", onRateChange);
+    video.addEventListener("loadedmetadata", apply);
+    return () => {
+      video.removeEventListener("ratechange", onRateChange);
+      video.removeEventListener("loadedmetadata", apply);
+    };
+  }, [videoEl]);
 
   const attach = useCallback(
     (el: HTMLVideoElement | null) => {
