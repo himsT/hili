@@ -165,6 +165,7 @@ export default function Watch() {
   routeIDRef.current = id ?? "";
   const commentsRequest = useRef(0);
   const danmakuRequest = useRef(0);
+  const danmakuBusyRef = useRef(false);
   const reactionBusy = useRef(false);
   const reactionRequest = useRef(0);
   const commentLikeBusy = useRef<Set<number>>(new Set());
@@ -355,6 +356,7 @@ export default function Watch() {
     lastSaved.current = 0;
     commentsRequest.current += 1;
     danmakuRequest.current += 1;
+    danmakuBusyRef.current = false;
     reactionRequest.current += 1;
     reactionBusy.current = false;
     setReacting("");
@@ -1265,9 +1267,10 @@ export default function Watch() {
                   return;
                 }
                 const content = danmakuText.trim();
-                if (!content) return;
+                if (!content || danmakuBusyRef.current) return;
                 const targetID = video.id;
                 const requestID = ++danmakuRequest.current;
+                danmakuBusyRef.current = true;
                 setDanmakuBusy(true);
                 try {
                   const data = await request<{ danmaku: Danmaku }>(
@@ -1292,7 +1295,10 @@ export default function Watch() {
                     setActionNote(err instanceof ApiError ? err.message : "弹幕发送失败");
                   }
                 } finally {
-                  if (requestID === danmakuRequest.current) setDanmakuBusy(false);
+                  if (requestID === danmakuRequest.current) {
+                    danmakuBusyRef.current = false;
+                    setDanmakuBusy(false);
+                  }
                 }
               }}
             >
