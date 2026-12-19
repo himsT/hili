@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export type SpaceTheme = {
   id: string;
   name: string;
@@ -15,6 +17,19 @@ export const SPACE_THEMES: SpaceTheme[] = [
   { id: "dusk", name: "薄暮", note: "轻紫层次", upper: "#f0edf8", lower: "#fdfcff", overall: "" },
   { id: "celadon", name: "青瓷", note: "整幅浅绿", upper: "", lower: "", overall: "#eff6f2" },
 ];
+
+export function backgroundStyle(value: unknown): CSSProperties | undefined {
+  if (typeof value !== "string" || value.trim() === "") return undefined;
+  const v = value.trim();
+  if (v.startsWith("http://") || v.startsWith("https://")) {
+    return {
+      backgroundImage: `url("${v.replace(/"/g, "%22")}")`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+    };
+  }
+  return { background: v };
+}
 
 function normalize(value: string) {
   return value.trim().toLowerCase();

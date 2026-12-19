@@ -2,13 +2,11 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  Check,
   Eye,
   Flag,
   LoaderCircle,
@@ -39,20 +37,8 @@ import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
-import { SPACE_THEMES, spaceThemeMatches, type SpaceTheme } from "../lib/spaceThemes";
-
-function background(value: unknown): CSSProperties | undefined {
-  if (typeof value !== "string" || value.trim() === "") return undefined;
-  const v = value.trim();
-  if (v.startsWith("http://") || v.startsWith("https://")) {
-    return {
-      backgroundImage: `url("${v.replace(/"/g, "%22")}")`,
-      backgroundSize: "cover",
-      backgroundPosition: "center",
-    };
-  }
-  return { background: v };
-}
+import { backgroundStyle, type SpaceTheme } from "../lib/spaceThemes";
+import { SpaceThemePicker } from "../components/SpaceThemePicker";
 
 const BACKGROUND_PRESETS = ["#ffffff", "#f4f4f6", "#eef3f8", "#f8f4ec", "#f6ecf0", "#e9edf2"];
 
@@ -114,7 +100,7 @@ function BackgroundField({
       <div className="bg-input-row">
         <span
           className="bg-current"
-          style={trimmed ? background(trimmed) : undefined}
+          style={trimmed ? backgroundStyle(trimmed) : undefined}
           aria-hidden="true"
         />
         <input
@@ -335,9 +321,9 @@ export default function Space() {
   const { user, video_count, following: followingCount } = space;
   const settings = user.space_settings ?? {};
   const isOwner = current?.account.uid === user.uid;
-  const overallStyle = background(settings.overall_bg);
-  const upper = background(settings.upper_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
-  const lower = background(settings.lower_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
+  const overallStyle = backgroundStyle(settings.overall_bg);
+  const upper = backgroundStyle(settings.upper_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
+  const lower = backgroundStyle(settings.lower_bg) ?? (overallStyle ? { background: "transparent" } : undefined);
   const upperImage =
     typeof settings.upper_bg === "string" && settings.upper_bg.startsWith("http");
   const lowerImage =
@@ -893,7 +879,7 @@ export default function Space() {
                 <div
                   className="space-preview"
                   data-device={previewDevice}
-                  style={background(editOverall) ?? { background: "#fff" }}
+                  style={backgroundStyle(editOverall) ?? { background: "#fff" }}
                 >
                   <div
                     className={[
@@ -901,8 +887,8 @@ export default function Space() {
                       (editUpper.startsWith("http") || editOverall.startsWith("http")) ? "has-image" : "",
                     ].join(" ").trim()}
                     style={
-                      background(editUpper) ??
-                      (background(editOverall) ? { background: "transparent" } : undefined)
+                      backgroundStyle(editUpper) ??
+                      (backgroundStyle(editOverall) ? { background: "transparent" } : undefined)
                     }
                   >
                     <AvatarImage
@@ -923,8 +909,8 @@ export default function Space() {
                       (editLower.startsWith("http") || editOverall.startsWith("http")) ? "has-image" : "",
                     ].join(" ").trim()}
                     style={
-                      background(editLower) ??
-                      (background(editOverall) ? { background: "transparent" } : undefined)
+                      backgroundStyle(editLower) ??
+                      (backgroundStyle(editOverall) ? { background: "transparent" } : undefined)
                     }
                   >
                     <div className="space-preview-tabs">
@@ -1007,56 +993,12 @@ export default function Space() {
                       <p>整体背景在上下两层后面铺满，不填时使用默认底色。</p>
                     </div>
                   </header>
-                  <div className="space-theme-block">
-                    <div className="space-theme-head">
-                      <span>快速主题</span>
-                      <span className="hint">一键套用，再逐层微调</span>
-                    </div>
-                    <div className="space-theme-grid" role="group" aria-label="空间主题">
-                      {SPACE_THEMES.map((theme) => {
-                        const active = spaceThemeMatches(theme, editUpper, editLower, editOverall);
-                        const upperStyle = theme.upper
-                          ? background(theme.upper)
-                          : theme.overall
-                            ? { background: "transparent" }
-                            : undefined;
-                        const lowerStyle = theme.lower
-                          ? background(theme.lower)
-                          : theme.overall
-                            ? { background: "transparent" }
-                            : undefined;
-                        return (
-                          <button
-                            key={theme.id}
-                            type="button"
-                            className="space-theme-card"
-                            data-active={active}
-                            aria-pressed={active}
-                            aria-label={`${theme.name}主题：${theme.note}`}
-                            onClick={() => applySpaceTheme(theme)}
-                          >
-                            <span
-                              className="space-theme-swatch"
-                              style={background(theme.overall) ?? { background: "#fff" }}
-                              aria-hidden="true"
-                            >
-                              <i className="space-theme-upper" style={upperStyle} />
-                              <i className="space-theme-lower" style={lowerStyle} />
-                              {active && (
-                                <span className="space-theme-check">
-                                  <Check size={11} strokeWidth={2.4} />
-                                </span>
-                              )}
-                            </span>
-                            <span className="space-theme-copy">
-                              <strong>{theme.name}</strong>
-                              <small>{theme.note}</small>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <SpaceThemePicker
+                    upper={editUpper}
+                    lower={editLower}
+                    overall={editOverall}
+                    onApply={applySpaceTheme}
+                  />
                   <BackgroundField
                     id="space-edit-overall"
                     label="整体背景"

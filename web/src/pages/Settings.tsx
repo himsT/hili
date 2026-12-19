@@ -23,6 +23,7 @@ import {
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
+import { SpaceThemePicker } from "../components/SpaceThemePicker";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
@@ -1281,6 +1282,26 @@ export default function Settings() {
                     maxLength={200}
                     placeholder="写一句介绍"
                     aria-label="空间简介"
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="label">快速主题</div>
+                  <p className="desc">点一下套用三层背景，再在下面微调。</p>
+                </div>
+                <div className="control">
+                  <SpaceThemePicker
+                    compact
+                    upper={upperBg}
+                    lower={lowerBg}
+                    overall={overallBg}
+                    onApply={(theme) => {
+                      setUpperBg(theme.upper);
+                      setLowerBg(theme.lower);
+                      setOverallBg(theme.overall);
+                    }}
                   />
                 </div>
               </div>

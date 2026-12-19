@@ -140,4 +140,28 @@ describe("Settings page", () => {
     });
     await waitFor(() => expect(patches).toHaveLength(2));
   });
+
+  it("applies space quick themes to the three background fields", async () => {
+    session.current = {
+      token: "token-a",
+      account: {
+        uid: 1,
+        username: "alice",
+        global_settings: {},
+        avatar_url: "",
+        bio: "",
+        space_settings: { upper_bg: "#eef3f8", lower_bg: "#fafcff", overall_bg: "" },
+      },
+      profiles: [],
+      default_profile_id: "p1",
+    };
+    renderPage();
+    const mist = await screen.findByRole("button", { name: "晨雾主题：清透蓝灰" });
+    expect(mist.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "暖砂主题：柔和米色" }));
+    expect((screen.getByLabelText("空间上部背景") as HTMLInputElement).value).toBe("#f8f4ec");
+    expect((screen.getByLabelText("空间下部背景") as HTMLInputElement).value).toBe("#fffdf9");
+    expect((screen.getByLabelText("空间整体背景") as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("button", { name: "暖砂主题：柔和米色" }).getAttribute("aria-pressed")).toBe("true");
+  });
 });

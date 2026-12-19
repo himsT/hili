@@ -7085,6 +7085,14 @@
   gap: 8px;
 }
 
+.space-theme-block--compact .space-theme-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.space-theme-block--compact .space-theme-swatch {
+  height: 42px;
+}
+
 .space-theme-card {
   display: grid;
   gap: 6px;
