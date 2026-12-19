@@ -137,6 +137,10 @@ export default function Space() {
   activeSpaceUID.current = routeUID;
   const { current, profileId, setAccount } = useSession();
   const toast = useToast();
+  const viewerAccountUIDRef = useRef(current?.account.uid ?? 0);
+  viewerAccountUIDRef.current = current?.account.uid ?? 0;
+  const viewerProfileRef = useRef(profileId);
+  viewerProfileRef.current = profileId;
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -156,6 +160,8 @@ export default function Space() {
   const [postSort, setPostSort] = useState<"latest" | "views">("latest");
   const [postPage, setPostPage] = useState(1);
   const [postMore, setPostMore] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [groupSaving, setGroupSaving] = useState<Set<number>>(new Set());
   const [blocked, setBlocked] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -172,8 +178,16 @@ export default function Space() {
   const [frameVersion, setFrameVersion] = useState(0);
   const postRequest = useRef(0);
   const followRequest = useRef(0);
+  const isSameView = (targetUID: number, accountUID: number, profile: string) =>
+    activeSpaceUID.current === targetUID &&
+    viewerAccountUIDRef.current === accountUID &&
+    viewerProfileRef.current === profile;
   const postMoreRef = useRef(false);
   const followBusyRef = useRef(false);
+  const followPendingRef = useRef(false);
+  const rowPendingRef = useRef<number | null>(null);
+  const blockPendingRef = useRef(false);
+  const groupPendingRef = useRef(new Set<number>());
   const editSaveBusy = useRef(false);
   const editDirty =
     editAvatar !== editBaseline.avatar ||
@@ -275,6 +289,14 @@ export default function Space() {
     postRequest.current += 1;
     postMoreRef.current = false;
     setPostMore(false);
+    followPendingRef.current = false;
+    rowPendingRef.current = null;
+    blockPendingRef.current = false;
+    groupPendingRef.current.clear();
+    setFollowBusy(false);
+    setRowBusy(null);
+    setBlockBusy(false);
+    setGroupSaving(new Set());
     setLoading(true);
     request<UserSpace>(
       `/api/users/${uid}`,
@@ -339,8 +361,11 @@ export default function Space() {
   const showCustom = view === "custom" && hasCustomSpace;
 
   async function toggleFollow() {
-    if (!current) return;
+    if (!current || followPendingRef.current) return;
     const targetUID = user.uid;
+    const viewerUID = current.account.uid;
+    const viewerProfile = profileId;
+    followPendingRef.current = true;
     setFollowBusy(true);
     try {
       const data = await request<{ following: boolean; followers: number }>(
@@ -351,29 +376,35 @@ export default function Space() {
           profileId,
         },
       );
-      if (activeSpaceUID.current !== targetUID) return;
+      if (!isSameView(targetUID, viewerUID, viewerProfile)) return;
       setFollowing(data.following);
       setFollowers(data.followers);
     } catch (err) {
-      if (activeSpaceUID.current === targetUID) {
+      if (isSameView(targetUID, viewerUID, viewerProfile)) {
         toast.showError(err instanceof ApiError ? err.message : "关注失败，请稍后再试");
       }
     } finally {
-      setFollowBusy(false);
+      if (isSameView(targetUID, viewerUID, viewerProfile)) {
+        followPendingRef.current = false;
+        setFollowBusy(false);
+      }
     }
   }
 
   async function toggleRow(item: FollowUser) {
-    if (!current || item.uid === user.uid) return;
+    if (!current || item.uid === user.uid || rowPendingRef.current !== null) return;
     const targetUID = user.uid;
-    const wasOwner = current.account.uid === user.uid;
+    const viewerUID = current.account.uid;
+    const viewerProfile = profileId;
+    const wasOwner = viewerUID === user.uid;
+    rowPendingRef.current = item.uid;
     setRowBusy(item.uid);
     try {
       const data = await request<{ following: boolean; followers: number }>(
         `/api/users/${item.uid}/follow`,
         { method: "POST", token: current.token, profileId },
       );
-      if (activeSpaceUID.current !== targetUID) return;
+      if (!isSameView(targetUID, viewerUID, viewerProfile)) return;
       if (wasOwner && tab === "following" && !data.following) {
         setFollowList((prev) => prev.filter((u) => u.uid !== item.uid));
         setFollowTotal((v) => Math.max(0, v - 1));
@@ -390,18 +421,25 @@ export default function Space() {
         );
       }
     } catch (err) {
-      if (activeSpaceUID.current === targetUID) {
+      if (isSameView(targetUID, viewerUID, viewerProfile)) {
         toast.showError(err instanceof ApiError ? err.message : "关注操作失败，请稍后再试");
       }
     } finally {
-      setRowBusy(null);
+      if (isSameView(targetUID, viewerUID, viewerProfile)) {
+        rowPendingRef.current = null;
+        setRowBusy(null);
+      }
     }
   }
 
   async function blockUser() {
-    if (!current || !space) return;
+    if (!current || !space || blockPendingRef.current) return;
     if (!window.confirm(`拉黑 ${space.user.username}？拉黑后不会再看到对方的内容。`)) return;
     const targetUID = space.user.uid;
+    const viewerUID = current.account.uid;
+    const viewerProfile = profileId;
+    blockPendingRef.current = true;
+    setBlockBusy(true);
     const settings = current.account.global_settings ?? {};
     const users = Array.isArray(settings.blacklist_users)
       ? (settings.blacklist_users as string[])
@@ -417,14 +455,25 @@ export default function Space() {
         body: { blacklist_users: next },
       });
       setAccount(data.account);
-      if (activeSpaceUID.current === targetUID) setBlocked(true);
+      if (isSameView(targetUID, viewerUID, viewerProfile)) setBlocked(true);
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "拉黑失败，请稍后再试");
+      if (isSameView(targetUID, viewerUID, viewerProfile)) {
+        toast.showError(err instanceof ApiError ? err.message : "拉黑失败，请稍后再试");
+      }
+    } finally {
+      if (isSameView(targetUID, viewerUID, viewerProfile)) {
+        blockPendingRef.current = false;
+        setBlockBusy(false);
+      }
     }
   }
 
   async function assignFollowGroup(targetUID: number, value: string) {
-    if (!current) return;
+    if (!current || groupPendingRef.current.has(targetUID)) return;
+    const viewerUID = current.account.uid;
+    const viewerProfile = profileId;
+    groupPendingRef.current.add(targetUID);
+    setGroupSaving((prev) => new Set(prev).add(targetUID));
     try {
       await request(`/api/me/follows/${targetUID}/group`, {
         method: "POST",
@@ -432,6 +481,7 @@ export default function Space() {
         profileId,
         body: { group_id: value ? Number(value) : null },
       });
+      if (viewerAccountUIDRef.current !== viewerUID || viewerProfileRef.current !== viewerProfile) return;
       setGroupAssignments((prev) => {
         const next = { ...prev };
         if (value) next[targetUID] = Number(value);
@@ -439,7 +489,18 @@ export default function Space() {
         return next;
       });
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "分组保存失败，请稍后再试");
+      if (viewerAccountUIDRef.current === viewerUID && viewerProfileRef.current === viewerProfile) {
+        toast.showError(err instanceof ApiError ? err.message : "分组保存失败，请稍后再试");
+      }
+    } finally {
+      groupPendingRef.current.delete(targetUID);
+      if (viewerAccountUIDRef.current === viewerUID && viewerProfileRef.current === viewerProfile) {
+        setGroupSaving((prev) => {
+          const next = new Set(prev);
+          next.delete(targetUID);
+          return next;
+        });
+      }
     }
   }
 
@@ -705,7 +766,7 @@ export default function Space() {
                     {current && current.account.uid !== user.uid && (
                       <button
                         className="btn btn-quiet space-block"
-                        disabled={blocked}
+                        disabled={blocked || blockBusy}
                         onClick={blockUser}
                       >
                         <UserX size={14} strokeWidth={1.7} />
@@ -836,6 +897,7 @@ export default function Space() {
                           <select
                             className="follow-group-select"
                             value={groupAssignments[item.uid] ?? ""}
+                            disabled={groupSaving.has(item.uid)}
                             onChange={(e) => assignFollowGroup(item.uid, e.target.value)}
                             aria-label={`${item.username} 的关注分组`}
                           >

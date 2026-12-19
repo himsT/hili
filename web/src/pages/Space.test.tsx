@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, request } from "../lib/api";
@@ -123,6 +123,14 @@ describe("Space editor", () => {
   });
 });
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 describe("Space action feedback", () => {
   it("shows a toast when following fails", async () => {
     const original = mockedRequest.getMockImplementation();
@@ -166,6 +174,63 @@ describe("Space action feedback", () => {
       const follow = await screen.findByRole("button", { name: "关注" });
       fireEvent.click(follow);
       expect(await screen.findByText("暂时不能关注")).toBeTruthy();
+    } finally {
+      if (original) mockedRequest.mockImplementation(original);
+    }
+  });
+
+  it("sends at most one follow request for two synchronous clicks", async () => {
+    const original = mockedRequest.getMockImplementation();
+    const pending = deferred<{ following: boolean; followers: number }>();
+    let calls = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path === "/api/users/2") {
+        return Promise.resolve({
+          user: {
+            uid: 2,
+            username: "bob",
+            avatar_url: null,
+            bio: "bob 的简介",
+            space_settings: {},
+            location_city: null,
+            ip_location: null,
+            created_at: "2026-12-19T00:00:00Z",
+          },
+          videos: [],
+          video_count: 0,
+          followers: 0,
+          following: 0,
+          is_following: false,
+          has_custom_space: false,
+        });
+      }
+      if (path === "/api/users/2/follow" && opts?.method === "POST") {
+        calls += 1;
+        return pending.promise;
+      }
+      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+        return Promise.resolve({ items: [] });
+      }
+      return Promise.resolve({});
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/u/2"]}>
+          <Routes>
+            <Route path="/u/:uid" element={<Space />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      const follow = (await screen.findByRole("button", { name: "关注" })) as HTMLButtonElement;
+      await act(async () => {
+        follow.click();
+        follow.click();
+      });
+      expect(calls).toBe(1);
+      await act(async () => {
+        pending.resolve({ following: true, followers: 1 });
+      });
+      expect(await screen.findByRole("button", { name: "已关注" })).toBeTruthy();
     } finally {
       if (original) mockedRequest.mockImplementation(original);
     }

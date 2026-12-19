@@ -172,6 +172,7 @@ export default function Watch() {
   const commentMoreRef = useRef(false);
   const sourceCommentsMoreRef = useRef(false);
   const authorFollowRequest = useRef(0);
+  const authorFollowBusyRef = useRef(false);
   const isActiveVideo = (targetID: number) =>
     Number(routeIDRef.current) === targetID && activeVideoID.current === targetID;
   useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
@@ -365,6 +366,7 @@ export default function Watch() {
     commentLikeBusy.current.clear();
     setLikingComments(new Set());
     authorFollowRequest.current += 1;
+    authorFollowBusyRef.current = false;
     setAuthorFollowBusy(false);
     setAuthorFollowing(false);
     setDanmakuBusy(false);
@@ -685,11 +687,12 @@ export default function Watch() {
       navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
-    if (authorFollowBusy) return;
+    if (authorFollowBusy || authorFollowBusyRef.current) return;
     const requestID = ++authorFollowRequest.current;
     const viewerUID = current.account.uid;
     const viewerProfile = profileId;
     const targetVideoID = video.id;
+    authorFollowBusyRef.current = true;
     setAuthorFollowBusy(true);
     try {
       const data = await request<{ following: boolean; followers: number }>(
@@ -714,7 +717,10 @@ export default function Watch() {
         setActionNote(err instanceof ApiError ? err.message : "关注失败");
       }
     } finally {
-      if (requestID === authorFollowRequest.current) setAuthorFollowBusy(false);
+      if (requestID === authorFollowRequest.current) {
+        authorFollowBusyRef.current = false;
+        setAuthorFollowBusy(false);
+      }
     }
   }
 
