@@ -179,7 +179,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	v1.PATCH("/settings", s.changeGlobalSettings)
 
 	// No-account API. Three calls per IP per minute.
-	public := r.Group("/api/v1/public", s.rateLimit("public", cfg.HTTP.PublicRateLimitPerMin))
+	public := r.Group("/api/v1/public", s.rateLimitSetting("public", "ip_rate_limit", cfg.HTTP.PublicRateLimitPerMin))
 	public.GET("/site", s.site)
 
 	// Built frontend. Hashed asset names make long caching safe.

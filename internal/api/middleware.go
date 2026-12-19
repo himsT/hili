@@ -313,6 +313,15 @@ func newLimiters(perMinute int) *limiters {
 	return l
 }
 
+func (l *limiters) setLimit(perMinute int) {
+	if perMinute < 1 {
+		perMinute = 1
+	}
+	l.mu.Lock()
+	l.limit = perMinute
+	l.mu.Unlock()
+}
+
 func (l *limiters) blocked(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -372,6 +381,30 @@ func (l *limiters) janitor() {
 func (s *Server) rateLimit(kind string, perMinute int) gin.HandlerFunc {
 	l := newLimiters(perMinute)
 	return func(c *gin.Context) {
+		if !l.allow(kind+":"+c.ClientIP(), time.Now()) {
+			c.Header("Retry-After", "60")
+			fail(c, http.StatusTooManyRequests, "rate_limited", "请求过于频繁，请一分钟后再试")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// rateLimitSetting reads the limit from site settings on each request. The
+// settings cache makes that cheap and invalidation makes admin changes visible
+// on the next request.
+func (s *Server) rateLimitSetting(kind, setting string, fallback int) gin.HandlerFunc {
+	if fallback < 1 {
+		fallback = 3
+	}
+	l := newLimiters(fallback)
+	return func(c *gin.Context) {
+		limit := fallback
+		if err := s.App.SiteSetting(c.Request.Context(), setting, &limit); err != nil || limit < 1 || limit > 10000 {
+			limit = fallback
+		}
+		l.setLimit(limit)
 		if !l.allow(kind+":"+c.ClientIP(), time.Now()) {
 			c.Header("Retry-After", "60")
 			fail(c, http.StatusTooManyRequests, "rate_limited", "请求过于频繁，请一分钟后再试")

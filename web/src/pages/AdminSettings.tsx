@@ -83,6 +83,14 @@ const schema: SettingRow[] = [
 ];
 
 const heatKeys = ["like", "comment", "favorite", "coin", "share", "view"] as const;
+const heatDefaults: Record<string, number> = {
+  like: 3,
+  comment: 5,
+  favorite: 4,
+  coin: 3,
+  share: 2,
+  view: 0.1,
+};
 const heatLabels: Record<string, string> = {
   like: "点赞",
   comment: "评论",
@@ -155,7 +163,7 @@ export default function AdminSettings() {
     const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const out: Record<string, number> = {};
     heatKeys.forEach((k) => {
-      out[k] = Number(obj[k] ?? 0);
+      out[k] = obj[k] === undefined || obj[k] === null ? heatDefaults[k] : Number(obj[k]);
     });
     return out;
   }, [values.heat_weights]);

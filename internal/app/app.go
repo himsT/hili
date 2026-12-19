@@ -87,4 +87,25 @@ func New(db *database.DB, cfg config.Config) *App {
 	return a
 }
 
+type concurrencySetter interface {
+	SetConcurrency(int)
+}
+
+// SetParseConcurrency updates the source resolver ceiling when it supports
+// live resizing. Fixture resolvers in tests can ignore it.
+func (a *App) SetParseConcurrency(concurrency int) {
+	if setter, ok := a.Source.(concurrencySetter); ok {
+		setter.SetConcurrency(concurrency)
+	}
+}
+
+// ApplyRuntimeSettings applies database-backed settings that are not read on
+// every request. The config file remains the fallback when a row is missing.
+func (a *App) ApplyRuntimeSettings(ctx context.Context) {
+	var concurrency int
+	if err := a.SiteSetting(ctx, "ytdlp_concurrency", &concurrency); err == nil && concurrency >= 1 && concurrency <= 100 {
+		a.SetParseConcurrency(concurrency)
+	}
+}
+
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

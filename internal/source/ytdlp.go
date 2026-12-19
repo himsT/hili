@@ -21,7 +21,11 @@ var (
 // YTDLP calls the yt-dlp binary above a fixed concurrency ceiling. It never
 // forwards user input as a flag: Run passes the URL after "--".
 type YTDLP struct {
-	sem            chan struct{}
+	semMu     sync.Mutex
+	semLimit  int
+	semActive int
+	semWake   chan struct{}
+
 	timeout        time.Duration
 	socketTimeout  float64
 	binPath        string
@@ -36,12 +40,63 @@ func NewYTDLP(concurrency int, timeout, socketTimeout time.Duration, binPath, bi
 		concurrency = 1
 	}
 	return &YTDLP{
-		sem:            make(chan struct{}, concurrency),
+		semLimit:       concurrency,
+		semWake:        make(chan struct{}),
 		timeout:        timeout,
 		socketTimeout:  socketTimeout.Seconds(),
 		binPath:        binPath,
 		bilibiliCookie: strings.TrimSpace(bilibiliCookie),
 	}
+}
+
+// SetConcurrency changes the number of simultaneous resolves. Existing calls
+// keep running; waiters wake and re-check the new limit.
+func (y *YTDLP) SetConcurrency(concurrency int) {
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	y.semMu.Lock()
+	y.semLimit = concurrency
+	close(y.semWake)
+	y.semWake = make(chan struct{})
+	y.semMu.Unlock()
+}
+
+func (y *YTDLP) Concurrency() int {
+	y.semMu.Lock()
+	defer y.semMu.Unlock()
+	return y.semLimit
+}
+
+func (y *YTDLP) acquire(ctx context.Context) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		y.semMu.Lock()
+		if y.semActive < y.semLimit {
+			y.semActive++
+			y.semMu.Unlock()
+			return nil
+		}
+		wake := y.semWake
+		y.semMu.Unlock()
+		select {
+		case <-wake:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (y *YTDLP) release() {
+	y.semMu.Lock()
+	if y.semActive > 0 {
+		y.semActive--
+	}
+	close(y.semWake)
+	y.semWake = make(chan struct{})
+	y.semMu.Unlock()
 }
 
 // Resolve validates the target, installs the binary once, then runs yt-dlp
@@ -50,12 +105,10 @@ func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (*Result, error) {
 	if err := ValidateSourceURL(ctx, rawURL); err != nil {
 		return nil, err
 	}
-	select {
-	case y.sem <- struct{}{}:
-		defer func() { <-y.sem }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	if err := y.acquire(ctx); err != nil {
+		return nil, err
 	}
+	defer y.release()
 
 	// The Bilibili video page often returns 412 to server IPs, but its public
 	// API is reachable. Use it before touching yt-dlp.

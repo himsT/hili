@@ -64,6 +64,7 @@ func run() error {
 	defer db.Close()
 
 	a := app.New(db, cfg)
+	a.ApplyRuntimeSettings(ctx)
 	a.StartAuditCleanup(ctx)
 	a.StartStatsRollup(ctx)
 	a.StartScheduledPublish(ctx)

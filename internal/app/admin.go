@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,18 +56,11 @@ func (a *App) UpdateSiteSettings(ctx context.Context, accountID int64, profileID
 		return Invalid("没有提交任何设置")
 	}
 	for key, value := range updates {
-		kind, ok := editableSettings[key]
-		if !ok {
-			return Invalid("未知设置项：" + key)
-		}
-		if !valueMatches(kind, value) {
-			return Invalid("设置项取值类型错误：" + key)
+		if err := validateSiteSettingValue(key, value); err != nil {
+			return err
 		}
 		if key == "site_name" {
-			name, _ := value.(string)
-			if len([]rune(name)) < 1 || len([]rune(name)) > 40 {
-				return Invalid("站点名称需为 1 到 40 个字符")
-			}
+			updates[key] = strings.TrimSpace(value.(string))
 		}
 	}
 
@@ -101,6 +96,81 @@ func (a *App) UpdateSiteSettings(ctx context.Context, accountID int64, profileID
 		return err
 	}
 	a.settings.invalidate()
+	if raw, ok := updates["ytdlp_concurrency"]; ok {
+		if n, ok := raw.(float64); ok {
+			a.SetParseConcurrency(int(n))
+		}
+	}
+	return nil
+}
+
+func validateSiteSettingValue(key string, value any) error {
+	kind, ok := editableSettings[key]
+	if !ok {
+		return Invalid("未知设置项：" + key)
+	}
+	if !valueMatches(kind, value) {
+		return Invalid("设置项取值类型错误：" + key)
+	}
+	switch key {
+	case "site_name":
+		name, _ := value.(string)
+		name = strings.TrimSpace(name)
+		if len([]rune(name)) < 1 || len([]rune(name)) > 40 {
+			return Invalid("站点名称需为 1 到 40 个字符")
+		}
+	case "audit_log_retention_days":
+		if value != nil {
+			n, _ := value.(float64)
+			if math.Trunc(n) != n || n < 0 || n > 3650 {
+				return Invalid("日志保留天数需为 0 到 3650 的整数，留空表示永久")
+			}
+		}
+	case "ytdlp_concurrency":
+		n, _ := value.(float64)
+		if math.Trunc(n) != n || n < 1 || n > 100 {
+			return Invalid("解析并发需为 1 到 100 的整数")
+		}
+	case "ip_rate_limit":
+		n, _ := value.(float64)
+		if math.Trunc(n) != n || n < 1 || n > 10000 {
+			return Invalid("公开接口限流需为 1 到 10000 的整数")
+		}
+	case "heat_half_life_days":
+		n, _ := value.(float64)
+		if n <= 0 || n > 3650 {
+			return Invalid("热度半衰期需为 0 到 3650 之间的正数")
+		}
+	case "server_port":
+		n, _ := value.(float64)
+		if math.Trunc(n) != n || n < 1 || n > 65535 {
+			return Invalid("服务端口需为 1 到 65535 的整数")
+		}
+	case "heat_weights":
+		weights, _ := value.(map[string]any)
+		for name, raw := range weights {
+			switch name {
+			case "like", "comment", "favorite", "coin", "share", "view":
+			default:
+				return Invalid("不支持的热度权重项：" + name)
+			}
+			n, ok := raw.(float64)
+			if !ok || n < 0 {
+				return Invalid("热度权重需为非负数：" + name)
+			}
+		}
+	case "default_profile_template":
+		obj, _ := value.(map[string]any)
+		if raw, ok := obj["custom_css"]; ok {
+			css, ok := raw.(string)
+			if !ok {
+				return Invalid("默认主页模板的 custom_css 需为字符串")
+			}
+			if _, err := SanitizeSpaceCSS(css); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
