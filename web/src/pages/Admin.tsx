@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Download, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import {
@@ -39,9 +39,11 @@ export default function Admin() {
   const [reportStatus, setReportStatus] = useState<"open" | "resolved" | "dismissed">("open");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
+  const loadRequest = useRef(0);
 
   const load = useCallback(async () => {
     if (!current) return;
+    const requestID = ++loadRequest.current;
     setLoading(true);
     setError("");
     try {
@@ -55,6 +57,7 @@ export default function Admin() {
           `/api/admin/users?${params}`,
           { token: current!.token, profileId },
         );
+        if (requestID !== loadRequest.current) return;
         setUsers(data.items ?? []);
         setTotal(data.total ?? 0);
       } else if (tab === "videos") {
@@ -62,6 +65,7 @@ export default function Admin() {
           `/api/admin/videos?${params}`,
           { token: current!.token, profileId },
         );
+        if (requestID !== loadRequest.current) return;
         setVideos(data.items ?? []);
         setTotal(data.total ?? 0);
       } else if (tab === "comments") {
@@ -69,6 +73,7 @@ export default function Admin() {
           `/api/admin/comments?${params}`,
           { token: current!.token, profileId },
         );
+        if (requestID !== loadRequest.current) return;
         setComments(data.items ?? []);
         setTotal(data.total ?? 0);
       } else if (tab === "blocked") {
@@ -76,6 +81,7 @@ export default function Admin() {
           "/api/admin/blocked",
           { token: current!.token, profileId },
         );
+        if (requestID !== loadRequest.current) return;
         setBlocked(data.items ?? []);
         setBlockedTotal(data.total ?? 0);
       } else if (tab === "parse") {
@@ -83,18 +89,21 @@ export default function Admin() {
           "/api/admin/parse-failures",
           { token: current!.token, profileId },
         );
+        if (requestID !== loadRequest.current) return;
         setParseFailures(data.items ?? []);
       } else {
         const data = await request<{ items: AdminReport[] }>(
           `/api/admin/reports?status=${reportStatus}`,
           { token: current!.token, profileId },
         );
+        if (requestID !== loadRequest.current) return;
         setReports(data.items ?? []);
       }
     } catch (err) {
+      if (requestID !== loadRequest.current) return;
       setError(err instanceof ApiError ? err.message : "读取后台数据失败");
     } finally {
-      setLoading(false);
+      if (requestID === loadRequest.current) setLoading(false);
     }
   }, [current, profileId, tab, page, query, reportStatus]);
 
