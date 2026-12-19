@@ -4,6 +4,7 @@ import { useSession } from "./lib/session";
 import { Shell } from "./components/Shell";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { safeNextPath } from "./lib/next";
+import { isPublicPath } from "./lib/routes";
 
 const Setup = lazy(() => import("./pages/Setup"));
 const Login = lazy(() => import("./pages/Login"));
@@ -55,13 +56,7 @@ export default function App() {
     );
   }
 
-  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"];
-  const isAuthPage = authPaths.includes(location.pathname);
-  const isWatch = location.pathname.startsWith("/v/");
-  const isSpace = location.pathname.startsWith("/u/");
-  const isRank = location.pathname.startsWith("/rank");
-  const isAbout = location.pathname === "/about";
-  const isPublic = isAuthPage || isWatch || isSpace || isRank || isAbout;
+  const isPublic = isPublicPath(location.pathname);
   const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   if (!current && !isPublic) {
