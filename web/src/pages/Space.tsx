@@ -244,7 +244,10 @@ export default function Space() {
     let alive = true;
     postRequest.current += 1;
     setLoading(true);
-    request<UserSpace>(`/api/users/${uid}`)
+    request<UserSpace>(
+      `/api/users/${uid}`,
+      current ? { token: current.token, profileId } : {},
+    )
       .then((data) => {
         if (!alive) return;
         setSpace(data);
@@ -263,7 +266,7 @@ export default function Space() {
     return () => {
       alive = false;
     };
-  }, [uid]);
+  }, [uid, current?.token, profileId]);
 
   if (loading) {
     return (
