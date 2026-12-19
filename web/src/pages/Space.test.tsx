@@ -98,4 +98,27 @@ describe("Space editor", () => {
     expect(reset.disabled).toBe(true);
     expect(screen.getByRole("button", { name: "晨雾主题：清透蓝灰" }).getAttribute("aria-pressed")).toBe("false");
   });
+
+  it("asks before closing an editor with unsaved changes", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    render(
+      <MemoryRouter initialEntries={["/u/1"]}>
+        <Routes>
+          <Route path="/u/:uid" element={<Space />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /编辑空间/ }));
+    const bio = (await screen.findByLabelText("简介")) as HTMLTextAreaElement;
+    fireEvent.change(bio, { target: { value: "未保存简介" } });
+    confirm.mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".modal")).toBeTruthy();
+    confirm.mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".modal")).toBeNull();
+    confirm.mockRestore();
+  });
 });

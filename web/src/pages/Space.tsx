@@ -518,6 +518,12 @@ export default function Space() {
     setEditOpen(true);
   }
 
+  function closeSpaceEditor() {
+    if (savingEdit) return;
+    if (editDirty && !window.confirm("放弃未保存的空间修改？")) return;
+    setEditOpen(false);
+  }
+
   function resetSpaceEdit() {
     setEditAvatar(editBaseline.avatar);
     setEditBio(editBaseline.bio);
@@ -846,7 +852,7 @@ export default function Space() {
         />
       )}
       {editOpen && (
-        <Modal title="编辑空间" onClose={() => setEditOpen(false)} size="xl">
+        <Modal title="编辑空间" onClose={closeSpaceEditor} size="xl">
           <form className="space-editor" onSubmit={saveSpaceEdit} onKeyDown={onEditorKeyDown}>
             <div className="space-editor-body">
               <section className="space-editor-preview" aria-label="空间实时预览">
@@ -1078,7 +1084,12 @@ export default function Space() {
                   <RotateCcw size={13} strokeWidth={1.7} />
                   还原
                 </button>
-                <button type="button" className="btn btn-quiet" onClick={() => setEditOpen(false)}>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  disabled={savingEdit}
+                  onClick={closeSpaceEditor}
+                >
                   取消
                 </button>
                 <button className="btn btn-primary" disabled={savingEdit}>
