@@ -547,6 +547,17 @@ export default function Watch() {
     }
   }
 
+  function updateLocalCommentCount(targetID: number, delta: number) {
+    setDetail((prev) => {
+      if (!prev || prev.video.id !== targetID) return prev;
+      const local = {
+        ...prev.local,
+        comments: Math.max(0, prev.local.comments + delta),
+      };
+      return { ...prev, local, combined: combine(local, prev.source.stats) };
+    });
+  }
+
   async function reloadThread(targetID = video.id) {
     if (activeVideoID.current !== targetID) return;
     const requestID = ++commentsRequest.current;
@@ -578,11 +589,7 @@ export default function Watch() {
       if (id) saveDraft(id, "");
       await reloadThread(targetID);
       if (activeVideoID.current !== targetID) return;
-      setDetail((prev) =>
-        prev && prev.video.id === targetID
-          ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } }
-          : prev,
-      );
+      updateLocalCommentCount(targetID, 1);
     } catch (err) {
       setCommentError(err instanceof ApiError ? err.message : "评论失败");
     } finally {
@@ -608,11 +615,7 @@ export default function Watch() {
       setReplyTo(null);
       await reloadThread(targetID);
       if (activeVideoID.current !== targetID) return;
-      setDetail((prev) =>
-        prev && prev.video.id === targetID
-          ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } }
-          : prev,
-      );
+      updateLocalCommentCount(targetID, 1);
     } catch (err) {
       setCommentError(err instanceof ApiError ? err.message : "回复失败");
     } finally {
@@ -643,6 +646,7 @@ export default function Watch() {
   async function removeComment(comment: Comment) {
     if (!current || !window.confirm("删除这条评论？")) return;
     const targetID = video.id;
+    const removedCount = 1 + comments.filter((c) => c.parent_id === comment.id).length;
     try {
       await request(`/api/comments/${comment.id}`, {
         method: "DELETE",
@@ -652,11 +656,19 @@ export default function Watch() {
       if (activeVideoID.current !== targetID) return;
       await reloadThread(targetID);
       if (activeVideoID.current !== targetID) return;
-      setDetail((prev) =>
-        prev && prev.video.id === targetID
-          ? { ...prev, local: { ...prev.local, comments: Math.max(0, prev.local.comments - 1) } }
-          : prev,
-      );
+      const fresh = await request<VideoDetail>(
+        `/api/videos/${targetID}?stats=${Date.now()}`,
+      ).catch(() => null);
+      if (activeVideoID.current !== targetID) return;
+      if (fresh) {
+        setDetail((prev) =>
+          prev && prev.video.id === targetID
+            ? { ...prev, local: fresh.local, combined: fresh.combined }
+            : prev,
+        );
+      } else {
+        updateLocalCommentCount(targetID, -removedCount);
+      }
     } catch (err) {
       setCommentError(err instanceof ApiError ? err.message : "删除失败");
     }
