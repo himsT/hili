@@ -3158,6 +3158,11 @@
   color: var(--accent);
 }
 
+.action-btn:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .action-btn .num {
   font-size: 11px;
   color: inherit;

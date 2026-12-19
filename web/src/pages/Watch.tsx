@@ -153,6 +153,8 @@ export default function Watch() {
   routeIDRef.current = id ?? "";
   const commentsRequest = useRef(0);
   const danmakuRequest = useRef(0);
+  const reactionBusy = useRef(false);
+  const reactionRequest = useRef(0);
   const isActiveVideo = (targetID: number) =>
     Number(routeIDRef.current) === targetID && activeVideoID.current === targetID;
   useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
@@ -174,6 +176,7 @@ export default function Watch() {
   const [replyText, setReplyText] = useState("");
   const [replyBusy, setReplyBusy] = useState(false);
   const [actionNote, setActionNote] = useState("");
+  const [reacting, setReacting] = useState<"" | "like" | "favorite" | "coin" | "share">("");
   const [altURL, setAltURL] = useState("");
   const [altError, setAltError] = useState("");
   const [altBusy, setAltBusy] = useState(false);
@@ -291,6 +294,9 @@ export default function Watch() {
     lastSaved.current = 0;
     commentsRequest.current += 1;
     danmakuRequest.current += 1;
+    reactionRequest.current += 1;
+    reactionBusy.current = false;
+    setReacting("");
     setDanmakuBusy(false);
     setDanmakuText("");
     setAltURL("");
@@ -549,6 +555,10 @@ export default function Watch() {
       navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
+    if (reactionBusy.current) return;
+    const requestID = ++reactionRequest.current;
+    reactionBusy.current = true;
+    setReacting(type);
     const targetID = video.id;
     try {
       const data = await request<{ active: boolean; local: LocalStats }>(
@@ -586,6 +596,11 @@ export default function Watch() {
     } catch (err) {
       if (isActiveVideo(targetID)) {
         setActionNote(err instanceof ApiError ? err.message : "操作失败");
+      }
+    } finally {
+      if (requestID === reactionRequest.current) {
+        reactionBusy.current = false;
+        setReacting("");
       }
     }
   }
@@ -1350,6 +1365,7 @@ export default function Watch() {
             <button
               className="action-btn"
               data-active={viewer?.liked === true}
+              disabled={reacting !== ""}
               onClick={() => react("like")}
             >
               <Heart size={17} strokeWidth={1.8} />
@@ -1359,18 +1375,19 @@ export default function Watch() {
             <button
               className="action-btn"
               data-active={viewer?.favorited === true}
+              disabled={reacting !== ""}
               onClick={() => react("favorite")}
             >
               <Star size={17} strokeWidth={1.8} />
               收藏
               <span className="num">{count(local.favorites)}</span>
             </button>
-            <button className="action-btn" onClick={() => react("coin")}>
+            <button className="action-btn" disabled={reacting !== ""} onClick={() => react("coin")}>
               <CircleDollarSign size={17} strokeWidth={1.8} />
               投币
               <span className="num">{count(local.coins)}</span>
             </button>
-            <button className="action-btn" onClick={() => react("share")}>
+            <button className="action-btn" disabled={reacting !== ""} onClick={() => react("share")}>
               <Share2 size={17} strokeWidth={1.8} />
               转发
               <span className="num">{count(local.shares)}</span>

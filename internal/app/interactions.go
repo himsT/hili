@@ -83,6 +83,14 @@ func (a *App) ToggleReaction(ctx context.Context, accountID int64, profileID uui
 	}
 	defer tx.Rollback(ctx)
 
+	// Serialize reactions for one profile so concurrent clicks cannot race the
+	// toggle check or bypass the two-coin ceiling.
+	var locked int
+	if err := tx.QueryRow(ctx,
+		`SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE`, profileID).Scan(&locked); err != nil {
+		return nil, false, err
+	}
+
 	if err := a.ensurePublicVideo(ctx, tx, videoID); err != nil {
 		return nil, false, err
 	}
