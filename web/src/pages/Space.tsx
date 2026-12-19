@@ -392,8 +392,9 @@ export default function Space() {
   }
 
   async function changePostSort(next: "latest" | "views") {
-    if (!space) return;
+    if (!space || next === postSort) return;
     const requestID = ++postRequest.current;
+    const previousPage = postPage;
     setPostSort(next);
     setPostPage(1);
     if (next === "latest") {
@@ -409,7 +410,7 @@ export default function Space() {
     } catch {
       if (requestID !== postRequest.current) return;
       setPostSort("latest");
-      setPostItems(space.videos ?? []);
+      setPostPage(previousPage);
     }
   }
 
