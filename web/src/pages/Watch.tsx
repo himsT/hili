@@ -402,7 +402,10 @@ export default function Watch() {
 
   useEffect(() => {
     let alive = true;
-    request<{ items: FeedVideo[] }>("/api/videos?limit=10")
+    request<{ items: FeedVideo[] }>(
+      "/api/videos?limit=10",
+      current ? { token: current.token, profileId } : {},
+    )
       .then((data) => {
         if (!alive) return;
         setRelated(data.items.filter((v) => String(v.id) !== id).slice(0, 4));
@@ -411,7 +414,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, current?.token, profileId]);
 
   useEffect(() => {
     if (!actionNote) return;
