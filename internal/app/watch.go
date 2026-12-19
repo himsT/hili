@@ -76,9 +76,18 @@ func (a *App) SaveWatchProgress(ctx context.Context, accountID int64, profileID 
 }
 
 func (a *App) ContinueWatching(ctx context.Context, profileID uuid.UUID, limit int) ([]ContinueItem, error) {
+	return a.ContinueWatchingFiltered(ctx, profileID, limit, Blacklist{})
+}
+
+// ContinueWatchingFiltered excludes the viewer's blacklisted authors, keywords
+// and source domains so the home "continue watching" rail obeys the same
+// visibility rules as the feed.
+func (a *App) ContinueWatchingFiltered(ctx context.Context, profileID uuid.UUID, limit int, bl Blacklist) ([]ContinueItem, error) {
 	if limit < 1 || limit > 24 {
 		limit = 12
 	}
+	users, keywords := bl.lists()
+	domains := bl.domainList()
 	rows, err := a.q(ctx).Query(ctx,
 		`SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
 		        coalesce(v.duration_seconds, 0),
@@ -86,6 +95,7 @@ func (a *App) ContinueWatching(ctx context.Context, profileID uuid.UUID, limit i
 		        w.position_seconds, w.updated_at
 		 FROM watch_progress w
 		 JOIN videos v ON v.id = w.video_id
+		 JOIN accounts up ON up.uid = v.uploader_uid
 		 LEFT JOIN source_snapshots s ON s.video_id = v.id
 		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
 		 WHERE w.profile_id = $1
@@ -94,8 +104,17 @@ func (a *App) ContinueWatching(ctx context.Context, profileID uuid.UUID, limit i
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())
 		   AND w.position_seconds > 5
 		   AND (w.duration_seconds = 0 OR w.position_seconds < w.duration_seconds * 0.95)
+		   AND (cardinality($3::text[]) = 0 OR NOT (lower(up.username) = ANY($3)))
+		   AND (cardinality($4::text[]) = 0 OR NOT EXISTS (
+		       SELECT 1 FROM unnest($4::text[]) kw
+		       WHERE position(kw in lower(v.title)) > 0
+		          OR position(kw in lower(coalesce(v.description,''))) > 0
+		   ))
+		   AND (cardinality($5::text[]) = 0 OR v.source_url IS NULL OR NOT (
+		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($5)
+		   ))
 		 ORDER BY w.updated_at DESC
-		 LIMIT $2`, profileID, limit)
+		 LIMIT $2`, profileID, limit, users, keywords, domains)
 	if err != nil {
 		return nil, err
 	}

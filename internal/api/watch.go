@@ -5,6 +5,8 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+
+	"hili/internal/app"
 )
 
 func (s *Server) saveWatch(c *gin.Context) {
@@ -30,7 +32,11 @@ func (s *Server) saveWatch(c *gin.Context) {
 
 func (s *Server) continueWatching(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
-	items, err := s.App.ContinueWatching(c.Request.Context(), currentProfile(c), limit)
+	var bl app.Blacklist
+	if acc := currentAccount(c); acc != nil {
+		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
+	}
+	items, err := s.App.ContinueWatchingFiltered(c.Request.Context(), currentProfile(c), limit, bl)
 	if err != nil {
 		handleErr(c, err)
 		return

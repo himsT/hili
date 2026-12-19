@@ -62,6 +62,21 @@ func TestWatchProgressFlow(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].PositionSeconds != 10 || items[0].Progress != 0.1 {
 		t.Fatalf("items=%+v err=%v", items, err)
 	}
+	for _, bl := range []Blacklist{
+		{Users: []string{"watch_" + suffix}},
+		{Keywords: []string{"续看测试"}},
+		{Domains: []string{"example.com"}},
+	} {
+		tx, err := db.BeginScoped(ctx, accountID, profileID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, err := a.ContinueWatchingFiltered(database.WithTx(ctx, tx), profileID, 12, bl)
+		_ = tx.Rollback(ctx)
+		if err != nil || len(items) != 0 {
+			t.Fatalf("blacklisted continue item = %+v err=%v filter=%+v", items, err, bl)
+		}
+	}
 
 	if err := a.SaveWatchProgress(ctx, accountID, profileID, video.ID, 20, 100); err != nil {
 		t.Fatal(err)
