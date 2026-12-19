@@ -130,6 +130,9 @@ export default function Watch() {
   const accountQuality = String(
     (current?.account.global_settings ?? {}).player_quality ?? "auto",
   );
+  const activeVideoID = useRef<number | null>(null);
+  activeVideoID.current = detail?.video.id ?? null;
+  const commentsRequest = useRef(0);
   useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
 
   const [comments, setComments] = useState<Comment[]>([]);
@@ -137,6 +140,7 @@ export default function Watch() {
   const [commentPage, setCommentPage] = useState(1);
   const [commentText, setCommentText] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
+  const [commentMoreBusy, setCommentMoreBusy] = useState(false);
   const [commentError, setCommentError] = useState("");
   const [sourceComments, setSourceComments] = useState<SourceComment[]>([]);
   const [sourceCommentPage, setSourceCommentPage] = useState(1);
@@ -230,7 +234,13 @@ export default function Watch() {
 
   useEffect(() => {
     lastSaved.current = 0;
+    commentsRequest.current += 1;
     setSortBy("new");
+    setComments([]);
+    setCommentTotal(0);
+    setCommentPage(1);
+    setCommentMoreBusy(false);
+    setCommentError("");
     setReplyTo(null);
     setReplyText("");
   }, [id]);
@@ -268,12 +278,13 @@ export default function Watch() {
 
   useEffect(() => {
     let alive = true;
+    const requestID = ++commentsRequest.current;
     request<{ comments: Comment[]; total: number }>(
       `/api/videos/${id}/comments?page=1&page_size=20&sort=${sortBy}`,
       current ? { token: current.token, profileId } : {},
     )
       .then((data) => {
-        if (!alive) return;
+        if (!alive || requestID !== commentsRequest.current) return;
         setComments(data.comments ?? []);
         setCommentTotal(data.total ?? 0);
         setCommentPage(1);
@@ -473,13 +484,17 @@ export default function Watch() {
       navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
+    const targetID = video.id;
     try {
       const data = await request<{ active: boolean; local: LocalStats }>(
-        `/api/videos/${video.id}/reactions`,
+        `/api/videos/${targetID}/reactions`,
         { method: "POST", token: current.token, profileId, body: { type } },
       );
+      if (activeVideoID.current !== targetID) return;
       setDetail((prev) =>
-        prev ? { ...prev, local: data.local, combined: combine(data.local, prev.source.stats) } : prev,
+        prev && prev.video.id === targetID
+          ? { ...prev, local: data.local, combined: combine(data.local, prev.source.stats) }
+          : prev,
       );
       if (type === "like" || type === "favorite") {
         setViewer((prev) =>
@@ -512,23 +527,28 @@ export default function Watch() {
       navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
+    const targetID = video.id;
     try {
-      await request(`/api/videos/${video.id}/not-interested`, {
+      await request(`/api/videos/${targetID}/not-interested`, {
         method: "POST",
         token: current.token,
         profileId,
       });
+      if (activeVideoID.current !== targetID) return;
       setActionNote("已减少这类内容");
     } catch (err) {
       setActionNote(err instanceof ApiError ? err.message : "操作失败");
     }
   }
 
-  async function reloadThread() {
+  async function reloadThread(targetID = video.id) {
+    if (activeVideoID.current !== targetID) return;
+    const requestID = ++commentsRequest.current;
     const data = await request<{ comments: Comment[]; total: number }>(
-      `/api/videos/${video.id}/comments?page=1&page_size=20&sort=${sortBy}`,
+      `/api/videos/${targetID}/comments?page=1&page_size=20&sort=${sortBy}`,
       current ? { token: current.token, profileId } : {},
     );
+    if (activeVideoID.current !== targetID || requestID !== commentsRequest.current) return;
     setComments(data.comments ?? []);
     setCommentTotal(data.total ?? 0);
     setCommentPage(1);
@@ -537,20 +557,25 @@ export default function Watch() {
   async function submitComment(e: FormEvent) {
     e.preventDefault();
     if (!current || !commentText.trim()) return;
+    const targetID = video.id;
     setCommentBusy(true);
     setCommentError("");
     try {
-      await request(`/api/videos/${video.id}/comments`, {
+      await request(`/api/videos/${targetID}/comments`, {
         method: "POST",
         token: current.token,
         profileId,
         body: { content: commentText.trim() },
       });
+      if (activeVideoID.current !== targetID) return;
       setCommentText("");
       if (id) saveDraft(id, "");
-      await reloadThread();
+      await reloadThread(targetID);
+      if (activeVideoID.current !== targetID) return;
       setDetail((prev) =>
-        prev ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } } : prev,
+        prev && prev.video.id === targetID
+          ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } }
+          : prev,
       );
     } catch (err) {
       setCommentError(err instanceof ApiError ? err.message : "评论失败");
@@ -562,20 +587,25 @@ export default function Watch() {
   async function submitReply(e: FormEvent, parent: Comment) {
     e.preventDefault();
     if (!current || !replyText.trim()) return;
+    const targetID = video.id;
     setReplyBusy(true);
     setCommentError("");
     try {
-      await request(`/api/videos/${video.id}/comments`, {
+      await request(`/api/videos/${targetID}/comments`, {
         method: "POST",
         token: current.token,
         profileId,
         body: { content: replyText.trim(), parent_id: parent.id },
       });
+      if (activeVideoID.current !== targetID) return;
       setReplyText("");
       setReplyTo(null);
-      await reloadThread();
+      await reloadThread(targetID);
+      if (activeVideoID.current !== targetID) return;
       setDetail((prev) =>
-        prev ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } } : prev,
+        prev && prev.video.id === targetID
+          ? { ...prev, local: { ...prev.local, comments: prev.local.comments + 1 } }
+          : prev,
       );
     } catch (err) {
       setCommentError(err instanceof ApiError ? err.message : "回复失败");
@@ -589,11 +619,13 @@ export default function Watch() {
       navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
+    const targetID = video.id;
     try {
       const data = await request<{ liked: boolean; likes: number }>(
         `/api/comments/${comment.id}/like`,
         { method: "POST", token: current.token, profileId },
       );
+      if (activeVideoID.current !== targetID) return;
       setComments((prev) =>
         prev.map((c) => (c.id === comment.id ? { ...c, liked: data.liked, likes: data.likes } : c)),
       );
@@ -604,15 +636,18 @@ export default function Watch() {
 
   async function removeComment(comment: Comment) {
     if (!current || !window.confirm("删除这条评论？")) return;
+    const targetID = video.id;
     try {
       await request(`/api/comments/${comment.id}`, {
         method: "DELETE",
         token: current.token,
         profileId,
       });
-      await reloadThread();
+      if (activeVideoID.current !== targetID) return;
+      await reloadThread(targetID);
+      if (activeVideoID.current !== targetID) return;
       setDetail((prev) =>
-        prev
+        prev && prev.video.id === targetID
           ? { ...prev, local: { ...prev.local, comments: Math.max(0, prev.local.comments - 1) } }
           : prev,
       );
@@ -622,34 +657,43 @@ export default function Watch() {
   }
 
   async function loadMoreComments() {
+    if (commentMoreBusy) return;
+    const targetID = video.id;
+    const requestID = commentsRequest.current;
     const next = commentPage + 1;
+    setCommentMoreBusy(true);
     try {
       const data = await request<{ comments: Comment[]; total: number }>(
-        `/api/videos/${video.id}/comments?page=${next}&page_size=20&sort=${sortBy}`,
+        `/api/videos/${targetID}/comments?page=${next}&page_size=20&sort=${sortBy}`,
         current ? { token: current.token, profileId } : {},
       );
+      if (activeVideoID.current !== targetID || requestID !== commentsRequest.current) return;
       setComments((prev) => [...prev, ...(data.comments ?? [])]);
       setCommentTotal(data.total ?? commentTotal);
       setCommentPage(next);
     } catch {
       // keep the current page on failure
+    } finally {
+      setCommentMoreBusy(false);
     }
   }
 
   async function loadMoreSourceComments() {
+    const targetID = video.id;
     setSourceCommentsBusy(true);
     try {
       const next = sourceCommentPage + 1;
       const data = await request<{ items: SourceComment[] }>(
-        `/api/videos/${id}/source-comments?page=${next}`,
+        `/api/videos/${targetID}/source-comments?page=${next}`,
       );
+      if (activeVideoID.current !== targetID) return;
       const batch = data.items ?? [];
       setSourceComments((prev) => [...prev, ...batch]);
       setSourceCommentPage(next);
       setSourceCommentsDone(batch.length < 20);
       setSourceCommentsError("");
     } catch {
-      setSourceCommentsError("源评论暂时无法读取");
+      if (activeVideoID.current === targetID) setSourceCommentsError("源评论暂时无法读取");
     } finally {
       setSourceCommentsBusy(false);
     }
@@ -661,12 +705,14 @@ export default function Watch() {
     setAltBusy(true);
     setAltError("");
     try {
+      const targetID = video.id;
       const data = await request<{ source: { id: number; platform: string; video_id: string; source_url: string } }>(
-        `/api/videos/${video.id}/sources`,
+        `/api/videos/${targetID}/sources`,
         { method: "POST", token: current.token, profileId, body: { url: altURL.trim() } },
       );
+      if (activeVideoID.current !== targetID) return;
       setDetail((prev) =>
-        prev
+        prev && prev.video.id === targetID
           ? { ...prev, alternate_sources: [...(prev.alternate_sources ?? []), data.source] }
           : prev,
       );
@@ -681,14 +727,16 @@ export default function Watch() {
 
   async function removeAlternateSource(sourceID: number) {
     if (!current || !window.confirm("移除这个备用源？对应清晰度会一起消失。")) return;
+    const targetID = video.id;
     try {
-      await request(`/api/videos/${video.id}/sources/${sourceID}`, {
+      await request(`/api/videos/${targetID}/sources/${sourceID}`, {
         method: "DELETE",
         token: current.token,
         profileId,
       });
+      if (activeVideoID.current !== targetID) return;
       setDetail((prev) =>
-        prev
+        prev && prev.video.id === targetID
           ? {
               ...prev,
               alternate_sources: (prev.alternate_sources ?? []).filter((item) => item.id !== sourceID),
@@ -1270,8 +1318,8 @@ export default function Watch() {
               {topComments.length === 0 && <p className="hint">还没有评论。</p>}
               {topComments.map((c) => renderComment(c))}
               {comments.length < commentTotal && (
-                <button className="btn btn-quiet" onClick={loadMoreComments}>
-                  加载更多
+                <button className="btn btn-quiet" disabled={commentMoreBusy} onClick={loadMoreComments}>
+                  {commentMoreBusy ? "正在读取" : "加载更多"}
                 </button>
               )}
             </div>
