@@ -1,12 +1,23 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  Check,
   Eye,
   Flag,
   LoaderCircle,
   Mail,
   MapPin,
+  Monitor,
   Pencil,
+  RotateCcw,
+  Smartphone,
   UserCheck,
   UserPlus,
   UserX,
@@ -28,6 +39,7 @@ import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
+import { SPACE_THEMES, spaceThemeMatches, type SpaceTheme } from "../lib/spaceThemes";
 
 function background(value: unknown): CSSProperties | undefined {
   if (typeof value !== "string" || value.trim() === "") return undefined;
@@ -43,6 +55,24 @@ function background(value: unknown): CSSProperties | undefined {
 }
 
 const BACKGROUND_PRESETS = ["#ffffff", "#f4f4f6", "#eef3f8", "#f8f4ec", "#f6ecf0", "#e9edf2"];
+
+type SpaceEditSnapshot = {
+  avatar: string;
+  bio: string;
+  upper: string;
+  lower: string;
+  overall: string;
+  css: string;
+};
+
+const EMPTY_SPACE_EDIT: SpaceEditSnapshot = {
+  avatar: "",
+  bio: "",
+  upper: "",
+  lower: "",
+  overall: "",
+  css: "",
+};
 
 function layerLabel(value: string) {
   const v = value.trim();
@@ -148,11 +178,21 @@ export default function Space() {
   const [editLower, setEditLower] = useState("");
   const [editOverall, setEditOverall] = useState("");
   const [editCss, setEditCss] = useState("");
+  const [editBaseline, setEditBaseline] = useState<SpaceEditSnapshot>(EMPTY_SPACE_EDIT);
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [frameVersion, setFrameVersion] = useState(0);
   const postRequest = useRef(0);
   const followRequest = useRef(0);
+  const editSaveBusy = useRef(false);
+  const editDirty =
+    editAvatar !== editBaseline.avatar ||
+    editBio !== editBaseline.bio ||
+    editUpper !== editBaseline.upper ||
+    editLower !== editBaseline.lower ||
+    editOverall !== editBaseline.overall ||
+    editCss !== editBaseline.css;
   useDocumentTitle(space?.user.username ?? "");
 
   useEffect(() => {
@@ -472,19 +512,54 @@ export default function Space() {
   function openSpaceEditor() {
     if (!space) return;
     const s = (space.user.space_settings ?? {}) as Record<string, unknown>;
-    setEditAvatar(space.user.avatar_url ?? "");
-    setEditBio(space.user.bio ?? "");
-    setEditUpper(typeof s.upper_bg === "string" ? s.upper_bg : "");
-    setEditLower(typeof s.lower_bg === "string" ? s.lower_bg : "");
-    setEditOverall(typeof s.overall_bg === "string" ? s.overall_bg : "");
-    setEditCss(typeof s.custom_css === "string" ? s.custom_css : "");
+    const next: SpaceEditSnapshot = {
+      avatar: space.user.avatar_url ?? "",
+      bio: space.user.bio ?? "",
+      upper: typeof s.upper_bg === "string" ? s.upper_bg : "",
+      lower: typeof s.lower_bg === "string" ? s.lower_bg : "",
+      overall: typeof s.overall_bg === "string" ? s.overall_bg : "",
+      css: typeof s.custom_css === "string" ? s.custom_css : "",
+    };
+    setEditAvatar(next.avatar);
+    setEditBio(next.bio);
+    setEditUpper(next.upper);
+    setEditLower(next.lower);
+    setEditOverall(next.overall);
+    setEditCss(next.css);
+    setEditBaseline(next);
+    setPreviewDevice("desktop");
     setEditError("");
     setEditOpen(true);
   }
 
+  function resetSpaceEdit() {
+    setEditAvatar(editBaseline.avatar);
+    setEditBio(editBaseline.bio);
+    setEditUpper(editBaseline.upper);
+    setEditLower(editBaseline.lower);
+    setEditOverall(editBaseline.overall);
+    setEditCss(editBaseline.css);
+    setEditError("");
+  }
+
+  function applySpaceTheme(theme: SpaceTheme) {
+    setEditUpper(theme.upper);
+    setEditLower(theme.lower);
+    setEditOverall(theme.overall);
+    setEditError("");
+  }
+
+  function onEditorKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      if (!savingEdit) e.currentTarget.requestSubmit();
+    }
+  }
+
   async function saveSpaceEdit(e: FormEvent) {
     e.preventDefault();
-    if (!current) return;
+    if (!current || editSaveBusy.current) return;
+    editSaveBusy.current = true;
     setEditError("");
     setSavingEdit(true);
     try {
@@ -519,6 +594,7 @@ export default function Space() {
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : "保存空间失败");
     } finally {
+      editSaveBusy.current = false;
       setSavingEdit(false);
     }
   }
@@ -785,7 +861,7 @@ export default function Space() {
       )}
       {editOpen && (
         <Modal title="编辑空间" onClose={() => setEditOpen(false)} size="xl">
-          <form className="space-editor" onSubmit={saveSpaceEdit}>
+          <form className="space-editor" onSubmit={saveSpaceEdit} onKeyDown={onEditorKeyDown}>
             <div className="space-editor-body">
               <section className="space-editor-preview" aria-label="空间实时预览">
                 <div className="space-preview-caption">
@@ -793,9 +869,32 @@ export default function Space() {
                     <Eye size={14} strokeWidth={1.7} />
                     实时预览
                   </span>
-                  <span className="hint">默认视图</span>
+                  <div className="space-preview-device" role="group" aria-label="预览设备">
+                    <button
+                      type="button"
+                      data-active={previewDevice === "desktop"}
+                      aria-pressed={previewDevice === "desktop"}
+                      onClick={() => setPreviewDevice("desktop")}
+                    >
+                      <Monitor size={13} strokeWidth={1.7} />
+                      桌面
+                    </button>
+                    <button
+                      type="button"
+                      data-active={previewDevice === "mobile"}
+                      aria-pressed={previewDevice === "mobile"}
+                      onClick={() => setPreviewDevice("mobile")}
+                    >
+                      <Smartphone size={13} strokeWidth={1.7} />
+                      手机
+                    </button>
+                  </div>
                 </div>
-                <div className="space-preview">
+                <div
+                  className="space-preview"
+                  data-device={previewDevice}
+                  style={background(editOverall) ?? { background: "#fff" }}
+                >
                   <div
                     className={[
                       "space-preview-upper",
@@ -908,6 +1007,56 @@ export default function Space() {
                       <p>整体背景在上下两层后面铺满，不填时使用默认底色。</p>
                     </div>
                   </header>
+                  <div className="space-theme-block">
+                    <div className="space-theme-head">
+                      <span>快速主题</span>
+                      <span className="hint">一键套用，再逐层微调</span>
+                    </div>
+                    <div className="space-theme-grid" role="group" aria-label="空间主题">
+                      {SPACE_THEMES.map((theme) => {
+                        const active = spaceThemeMatches(theme, editUpper, editLower, editOverall);
+                        const upperStyle = theme.upper
+                          ? background(theme.upper)
+                          : theme.overall
+                            ? { background: "transparent" }
+                            : undefined;
+                        const lowerStyle = theme.lower
+                          ? background(theme.lower)
+                          : theme.overall
+                            ? { background: "transparent" }
+                            : undefined;
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            className="space-theme-card"
+                            data-active={active}
+                            aria-pressed={active}
+                            aria-label={`${theme.name}主题：${theme.note}`}
+                            onClick={() => applySpaceTheme(theme)}
+                          >
+                            <span
+                              className="space-theme-swatch"
+                              style={background(theme.overall) ?? { background: "#fff" }}
+                              aria-hidden="true"
+                            >
+                              <i className="space-theme-upper" style={upperStyle} />
+                              <i className="space-theme-lower" style={lowerStyle} />
+                              {active && (
+                                <span className="space-theme-check">
+                                  <Check size={11} strokeWidth={2.4} />
+                                </span>
+                              )}
+                            </span>
+                            <span className="space-theme-copy">
+                              <strong>{theme.name}</strong>
+                              <small>{theme.note}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <BackgroundField
                     id="space-edit-overall"
                     label="整体背景"
@@ -963,9 +1112,30 @@ export default function Space() {
             <footer className="space-editor-foot">
               <div className="space-editor-foot-note">
                 <ErrorLine>{editError}</ErrorLine>
-                <span className="hint">保存后会立即刷新你的空间。</span>
+                <span className="space-editor-status" data-dirty={editDirty}>
+                  {editDirty && <i aria-hidden="true" />}
+                  {editDirty ? "有未保存的改动" : "保存后会立即刷新你的空间。"}
+                </span>
+                <span className="space-editor-shortcut">
+                  <kbd>Ctrl</kbd>
+                  <span>/</span>
+                  <kbd>⌘</kbd>
+                  <span>+</span>
+                  <kbd>Enter</kbd>
+                  保存
+                </span>
               </div>
               <div className="space-editor-actions">
+                <button
+                  type="button"
+                  className="btn btn-quiet space-editor-reset"
+                  disabled={!editDirty || savingEdit}
+                  onClick={resetSpaceEdit}
+                  title="还原到打开编辑器时的内容"
+                >
+                  <RotateCcw size={13} strokeWidth={1.7} />
+                  还原
+                </button>
                 <button type="button" className="btn btn-quiet" onClick={() => setEditOpen(false)}>
                   取消
                 </button>

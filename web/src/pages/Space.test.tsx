@@ -1,0 +1,101 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { request } from "../lib/api";
+import Space from "./Space";
+
+vi.mock("../lib/session", () => {
+  const current = {
+    token: "token",
+    account: { uid: 1, username: "preview", global_settings: {} },
+  };
+  return {
+    useSession: () => ({
+      current,
+      profileId: "profile-1",
+      site: null,
+      setAccount: vi.fn(),
+    }),
+  };
+});
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return {
+    ...actual,
+    request: vi.fn((path: string) => {
+      if (path === "/api/users/1") {
+        return Promise.resolve({
+          user: {
+            uid: 1,
+            username: "preview",
+            avatar_url: null,
+            bio: "原简介",
+            space_settings: { upper_bg: "#eef1f2", lower_bg: "#ffffff", overall_bg: "", custom_css: "" },
+            location_city: null,
+            ip_location: null,
+            created_at: "2026-12-19T00:00:00Z",
+          },
+          videos: [],
+          video_count: 0,
+          followers: 0,
+          following: 0,
+          is_following: false,
+          has_custom_space: false,
+        });
+      }
+      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+        return Promise.resolve({ items: [] });
+      }
+      return Promise.resolve({});
+    }),
+  };
+});
+
+const mockedRequest = vi.mocked(request);
+
+afterEach(() => {
+  cleanup();
+  mockedRequest.mockClear();
+});
+
+describe("Space editor", () => {
+  it("applies themes, switches preview device and restores unsaved edits", async () => {
+    render(
+      <MemoryRouter initialEntries={["/u/1"]}>
+        <Routes>
+          <Route path="/u/:uid" element={<Space />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const editButton = await screen.findByRole("button", { name: /编辑空间/ });
+    fireEvent.click(editButton);
+    expect(await screen.findByRole("button", { name: "晨雾主题：清透蓝灰" })).toBeTruthy();
+    const preview = document.querySelector(".space-preview") as HTMLElement;
+    const status = document.querySelector(".space-editor-status") as HTMLElement;
+    const reset = screen.getByRole("button", { name: /还原/ }) as HTMLButtonElement;
+    expect(status.getAttribute("data-dirty")).toBe("false");
+    expect(reset.disabled).toBe(true);
+
+    const mist = screen.getByRole("button", { name: "晨雾主题：清透蓝灰" });
+    fireEvent.click(mist);
+    expect(mist.getAttribute("aria-pressed")).toBe("true");
+    expect(status.getAttribute("data-dirty")).toBe("true");
+    expect(reset.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "手机" }));
+    expect(preview.getAttribute("data-device")).toBe("mobile");
+    fireEvent.click(screen.getByRole("button", { name: "青瓷主题：整幅浅绿" }));
+    expect(screen.getByRole("button", { name: "青瓷主题：整幅浅绿" }).getAttribute("aria-pressed")).toBe("true");
+
+    const bio = screen.getByLabelText("简介") as HTMLTextAreaElement;
+    fireEvent.change(bio, { target: { value: "临时简介" } });
+    expect(status.getAttribute("data-dirty")).toBe("true");
+    fireEvent.click(reset);
+    expect(bio.value).toBe("原简介");
+    expect(status.getAttribute("data-dirty")).toBe("false");
+    expect(reset.disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "晨雾主题：清透蓝灰" }).getAttribute("aria-pressed")).toBe("false");
+  });
+});
