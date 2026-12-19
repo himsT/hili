@@ -9,10 +9,12 @@ import {
 } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUpRight,
   LoaderCircle,
   MessageCircle,
+  RefreshCw,
   Search,
   Send,
   X,
@@ -29,6 +31,7 @@ import { useSession } from "../lib/session";
 import { AvatarImage, ErrorLine, useToast } from "../components/ui";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
+import { ListRowsSkeleton } from "../components/Feedback";
 import { useDocumentTitle } from "../lib/title";
 import { refreshUnreadBadges } from "../lib/unread";
 
@@ -86,6 +89,8 @@ export default function Messages() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [unread, setUnread] = useState(0);
   const [listError, setListError] = useState("");
+  const [listLoading, setListLoading] = useState(true);
+  const [listReload, setListReload] = useState(0);
   const [query, setQuery] = useState("");
   const [thread, setThread] = useState<MessageThread | null>(null);
   const [threadError, setThreadError] = useState("");
@@ -106,11 +111,13 @@ export default function Messages() {
   const profileRef = useRef(profileId);
   profileRef.current = profileId;
   const conversationsRequest = useRef(0);
+  const viewKey = `${current?.account.uid ?? 0}:${profileId}`;
   useDocumentTitle(thread ? `与 ${thread.user.username} 的私信` : "私信");
 
   const loadConversations = useCallback(async () => {
     if (!current) return;
     const requestID = ++conversationsRequest.current;
+    setListLoading(true);
     try {
       const data = await request<{ items: ConversationSummary[]; unread: number }>("/api/messages", {
         token: current.token,
@@ -124,12 +131,22 @@ export default function Messages() {
     } catch (err) {
       if (requestID !== conversationsRequest.current) return;
       setListError(err instanceof ApiError ? err.message : "读取私信失败");
+    } finally {
+      if (requestID === conversationsRequest.current) setListLoading(false);
     }
   }, [current, profileId]);
 
   useEffect(() => {
+    setConversations([]);
+    setUnread(0);
+    setListError("");
+    setListLoading(true);
+    setQuery("");
+  }, [viewKey]);
+
+  useEffect(() => {
     loadConversations();
-  }, [loadConversations]);
+  }, [loadConversations, listReload]);
 
   useEffect(() => {
     setAddingEmojiId(null);
@@ -291,7 +308,9 @@ export default function Messages() {
               <h1>私信</h1>
               <p>{unread > 0 ? `${unread} 条未读` : "和朋友单独聊"}</p>
             </div>
-            <span className="conversation-count">{conversations.length}</span>
+            {!(listLoading && conversations.length === 0) && (
+              <span className="conversation-count">{conversations.length}</span>
+            )}
           </header>
 
           {conversations.length > 0 && (
@@ -311,9 +330,26 @@ export default function Messages() {
             </div>
           )}
 
-          <div className="conversation-list">
-            {listError && <ErrorLine>{listError}</ErrorLine>}
-            {!listError && conversations.length === 0 && (
+          <div className="conversation-list" aria-busy={listLoading}>
+            {listLoading && conversations.length === 0 && !listError && (
+              <ListRowsSkeleton rows={5} className="conversation-skeleton" />
+            )}
+            {listError && (
+              <div className="conversation-error" role="alert">
+                <AlertCircle size={15} strokeWidth={1.7} />
+                <span>{listError}</span>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  disabled={listLoading}
+                  onClick={() => setListReload((v) => v + 1)}
+                >
+                  <RefreshCw size={12} strokeWidth={1.8} className={listLoading ? "spin" : ""} />
+                  {listLoading ? "重试中" : "重试"}
+                </button>
+              </div>
+            )}
+            {!listLoading && !listError && conversations.length === 0 && (
               <div className="conversation-empty">
                 <span className="conversation-empty-icon">
                   <MessageCircle size={20} strokeWidth={1.5} />
@@ -322,7 +358,7 @@ export default function Messages() {
                 <p>去别人的空间点“私信”开始。</p>
               </div>
             )}
-            {!listError && conversations.length > 0 && filtered.length === 0 && (
+            {conversations.length > 0 && filtered.length === 0 && (
               <p className="conversation-none">没有匹配的对话</p>
             )}
             {filtered.map((item) => (
@@ -331,6 +367,7 @@ export default function Messages() {
                 to={`/messages/${item.uid}`}
                 className="conversation-item"
                 data-active={item.uid === activeUID}
+                aria-current={item.uid === activeUID ? "page" : undefined}
               >
                 <AvatarImage
                   className="conversation-avatar"

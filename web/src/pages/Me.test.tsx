@@ -83,6 +83,17 @@ describe("Me page", () => {
     expect(screen.getByText("上海")).toBeTruthy();
   });
 
+  it("shows metric placeholders while the overview loads", () => {
+    mockedRequest.mockImplementation(() => new Promise(() => {}));
+    render(
+      <MemoryRouter>
+        <Me />
+      </MemoryRouter>,
+    );
+    expect(document.querySelectorAll(".me-metric-shimmer").length).toBe(5);
+    expect(screen.queryByText("暂时读不到")).toBeNull();
+  });
+
   it("shows a retry notice when a count request fails and recovers", async () => {
     mockedRequest.mockImplementation((path: string) => {
       if (path.startsWith("/api/me/history")) return Promise.reject(new Error("offline"));

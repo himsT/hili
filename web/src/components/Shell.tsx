@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useNavigationType, Link } from "react-router-dom";
 import {
   Bell,
@@ -24,6 +24,7 @@ import { Avatar } from "./ui";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { UNREAD_REFRESH_EVENT } from "../lib/unread";
 import { preloadRoute } from "../lib/preload";
+import { PageLoading } from "./Feedback";
 
 export function BrandMark({ name }: { name: string }) {
   return <span className="brand-mark">{[...name][0] ?? "H"}</span>;
@@ -795,9 +796,11 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         )}
         <main className="content" id="main-content" tabIndex={-1}>
-          <div className="page-stage" key={location.pathname}>
-            {children}
-          </div>
+          <Suspense fallback={<PageLoading />}>
+            <div className="page-stage" key={location.pathname}>
+              {children}
+            </div>
+          </Suspense>
         </main>
       </div>
     </div>

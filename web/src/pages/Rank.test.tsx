@@ -48,6 +48,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Rank page", () => {
+  it("announces the loading state before the board resolves", () => {
+    mockedRequest.mockImplementation(() => new Promise(() => {}));
+    render(
+      <MemoryRouter>
+        <Rank />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status", { name: "正在读取排行" })).toBeTruthy();
+    expect(screen.queryByText("还没有上榜的稿件")).toBeNull();
+  });
+
   it("expands and collapses the heat breakdown for a row", async () => {
     render(
       <MemoryRouter>

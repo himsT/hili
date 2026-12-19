@@ -24,6 +24,30 @@ export function CardGridSkeleton({
   );
 }
 
+export function PageLoading() {
+  return (
+    <div className="page-loading" role="status" aria-label="正在载入页面">
+      <div className="page-loading-head" aria-hidden="true">
+        <span className="sk-bar sk-bar-label" />
+        <span className="sk-bar page-loading-title" />
+        <span className="sk-bar page-loading-sub" />
+      </div>
+      <div className="video-grid" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div className="video-card skeleton" key={i}>
+            <div className="thumb" />
+            <div className="sk-title">
+              <span />
+              <span />
+            </div>
+            <div className="sk-meta" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ListRowsSkeleton({
   rows = 4,
   className = "",

@@ -231,6 +231,7 @@ export default function Settings() {
   useDocumentTitle("设置");
 
   const [active, setActive] = useState<SectionId>("account");
+  const settingsIndexRef = useRef<HTMLElement>(null);
   const [username, setUsername] = useState(current?.account.username ?? "");
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState("");
@@ -504,6 +505,18 @@ export default function Settings() {
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, []);
+
+  useEffect(() => {
+    const nav = settingsIndexRef.current;
+    if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+    const btn = nav.querySelector<HTMLButtonElement>(`button[data-section="${active}"]`);
+    if (!btn) return;
+    const navRect = nav.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const delta = btnRect.left - navRect.left - (nav.clientWidth - btnRect.width) / 2;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    nav.scrollTo?.({ left: nav.scrollLeft + delta, behavior: reduce ? "auto" : "smooth" });
+  }, [active]);
 
   useEffect(() => {
     if (!location.hash) return;
@@ -1327,9 +1340,15 @@ export default function Settings() {
       </div>
 
       <div className="settings-layout">
-        <nav className="settings-index" aria-label="设置分组">
+        <nav className="settings-index" aria-label="设置分组" ref={settingsIndexRef}>
           {sections.map(([id, label], i) => (
-            <button key={id} data-active={active === id} onClick={() => jump(id)}>
+            <button
+              key={id}
+              data-section={id}
+              data-active={active === id}
+              aria-current={active === id ? "true" : undefined}
+              onClick={() => jump(id)}
+            >
               <span className="num" style={{ marginRight: 8, fontSize: 10, opacity: 0.55 }}>
                 0{i + 1}
               </span>

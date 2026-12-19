@@ -129,9 +129,41 @@ describe("Messages page", () => {
     expect(screen.getByText("选一个对话")).toBeTruthy();
   });
 
+  it("shows a skeleton instead of the empty state while conversations load", async () => {
+    const pending = deferred<{ unread: number; items: unknown[] }>();
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/messages") return pending.promise;
+      return defaultApi(path, opts);
+    });
+    renderAt("/messages");
+    expect(screen.queryByText("还没有对话")).toBeNull();
+    expect(screen.getByRole("status").className).toContain("conversation-skeleton");
+    pending.resolve({ unread: 1, items: [bob] });
+    expect(await screen.findByText("bob")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows a retry action when conversations fail to load", async () => {
+    let fail = true;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/messages" && fail) {
+        return Promise.reject(new ApiError(503, "unavailable", "私信列表暂时不可用"));
+      }
+      return defaultApi(path, opts);
+    });
+    renderAt("/messages");
+    expect((await screen.findByRole("alert")).textContent).toContain("私信列表暂时不可用");
+    expect(screen.queryByText("还没有对话")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: /重试/ }));
+    expect(await screen.findByText("bob")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("opens a thread, renders emoji and sends a message", async () => {
     renderAt("/messages/2");
     expect(await screen.findByText(/hi back/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /hello there/ }).getAttribute("aria-current")).toBe("page");
     expect(await screen.findByAltText("smile")).toBeTruthy();
     const input = screen.getByLabelText("消息内容");
     fireEvent.change(input, { target: { value: "new message" } });

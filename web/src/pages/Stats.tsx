@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft, BarChart3 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { ApiError, request, type StatDay, type VideoStats } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
+import { LoadError } from "../components/Feedback";
 
 type Metric = "views" | "likes" | "comments" | "favorites" | "coins" | "shares";
 
@@ -39,6 +40,7 @@ export default function Stats() {
     if (!token) return;
     let alive = true;
     setLoading(true);
+    setError("");
     request<VideoStats>(`/api/videos/${id}/stats?days=${days}`, {
       token,
       profileId,
@@ -111,24 +113,47 @@ export default function Stats() {
       </div>
 
       {error && (
-        <div className="empty-block">
-          <BarChart3 size={24} strokeWidth={1.5} />
-          <h2>没能读到数据</h2>
-          <p>{error}</p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
-            <button type="button" className="btn" onClick={() => setReloadTick((v) => v + 1)}>
-              重试
-            </button>
-            <Link to={`/v/${id}`} className="btn">
-              <ArrowLeft size={14} strokeWidth={1.7} />
-              回稿件
-            </Link>
+        <LoadError
+          title="没能读到数据"
+          message={error}
+          onRetry={() => setReloadTick((v) => v + 1)}
+        >
+          <Link to={`/v/${id}`} className="btn">
+            <ArrowLeft size={14} strokeWidth={1.7} />
+            回稿件
+          </Link>
+        </LoadError>
+      )}
+
+      {loading && !data && !error && (
+        <div className="stats-skeleton" role="status" aria-label="正在读取数据">
+          <div className="stat-cards">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div className="stat-card skeleton" key={i} aria-hidden="true">
+                <i className="sk-bar sk-bar-label" />
+                <i className="sk-bar sk-bar-value" />
+              </div>
+            ))}
+          </div>
+          <div className="stats-chart chart-skeleton" aria-hidden="true">
+            <div className="chart-skeleton-head">
+              <div>
+                <i className="sk-bar sk-bar-label" />
+                <i className="sk-bar sk-bar-short" />
+              </div>
+              <i className="sk-bar sk-bar-readout" />
+            </div>
+            <div className="chart-skeleton-bars">
+              {[34, 52, 26, 68, 44, 72, 38, 60, 30, 76, 48, 66, 40, 58, 28, 70, 46, 62].map((h, i) => (
+                <i key={i} style={{ height: `${h}%` }} />
+              ))}
+            </div>
           </div>
         </div>
       )}
 
-      {!error && (
-        <>
+      {!error && data && (
+        <div className="stats-content" aria-busy={loading}>
           <div className="stat-cards">
             {[
               ["播放", totals?.views ?? 0],
@@ -148,7 +173,10 @@ export default function Stats() {
           <section className="stats-chart">
             <div className="chart-head">
               <div>
-                <span className="kicker">{metricLabel}趋势</span>
+                <span className="kicker">
+                  {metricLabel}趋势
+                  {loading && <span className="chart-updating">正在更新</span>}
+                </span>
                 <strong>近 {days} 天</strong>
               </div>
               <div className="chart-readout" aria-live="polite">
@@ -200,10 +228,8 @@ export default function Stats() {
               {!loading && dayList.length === 0 && <p className="hint">还没有记录。</p>}
             </div>
           </section>
-        </>
+        </div>
       )}
-
-      {loading && <p className="hint" style={{ marginTop: 14 }}>正在读取</p>}
     </>
   );
 }

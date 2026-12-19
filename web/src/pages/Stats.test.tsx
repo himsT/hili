@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { request, type VideoStats } from "../lib/api";
+import { ApiError, request, type VideoStats } from "../lib/api";
 import Stats from "./Stats";
 
 vi.mock("../lib/session", () => {
@@ -53,6 +53,33 @@ function renderPage() {
 }
 
 describe("Stats page", () => {
+  it("shows a chart skeleton while loading instead of zero totals", async () => {
+    let resolve!: (value: VideoStats) => void;
+    mockedRequest.mockReturnValue(new Promise<VideoStats>((res) => { resolve = res; }));
+    renderPage();
+    expect(screen.getByRole("status", { name: "正在读取数据" })).toBeTruthy();
+    expect(screen.queryByText("测试稿件")).toBeNull();
+    expect(document.querySelectorAll(".stat-card.skeleton").length).toBe(6);
+    resolve(stats);
+    expect(await screen.findByText("测试稿件")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("retries after a stats request fails", async () => {
+    let fail = true;
+    mockedRequest.mockImplementation(() =>
+      fail
+        ? Promise.reject(new ApiError(503, "unavailable", "统计服务暂不可用"))
+        : Promise.resolve(stats),
+    );
+    renderPage();
+    expect((await screen.findByRole("alert")).textContent).toContain("统计服务暂不可用");
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("测试稿件")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("switches chart metrics and shows the hovered or focused day", async () => {
     renderPage();
     expect(await screen.findByText("测试稿件")).toBeTruthy();

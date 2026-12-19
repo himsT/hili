@@ -118,6 +118,7 @@ export default function Me() {
   };
   const metrics = [
     {
+      key: "history" as CountKey,
       to: "/history",
       label: "观看历史",
       hint: countHint("history", (v) => `${v} 条记录`),
@@ -125,6 +126,7 @@ export default function Me() {
       icon: HistoryIcon,
     },
     {
+      key: "favorites" as CountKey,
       to: "/library?kind=favorite",
       label: "收藏",
       hint: countHint("favorites", (v) => `${v} 条收藏`),
@@ -132,6 +134,7 @@ export default function Me() {
       icon: Star,
     },
     {
+      key: "likes" as CountKey,
       to: "/library?kind=like",
       label: "点赞",
       hint: countHint("likes", (v) => `${v} 条喜欢`),
@@ -139,6 +142,7 @@ export default function Me() {
       icon: ThumbsUp,
     },
     {
+      key: "messages" as CountKey,
       to: "/messages",
       label: "私信",
       hint: countHint("messages", (v) => (v > 0 ? `${v} 条未读` : "没有未读")),
@@ -147,6 +151,7 @@ export default function Me() {
       alert: !failedCounts.has("messages") && (counts.messages ?? 0) > 0,
     },
     {
+      key: "notifications" as CountKey,
       to: "/notifications",
       label: "通知",
       hint: countHint("notifications", (v) => (v > 0 ? `${v} 条未读` : "都看过了")),
@@ -216,13 +221,23 @@ export default function Me() {
       )}
 
       <section className="me-metrics" aria-label="内容概览">
-        {metrics.map(({ to, label, hint, value, icon: Icon, alert }) => (
+        {metrics.map(({ key, to, label, hint, value, icon: Icon, alert }) => (
           <Link key={label} to={to} className="me-metric" data-alert={alert ? "true" : undefined}>
             <span className="me-metric-icon">
               <Icon size={17} strokeWidth={1.7} />
               {alert && <i className="me-metric-ping" aria-hidden="true" />}
             </span>
-            <strong className="me-metric-value">{value === null ? "–" : value}</strong>
+            <strong className="me-metric-value">
+              {value === null ? (
+                failedCounts.has(key) ? (
+                  "–"
+                ) : (
+                  <span className="me-metric-shimmer" aria-hidden="true" />
+                )
+              ) : (
+                value
+              )}
+            </strong>
             <span className="me-metric-label">{label}</span>
             <span className="me-metric-hint">{hint}</span>
           </Link>

@@ -109,9 +109,9 @@ export default function Rank() {
       </div>
 
       {loading && (
-        <div className="rank-list rank-skeleton" aria-hidden="true">
+        <div className="rank-list rank-skeleton" role="status" aria-label="正在读取排行">
           {[0, 1, 2, 3, 4].map((i) => (
-            <div className="rank-row" key={i}>
+            <div className="rank-row" key={i} aria-hidden="true">
               <span className="sk-dot" />
               <span className="sk-thumb" />
               <span className="sk-copy">

@@ -92,6 +92,29 @@ function renderPage() {
 }
 
 describe("Settings page", () => {
+  it("marks the active section in the settings index", () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const { container } = renderPage();
+      const account = container.querySelector<HTMLButtonElement>(
+        '.settings-index button[data-section="account"]',
+      );
+      const logs = container.querySelector<HTMLButtonElement>(
+        '.settings-index button[data-section="logs"]',
+      );
+      expect(account?.getAttribute("aria-current")).toBe("true");
+      expect(logs?.getAttribute("aria-current")).toBeNull();
+      fireEvent.click(logs!);
+      expect(logs?.getAttribute("aria-current")).toBe("true");
+      expect(account?.getAttribute("aria-current")).toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("starts a fresh global settings queue after switching accounts", async () => {
     const oldPatch = deferred<{ account: unknown }>();
     const newPatch = deferred<{ account: unknown }>();
