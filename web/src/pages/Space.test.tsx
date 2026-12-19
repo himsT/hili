@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { request } from "../lib/api";
+import { ApiError, request } from "../lib/api";
 import Space from "./Space";
 
 vi.mock("../lib/session", () => {
@@ -120,5 +120,54 @@ describe("Space editor", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(document.querySelector(".modal")).toBeNull();
     confirm.mockRestore();
+  });
+});
+
+describe("Space action feedback", () => {
+  it("shows a toast when following fails", async () => {
+    const original = mockedRequest.getMockImplementation();
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path === "/api/users/2") {
+        return Promise.resolve({
+          user: {
+            uid: 2,
+            username: "bob",
+            avatar_url: null,
+            bio: "bob 的简介",
+            space_settings: {},
+            location_city: null,
+            ip_location: null,
+            created_at: "2026-12-19T00:00:00Z",
+          },
+          videos: [],
+          video_count: 0,
+          followers: 0,
+          following: 0,
+          is_following: false,
+          has_custom_space: false,
+        });
+      }
+      if (path === "/api/users/2/follow" && opts?.method === "POST") {
+        return Promise.reject(new ApiError(503, "unavailable", "暂时不能关注"));
+      }
+      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+        return Promise.resolve({ items: [] });
+      }
+      return Promise.resolve({});
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/u/2"]}>
+          <Routes>
+            <Route path="/u/:uid" element={<Space />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      const follow = await screen.findByRole("button", { name: "关注" });
+      fireEvent.click(follow);
+      expect(await screen.findByText("暂时不能关注")).toBeTruthy();
+    } finally {
+      if (original) mockedRequest.mockImplementation(original);
+    }
   });
 });

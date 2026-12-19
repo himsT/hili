@@ -31,7 +31,7 @@ import {
   type UserSpace,
 } from "../lib/api";
 import { useSession } from "../lib/session";
-import { AvatarImage, ErrorLine, Modal } from "../components/ui";
+import { AvatarImage, ErrorLine, Modal, useToast } from "../components/ui";
 import { VideoCard } from "../components/VideoCard";
 import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
@@ -136,6 +136,7 @@ export default function Space() {
   const activeSpaceUID = useRef(routeUID);
   activeSpaceUID.current = routeUID;
   const { current, profileId, setAccount } = useSession();
+  const toast = useToast();
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -353,8 +354,10 @@ export default function Space() {
       if (activeSpaceUID.current !== targetUID) return;
       setFollowing(data.following);
       setFollowers(data.followers);
-    } catch {
-      // keep the previous state; the button can be pressed again
+    } catch (err) {
+      if (activeSpaceUID.current === targetUID) {
+        toast.showError(err instanceof ApiError ? err.message : "关注失败，请稍后再试");
+      }
     } finally {
       setFollowBusy(false);
     }
@@ -386,8 +389,10 @@ export default function Space() {
             : prev,
         );
       }
-    } catch {
-      // keep the previous state
+    } catch (err) {
+      if (activeSpaceUID.current === targetUID) {
+        toast.showError(err instanceof ApiError ? err.message : "关注操作失败，请稍后再试");
+      }
     } finally {
       setRowBusy(null);
     }
@@ -413,8 +418,8 @@ export default function Space() {
       });
       setAccount(data.account);
       if (activeSpaceUID.current === targetUID) setBlocked(true);
-    } catch {
-      // leave the button as is
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "拉黑失败，请稍后再试");
     }
   }
 
@@ -433,8 +438,8 @@ export default function Space() {
         else delete next[targetUID];
         return next;
       });
-    } catch {
-      // keep the previous select value
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : "分组保存失败，请稍后再试");
     }
   }
 
@@ -456,10 +461,11 @@ export default function Space() {
       );
       if (requestID !== postRequest.current) return;
       setPostItems(data.items ?? []);
-    } catch {
+    } catch (err) {
       if (requestID !== postRequest.current) return;
       setPostSort("latest");
       setPostPage(previousPage);
+      toast.showError(err instanceof ApiError ? err.message : "切换排序失败，已回到最新");
     }
   }
 
@@ -475,8 +481,10 @@ export default function Space() {
       if (requestID !== postRequest.current) return;
       setPostItems((prev) => [...prev, ...(data.items ?? [])]);
       setPostPage((v) => v + 1);
-    } catch {
-      // keep the current page
+    } catch (err) {
+      if (requestID === postRequest.current) {
+        toast.showError(err instanceof ApiError ? err.message : "加载更多失败，请稍后再试");
+      }
     } finally {
       if (requestID === postRequest.current) {
         postMoreRef.current = false;
@@ -500,8 +508,10 @@ export default function Space() {
       setFollowList((prev) => [...prev, ...(data.items ?? [])]);
       setFollowTotal(data.total ?? 0);
       setFollowPage(next);
-    } catch {
-      // keep the current page on failure
+    } catch (err) {
+      if (requestID === followRequest.current) {
+        toast.showError(err instanceof ApiError ? err.message : "加载更多失败，请稍后再试");
+      }
     } finally {
       if (requestID === followRequest.current) {
         followBusyRef.current = false;
@@ -608,6 +618,7 @@ export default function Space() {
 
   return (
     <div className="space-page">
+      {toast.node}
       {(hasCustomSpace || (isOwner && showCustom)) && (
         <div className="space-view-switch" role="group" aria-label="空间视图">
           {hasCustomSpace && (
