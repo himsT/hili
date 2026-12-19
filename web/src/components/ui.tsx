@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, X } from "lucide-react";
 
 // AvatarImage falls back to the first character instead of showing a broken
 // image when the stored avatar URL no longer resolves.
@@ -50,6 +50,59 @@ export function Avatar({ name, size = 34 }: { name: string; size?: number }) {
     >
       {ch}
     </span>
+  );
+}
+
+export function PasswordInput({
+  id,
+  value,
+  onChange,
+  autoComplete,
+  placeholder,
+  ariaLabel,
+  autoFocus = false,
+  disabled = false,
+  maxLength,
+  className,
+}: {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete?: string;
+  placeholder?: string;
+  ariaLabel?: string;
+  autoFocus?: boolean;
+  disabled?: boolean;
+  maxLength?: number;
+  className?: string;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className={`input-affix${className ? ` ${className}` : ""}`}>
+      <input
+        id={id}
+        className="input"
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        autoFocus={autoFocus}
+        disabled={disabled}
+        maxLength={maxLength}
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "隐藏密码" : "显示密码"}
+        aria-pressed={show}
+        title={show ? "隐藏密码" : "显示密码"}
+        disabled={disabled}
+      >
+        {show ? <EyeOff size={16} strokeWidth={1.6} /> : <Eye size={16} strokeWidth={1.6} />}
+      </button>
+    </div>
   );
 }
 

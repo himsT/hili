@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AuthFrame } from "../components/AuthFrame";
-import { ErrorLine } from "../components/ui";
+import { ErrorLine, PasswordInput } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { safeNextPath } from "../lib/next";
 
@@ -16,7 +16,6 @@ export default function Login() {
   const next = safeNextPath(params.get("next"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useDocumentTitle(adding ? "追加账号" : "登录");
@@ -68,19 +67,12 @@ export default function Login() {
                 忘记密码
               </Link>
             </div>
-            <div className="input-affix">
-              <input
-                id="login-pass"
-                className="input"
-                type={show ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-              <button type="button" onClick={() => setShow((v) => !v)} aria-label="显示密码">
-                {show ? <EyeOff size={16} strokeWidth={1.6} /> : <Eye size={16} strokeWidth={1.6} />}
-              </button>
-            </div>
+            <PasswordInput
+              id="login-pass"
+              value={password}
+              onChange={setPassword}
+              autoComplete="current-password"
+            />
           </div>
           <ErrorLine>{error}</ErrorLine>
           <button className="btn btn-primary btn-block" disabled={busy}>

@@ -22,7 +22,7 @@ import {
   type TriggerRule,
 } from "../lib/api";
 import { useSession } from "../lib/session";
-import { CopyButton, ErrorLine, Modal, useToast } from "../components/ui";
+import { CopyButton, ErrorLine, Modal, PasswordInput, useToast } from "../components/ui";
 import { SpaceThemePicker } from "../components/SpaceThemePicker";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
@@ -1322,15 +1322,13 @@ export default function Settings() {
                     aria-label="邮箱"
                     style={{ flex: 1, minWidth: 160 }}
                   />
-                  <input
-                    className="input"
-                    type="password"
+                  <PasswordInput
+                    className="email-password"
                     value={emailPassword}
-                    onChange={(e) => setEmailPassword(e.target.value)}
+                    onChange={setEmailPassword}
                     placeholder="当前密码"
                     autoComplete="current-password"
-                    aria-label="当前密码"
-                    style={{ width: 150 }}
+                    ariaLabel="当前密码"
                   />
                 </div>
                 <ErrorLine>{emailError}</ErrorLine>
@@ -2334,35 +2332,29 @@ export default function Settings() {
           <form onSubmit={savePassword} className="form-stack" style={{ marginTop: 20 }}>
             <div className="field">
               <label htmlFor="old-pass">当前密码</label>
-              <input
+              <PasswordInput
                 id="old-pass"
-                className="input"
-                type="password"
                 value={oldPassword}
-                onChange={(e) => setOldPassword(e.target.value)}
+                onChange={setOldPassword}
                 autoComplete="current-password"
                 autoFocus
               />
             </div>
             <div className="field">
               <label htmlFor="new-pass">新密码</label>
-              <input
+              <PasswordInput
                 id="new-pass"
-                className="input"
-                type="password"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
+                onChange={setNewPassword}
                 autoComplete="new-password"
               />
             </div>
             <div className="field">
               <label htmlFor="confirm-pass">再输一次新密码</label>
-              <input
+              <PasswordInput
                 id="confirm-pass"
-                className="input"
-                type="password"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={setConfirmPassword}
                 autoComplete="new-password"
               />
             </div>

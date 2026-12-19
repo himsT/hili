@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AuthFrame } from "../components/AuthFrame";
-import { ErrorLine } from "../components/ui";
+import { ErrorLine, PasswordInput } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 
 export default function Register() {
@@ -16,7 +16,6 @@ export default function Register() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [email, setEmail] = useState("");
-  const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useDocumentTitle(adding ? "追加账号" : "注册");
@@ -72,29 +71,20 @@ export default function Register() {
             </div>
             <div className="field">
               <label htmlFor="reg-pass">密码</label>
-              <div className="input-affix">
-                <input
-                  id="reg-pass"
-                  className="input"
-                  type={show ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="new-password"
-                  placeholder="至少 8 个字符"
-                />
-                <button type="button" onClick={() => setShow((v) => !v)} aria-label="显示密码">
-                  {show ? <EyeOff size={16} strokeWidth={1.6} /> : <Eye size={16} strokeWidth={1.6} />}
-                </button>
-              </div>
+              <PasswordInput
+                id="reg-pass"
+                value={password}
+                onChange={setPassword}
+                autoComplete="new-password"
+                placeholder="至少 8 个字符"
+              />
             </div>
             <div className="field">
               <label htmlFor="reg-confirm">再输一次密码</label>
-              <input
+              <PasswordInput
                 id="reg-confirm"
-                className="input"
-                type={show ? "text" : "password"}
                 value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
+                onChange={setConfirm}
                 autoComplete="new-password"
               />
             </div>

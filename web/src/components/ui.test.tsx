@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { AvatarImage } from "./ui";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AvatarImage, PasswordInput } from "./ui";
 
 afterEach(cleanup);
 
@@ -37,5 +37,23 @@ describe("AvatarImage", () => {
       <AvatarImage src="https://cdn.example/a.png" name="eve" className="av" fallbackClassName="fallback" eager />,
     );
     expect(container.querySelector("img")?.getAttribute("loading")).toBe("eager");
+  });
+});
+
+describe("PasswordInput", () => {
+  it("toggles visibility and updates its accessible name", () => {
+    const onChange = vi.fn();
+    const { container } = render(<PasswordInput value="secret" onChange={onChange} />);
+    const input = container.querySelector("input") as HTMLInputElement;
+    expect(input.type).toBe("password");
+    const toggle = container.querySelector("button") as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-label")).toBe("显示密码");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    expect(input.type).toBe("text");
+    expect(toggle.getAttribute("aria-label")).toBe("隐藏密码");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.change(input, { target: { value: "changed" } });
+    expect(onChange).toHaveBeenCalledWith("changed");
   });
 });

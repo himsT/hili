@@ -6662,6 +6662,11 @@
   gap: 10px;
 }
 
+.input-affix.email-password {
+  flex: 0 1 160px;
+  min-width: 130px;
+}
+
 .auth-notice {
   display: flex;
   align-items: flex-start;

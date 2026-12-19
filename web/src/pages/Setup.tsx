@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
-import { ErrorLine } from "../components/ui";
+import { ErrorLine, PasswordInput } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 
 export default function Setup() {
@@ -157,24 +157,20 @@ export default function Setup() {
                 </div>
                 <div className="field">
                   <label htmlFor="admin-pass">密码</label>
-                  <input
+                  <PasswordInput
                     id="admin-pass"
-                    className="input"
-                    type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={setPassword}
                     autoComplete="new-password"
                     placeholder="至少 8 个字符"
                   />
                 </div>
                 <div className="field">
                   <label htmlFor="admin-confirm">再输一次密码</label>
-                  <input
+                  <PasswordInput
                     id="admin-confirm"
-                    className="input"
-                    type="password"
                     value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
+                    onChange={setConfirm}
                     autoComplete="new-password"
                   />
                 </div>
