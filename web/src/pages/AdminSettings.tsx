@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Save } from "lucide-react";
 import { ApiError, request } from "../lib/api";
@@ -111,9 +111,11 @@ export default function AdminSettings() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const loadRequest = useRef(0);
 
   const load = useCallback(async () => {
     if (!current) return;
+    const requestID = ++loadRequest.current;
     setLoading(true);
     try {
       const [settingsRes, statsRes] = await Promise.all([
@@ -123,6 +125,7 @@ export default function AdminSettings() {
         }>("/api/admin/settings", { token: current.token, profileId }),
         request<Stats>("/api/admin/stats", { token: current.token, profileId }),
       ]);
+      if (requestID !== loadRequest.current) return;
       const next: Record<string, unknown> = {};
       settingsRes.settings.forEach((s) => {
         next[s.key] = s.value;
@@ -133,9 +136,10 @@ export default function AdminSettings() {
       setDirty(new Set());
       setError("");
     } catch (err) {
+      if (requestID !== loadRequest.current) return;
       setError(err instanceof ApiError ? err.message : "读取后台配置失败");
     } finally {
-      setLoading(false);
+      if (requestID === loadRequest.current) setLoading(false);
     }
   }, [current, profileId]);
 
