@@ -80,6 +80,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function renderPage() {
@@ -139,6 +140,59 @@ describe("Settings page", () => {
       account: { uid: 2, username: "bob", global_settings: { danmaku_enabled: false } },
     });
     await waitFor(() => expect(patches).toHaveLength(2));
+  });
+
+  it("ignores a delayed key deletion refresh after switching accounts", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const deleted = deferred<unknown>();
+    const keyGets: string[] = [];
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; token?: string }) => {
+      if (path === "/api/me/keys" && !opts?.method) {
+        keyGets.push(opts?.token ?? "");
+        if (opts?.token === "token-a") {
+          return Promise.resolve({
+            keys: [{ slot: 1, present: true, note: "alice-key", created_at: "2026-12-19T00:00:00Z" }],
+          });
+        }
+        return Promise.resolve({
+          keys: [{ slot: 1, present: true, note: "bob-key", created_at: "2026-12-19T00:00:00Z" }],
+        });
+      }
+      if (path === "/api/me/keys/1" && opts?.method === "DELETE") {
+        return deleted.promise;
+      }
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+      if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+      if (path === "/api/me/sessions") return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+
+    const view = renderPage();
+    const note = (await screen.findByLabelText("第 1 把密钥备注")) as HTMLInputElement;
+    await waitFor(() => expect(note.value).toBe("alice-key"));
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+
+    session.current = {
+      token: "token-b",
+      account: { uid: 2, username: "bob", global_settings: {} },
+      profiles: [],
+      default_profile_id: "p2",
+    };
+    view.rerender(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Settings />
+      </MemoryRouter>,
+    );
+    const noteB = (await screen.findByLabelText("第 1 把密钥备注")) as HTMLInputElement;
+    await waitFor(() => expect(noteB.value).toBe("bob-key"));
+
+    deleted.resolve(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((screen.getByLabelText("第 1 把密钥备注") as HTMLInputElement).value).toBe("bob-key");
+    expect(keyGets.filter((token) => token === "token-a")).toHaveLength(1);
   });
 
   it("applies space quick themes to the three background fields", async () => {

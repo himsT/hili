@@ -164,6 +164,7 @@ export default function Settings() {
   const [notInterestedCount, setNotInterestedCount] = useState(0);
   const [clearingPrefs, setClearingPrefs] = useState(false);
   const [groupType, setGroupType] = useState<"favorite" | "follow">("favorite");
+  const groupTypeRef = useRef<"favorite" | "follow">("favorite");
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
   const [groupName, setGroupName] = useState("");
   const [groupBusy, setGroupBusy] = useState(false);
@@ -180,9 +181,15 @@ export default function Settings() {
   const logsRequest = useRef(0);
   const triggersRequest = useRef(0);
   const sessionsRequest = useRef(0);
+  const groupsRequest = useRef(0);
   const patchGeneration = useRef(0);
   const accountUIDRef = useRef(current?.account.uid ?? 0);
   accountUIDRef.current = current?.account.uid ?? 0;
+  const profileRef = useRef(profileId);
+  profileRef.current = profileId;
+  groupTypeRef.current = groupType;
+  const sameView = (uid: number, profile: string) =>
+    accountUIDRef.current === uid && profileRef.current === profile;
 
   const global = useMemo(
     () => ({
@@ -225,9 +232,47 @@ export default function Settings() {
 
   useEffect(() => {
     setEmailPassword("");
+    setOldPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordOpen(false);
+    setPasswordError("");
     setNameError("");
     setEmailError("");
+    setSpaceError("");
     setPendingGlobal({});
+    setKeyReveal(null);
+    setBusySlot(0);
+    setProfileModal(null);
+    setProfileName("");
+    setProfileError("");
+    setTriggerName("");
+    setTriggerError("");
+    setTriggerBusy(false);
+    setEmojiName("");
+    setEmojiURL("");
+    setEmojiError("");
+    setEmojiBusy(false);
+    setEditingGroup(null);
+    setEditingName("");
+    setGroupBusy(false);
+    setGroupError("");
+    setSavingName(false);
+    setSavingEmail(false);
+    setSendingVerify(false);
+    setSavingPassword(false);
+    setSavingLocation(false);
+    setSavingSpace(false);
+    setClearingPrefs(false);
+    setGroups([]);
+    setKeys([]);
+    setNotes({});
+    setLogs([]);
+    setLogTotal(0);
+    setLoginSessions([]);
+    setTriggers([]);
+    setEmojis([]);
+    setNotInterestedCount(0);
     patchQueue.current = {};
     patchGeneration.current += 1;
     patchPromise.current = null;
@@ -273,13 +318,17 @@ export default function Settings() {
 
   useEffect(() => {
     if (!current) return;
+    const requestID = ++groupsRequest.current;
+    const uid = current.account.uid;
     let alive = true;
     request<{ items: InteractionGroup[] }>(`/api/me/groups?type=${groupType}`, {
       token: current.token,
       profileId,
     })
       .then((data) => {
-        if (alive) setGroups(data.items ?? []);
+        if (alive && requestID === groupsRequest.current && sameView(uid, profileId)) {
+          setGroups(data.items ?? []);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -383,13 +432,15 @@ export default function Settings() {
 
   const loadKeys = useCallback(async () => {
     if (!current) return;
+    const uid = current.account.uid;
+    if (!sameView(uid, profileId)) return;
     const requestID = ++keysRequest.current;
     try {
       const data = await request<{ keys: APIKeyInfo[] }>("/api/me/keys", {
         token: current.token,
         profileId,
       });
-      if (requestID !== keysRequest.current) return;
+      if (!sameView(uid, profileId) || requestID !== keysRequest.current) return;
       setKeys(data.keys);
       const next: Record<number, string> = {};
       data.keys.forEach((k) => {
@@ -397,10 +448,11 @@ export default function Settings() {
       });
       setNotes(next);
     } catch (err) {
-      if (requestID === keysRequest.current) {
+      if (sameView(uid, profileId) && requestID === keysRequest.current) {
         toast.showError(err instanceof ApiError ? err.message : "读取密钥失败");
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, profileId, toast]);
 
   useEffect(() => {
@@ -410,6 +462,8 @@ export default function Settings() {
   const loadLogs = useCallback(
     async (page = 1, action = "") => {
       if (!current) return;
+      const uid = current.account.uid;
+      if (!sameView(uid, profileId)) return;
       const requestID = ++logsRequest.current;
       setLogsBusy(true);
       try {
@@ -422,16 +476,18 @@ export default function Settings() {
           `/api/logs?${query}`,
           { token: current.token, profileId },
         );
-        if (requestID !== logsRequest.current) return;
+        if (!sameView(uid, profileId) || requestID !== logsRequest.current) return;
         setLogs(data.logs);
         setLogTotal(data.total);
         setLogPage(page);
       } catch (err) {
-        if (requestID === logsRequest.current) {
+        if (sameView(uid, profileId) && requestID === logsRequest.current) {
           toast.showError(err instanceof ApiError ? err.message : "读取日志失败");
         }
       } finally {
-        if (requestID === logsRequest.current) setLogsBusy(false);
+        if (sameView(uid, profileId) && requestID === logsRequest.current) {
+          setLogsBusy(false);
+        }
       }
     },
     [current, profileId, toast],
@@ -443,13 +499,15 @@ export default function Settings() {
 
   const loadTriggers = useCallback(async () => {
     if (!current) return;
+    const uid = current.account.uid;
+    if (!sameView(uid, profileId)) return;
     const requestID = ++triggersRequest.current;
     try {
       const data = await request<{ items: TriggerRule[] }>("/api/me/triggers", {
         token: current.token,
         profileId,
       });
-      if (requestID !== triggersRequest.current) return;
+      if (!sameView(uid, profileId) || requestID !== triggersRequest.current) return;
       setTriggers(data.items ?? []);
     } catch {
       // leave the previous list in place
@@ -462,17 +520,19 @@ export default function Settings() {
 
   const loadLoginSessions = useCallback(async () => {
     if (!current) return;
+    const uid = current.account.uid;
+    if (!sameView(uid, profileId)) return;
     const requestID = ++sessionsRequest.current;
     try {
       const data = await request<{ items: LoginSession[] }>("/api/me/sessions", {
         token: current.token,
         profileId,
       });
-      if (requestID !== sessionsRequest.current) return;
+      if (!sameView(uid, profileId) || requestID !== sessionsRequest.current) return;
       setLoginSessions(data.items ?? []);
       setSessionsError("");
     } catch (err) {
-      if (requestID === sessionsRequest.current) {
+      if (sameView(uid, profileId) && requestID === sessionsRequest.current) {
         setSessionsError(err instanceof ApiError ? err.message : "读取登录设备失败");
       }
     }
@@ -490,6 +550,7 @@ export default function Settings() {
 
   async function saveUsername(e: FormEvent) {
     e.preventDefault();
+    const uid = account.uid;
     setNameError("");
     setSavingName(true);
     try {
@@ -499,10 +560,13 @@ export default function Settings() {
         profileId,
         body: { username: username.trim() },
       });
+      if (!sameView(uid, profileId)) return;
       setAccount(data.account);
       toast.show("账号名已更新");
     } catch (err) {
-      setNameError(err instanceof ApiError ? err.message : "改名失败");
+      if (sameView(uid, profileId)) {
+        setNameError(err instanceof ApiError ? err.message : "改名失败");
+      }
     } finally {
       setSavingName(false);
     }
@@ -510,6 +574,7 @@ export default function Settings() {
 
   async function saveEmail(e: FormEvent) {
     e.preventDefault();
+    const uid = account.uid;
     setEmailError("");
     if (!email.trim() || !emailPassword) {
       setEmailError("填写邮箱和当前密码");
@@ -523,19 +588,23 @@ export default function Settings() {
         profileId,
         body: { email: email.trim(), password: emailPassword },
       });
+      if (!sameView(uid, profileId)) return;
       setAccount(data.account);
       setEmailPassword("");
       toast.show(
         site?.email_verification_enabled ? "邮箱已更新，验证邮件已发出" : "邮箱已更新",
       );
     } catch (err) {
-      setEmailError(err instanceof ApiError ? err.message : "保存邮箱失败");
+      if (sameView(uid, profileId)) {
+        setEmailError(err instanceof ApiError ? err.message : "保存邮箱失败");
+      }
     } finally {
       setSavingEmail(false);
     }
   }
 
   async function resendVerification() {
+    const uid = account.uid;
     setSendingVerify(true);
     try {
       await request("/api/me/verify-email/resend", {
@@ -543,9 +612,11 @@ export default function Settings() {
         token: authToken,
         profileId,
       });
-      toast.show("验证邮件已发出，请检查收件箱");
+      if (sameView(uid, profileId)) toast.show("验证邮件已发出，请检查收件箱");
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "发送失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "发送失败");
+      }
     } finally {
       setSendingVerify(false);
     }
@@ -553,6 +624,7 @@ export default function Settings() {
 
   async function revokeDevice(id: string, isCurrent: boolean) {
     if (!window.confirm(isCurrent ? "退出当前设备？需要重新登录。" : "撤销这个设备的登录？")) return;
+    const uid = account.uid;
     setSessionsBusy(true);
     try {
       await request(`/api/me/sessions/${id}`, {
@@ -560,13 +632,16 @@ export default function Settings() {
         token: authToken,
         profileId,
       });
+      if (!sameView(uid, profileId)) return;
       if (isCurrent) logout();
       else {
         toast.show("已撤销该设备");
         await loadLoginSessions();
       }
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "撤销失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "撤销失败");
+      }
     } finally {
       setSessionsBusy(false);
     }
@@ -574,6 +649,7 @@ export default function Settings() {
 
   async function revokeOtherDevices() {
     if (!window.confirm("退出其他所有已登录设备？")) return;
+    const uid = account.uid;
     setSessionsBusy(true);
     try {
       const data = await request<{ revoked: number }>("/api/me/sessions", {
@@ -581,10 +657,13 @@ export default function Settings() {
         token: authToken,
         profileId,
       });
+      if (!sameView(uid, profileId)) return;
       toast.show(`已退出 ${data.revoked ?? 0} 个设备`);
       await loadLoginSessions();
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "操作失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "操作失败");
+      }
     } finally {
       setSessionsBusy(false);
     }
@@ -592,6 +671,7 @@ export default function Settings() {
 
   async function createTrigger(e: FormEvent) {
     e.preventDefault();
+    const uid = account.uid;
     setTriggerError("");
     if (!triggerName.trim() || !triggerCondition.trim()) {
       setTriggerError("填规则名和条件");
@@ -610,17 +690,21 @@ export default function Settings() {
           enabled: true,
         },
       });
+      if (!sameView(uid, profileId)) return;
       setTriggers((prev) => [data.rule, ...prev]);
       setTriggerName("");
       toast.show("规则已创建");
     } catch (err) {
-      setTriggerError(err instanceof ApiError ? err.message : "创建失败");
+      if (sameView(uid, profileId)) {
+        setTriggerError(err instanceof ApiError ? err.message : "创建失败");
+      }
     } finally {
       setTriggerBusy(false);
     }
   }
 
   async function toggleTrigger(rule: TriggerRule) {
+    const uid = account.uid;
     try {
       const data = await request<{ rule: TriggerRule }>(`/api/me/triggers/${rule.id}`, {
         method: "PATCH",
@@ -635,28 +719,36 @@ export default function Settings() {
           video_id: rule.video_id,
         },
       });
+      if (!sameView(uid, profileId)) return;
       setTriggers((prev) => prev.map((item) => (item.id === rule.id ? data.rule : item)));
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "更新失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "更新失败");
+      }
     }
   }
 
   async function deleteTrigger(id: number) {
     if (!window.confirm("删除这条触发规则？")) return;
+    const uid = account.uid;
     try {
       await request(`/api/me/triggers/${id}`, {
         method: "DELETE",
         token: authToken,
         profileId,
       });
+      if (!sameView(uid, profileId)) return;
       setTriggers((prev) => prev.filter((item) => item.id !== id));
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      }
     }
   }
 
   async function savePassword(e: FormEvent) {
     e.preventDefault();
+    const uid = account.uid;
     setPasswordError("");
     if (newPassword !== confirmPassword) {
       setPasswordError("两次输入的新密码不一样");
@@ -670,6 +762,7 @@ export default function Settings() {
         profileId,
         body: { old_password: oldPassword, new_password: newPassword },
       });
+      if (!sameView(uid, profileId)) return;
       setToken(data.token, data.session_id);
       setPasswordOpen(false);
       setOldPassword("");
@@ -677,26 +770,31 @@ export default function Settings() {
       setConfirmPassword("");
       toast.show("密码已更新，其他设备上的登录已失效");
     } catch (err) {
-      setPasswordError(err instanceof ApiError ? err.message : "密码修改失败");
+      if (sameView(uid, profileId)) {
+        setPasswordError(err instanceof ApiError ? err.message : "密码修改失败");
+      }
     } finally {
       setSavingPassword(false);
     }
   }
 
-  async function refreshProfiles() {
+  async function refreshProfiles(uid = account.uid, profile = profileId) {
     const data = await request<{ profiles: Profile[] }>("/api/profiles", {
       token: authToken,
-      profileId,
+      profileId: profile,
     });
+    if (!sameView(uid, profile)) return;
     setProfiles(data.profiles);
   }
 
   async function submitProfile(e: FormEvent) {
     e.preventDefault();
+    const uid = account.uid;
+    const modal = profileModal;
     setProfileError("");
-    if (!profileModal) return;
+    if (!modal) return;
     try {
-      if (profileModal.mode === "create") {
+      if (modal.mode === "create") {
         await request("/api/profiles", {
           method: "POST",
           token: authToken,
@@ -704,40 +802,50 @@ export default function Settings() {
           body: { name: profileName.trim() },
         });
       } else {
-        await request(`/api/profiles/${profileModal.profile.id}`, {
+        await request(`/api/profiles/${modal.profile.id}`, {
           method: "PATCH",
           token: authToken,
           profileId,
           body: { name: profileName.trim() },
         });
       }
-      await refreshProfiles();
+      if (!sameView(uid, profileId)) return;
+      await refreshProfiles(uid, profileId);
+      if (!sameView(uid, profileId)) return;
       setProfileModal(null);
       setProfileName("");
-      toast.show(profileModal.mode === "create" ? "画像已建立" : "画像已重命名");
+      toast.show(modal.mode === "create" ? "画像已建立" : "画像已重命名");
     } catch (err) {
-      setProfileError(err instanceof ApiError ? err.message : "操作失败");
+      if (sameView(uid, profileId)) {
+        setProfileError(err instanceof ApiError ? err.message : "操作失败");
+      }
     }
   }
 
   async function removeProfile(p: Profile) {
     if (!window.confirm(`删除画像“${p.name}”？该画像下的互动不会回到默认画像。`)) return;
+    const uid = account.uid;
     try {
       await request(`/api/profiles/${p.id}`, {
         method: "DELETE",
         token: authToken,
         profileId,
       });
-      await refreshProfiles();
+      if (!sameView(uid, profileId)) return;
+      await refreshProfiles(uid, profileId);
+      if (!sameView(uid, profileId)) return;
       if (profileId === p.id) selectProfile(defaultProfileID);
       toast.show("画像已删除");
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      }
     }
   }
 
   async function issueKey(slot: number) {
     if (!window.confirm(`生成第 ${slot} 把密钥？旧的会立即失效，新密钥只显示一次。`)) return;
+    const uid = account.uid;
     setBusySlot(slot);
     try {
       const data = await request<{ slot: number; key: string }>(`/api/me/keys/${slot}`, {
@@ -745,10 +853,13 @@ export default function Settings() {
         token: authToken,
         profileId,
       });
+      if (!sameView(uid, profileId)) return;
       setKeyReveal(data);
       await loadKeys();
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "生成失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "生成失败");
+      }
     } finally {
       setBusySlot(0);
     }
@@ -756,6 +867,7 @@ export default function Settings() {
 
   async function deleteKey(slot: number) {
     if (!window.confirm(`删除第 ${slot} 把密钥？删除后立刻失效。`)) return;
+    const uid = account.uid;
     setBusySlot(slot);
     try {
       await request(`/api/me/keys/${slot}`, {
@@ -763,16 +875,21 @@ export default function Settings() {
         token: authToken,
         profileId,
       });
+      if (!sameView(uid, profileId)) return;
       await loadKeys();
+      if (!sameView(uid, profileId)) return;
       toast.show("密钥已删除");
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      }
     } finally {
       setBusySlot(0);
     }
   }
 
   async function saveNote(slot: number) {
+    const uid = account.uid;
     try {
       await request(`/api/me/keys/${slot}`, {
         method: "PATCH",
@@ -780,10 +897,14 @@ export default function Settings() {
         profileId,
         body: { note: notes[slot] ?? "" },
       });
+      if (!sameView(uid, profileId)) return;
       await loadKeys();
+      if (!sameView(uid, profileId)) return;
       toast.show("备注已保存");
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "备注保存失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "备注保存失败");
+      }
     }
   }
 
@@ -791,6 +912,7 @@ export default function Settings() {
   async function saveLocation(e: FormEvent) {
     e.preventDefault();
     if (!current) return;
+    const uid = current.account.uid;
     setSavingLocation(true);
     try {
       const data = await request<{ account: Account }>("/api/me/location", {
@@ -799,10 +921,13 @@ export default function Settings() {
         profileId,
         body: { city: locationCity.trim() },
       });
+      if (!sameView(uid, profileId)) return;
       setAccount(data.account);
       toast.show("位置已保存");
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "保存失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "保存失败");
+      }
     } finally {
       setSavingLocation(false);
     }
@@ -810,6 +935,7 @@ export default function Settings() {
 
   async function saveSpace(e: FormEvent) {
     e.preventDefault();
+    const uid = account.uid;
     setSpaceError("");
     setSavingSpace(true);
     try {
@@ -828,10 +954,13 @@ export default function Settings() {
           },
         },
       });
+      if (!sameView(uid, profileId)) return;
       setAccount(data.account);
       toast.show("空间已保存");
     } catch (err) {
-      setSpaceError(err instanceof ApiError ? err.message : "保存空间失败");
+      if (sameView(uid, profileId)) {
+        setSpaceError(err instanceof ApiError ? err.message : "保存空间失败");
+      }
     } finally {
       setSavingSpace(false);
     }
@@ -840,6 +969,7 @@ export default function Settings() {
   async function addEmoji(e: FormEvent) {
     e.preventDefault();
     if (!current) return;
+    const uid = current.account.uid;
     setEmojiBusy(true);
     setEmojiError("");
     try {
@@ -853,12 +983,15 @@ export default function Settings() {
           is_public: emojiPublic,
         },
       });
+      if (!sameView(uid, profileId)) return;
       setEmojis((prev) => [data.emoji, ...prev]);
       setEmojiName("");
       setEmojiURL("");
       toast.show("表情已添加");
     } catch (err) {
-      setEmojiError(err instanceof ApiError ? err.message : "添加失败");
+      if (sameView(uid, profileId)) {
+        setEmojiError(err instanceof ApiError ? err.message : "添加失败");
+      }
     } finally {
       setEmojiBusy(false);
     }
@@ -866,31 +999,47 @@ export default function Settings() {
 
   async function removeEmoji(id: number) {
     if (!current) return;
+    const uid = current.account.uid;
     try {
       await request(`/api/emojis/${id}`, {
         method: "DELETE",
         token: current.token,
         profileId,
       });
+      if (!sameView(uid, profileId)) return;
       setEmojis((prev) => prev.filter((item) => item.id !== id));
       toast.show("表情已删除");
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      }
     }
   }
 
-  async function loadGroups() {
+  async function loadGroups(type: "favorite" | "follow" = groupType) {
     if (!current) return;
-    const data = await request<{ items: InteractionGroup[] }>(
-      `/api/me/groups?type=${groupType}`,
-      { token: current.token, profileId },
-    );
-    setGroups(data.items ?? []);
+    const uid = current.account.uid;
+    if (!sameView(uid, profileId) || groupTypeRef.current !== type) return;
+    const requestID = ++groupsRequest.current;
+    try {
+      const data = await request<{ items: InteractionGroup[] }>(
+        `/api/me/groups?type=${type}`,
+        { token: current.token, profileId },
+      );
+      if (!sameView(uid, profileId) || groupTypeRef.current !== type || requestID !== groupsRequest.current) {
+        return;
+      }
+      setGroups(data.items ?? []);
+    } catch {
+      // keep the previous list on failure
+    }
   }
 
   async function addGroup(e: FormEvent) {
     e.preventDefault();
     if (!current) return;
+    const uid = current.account.uid;
+    const targetType = groupType;
     setGroupBusy(true);
     setGroupError("");
     try {
@@ -898,13 +1047,17 @@ export default function Settings() {
         method: "POST",
         token: current.token,
         profileId,
-        body: { group_type: groupType, name: groupName.trim() },
+        body: { group_type: targetType, name: groupName.trim() },
       });
+      if (!sameView(uid, profileId) || groupTypeRef.current !== targetType) return;
       setGroupName("");
-      await loadGroups();
+      await loadGroups(targetType);
+      if (!sameView(uid, profileId) || groupTypeRef.current !== targetType) return;
       toast.show("分组已创建");
     } catch (err) {
-      setGroupError(err instanceof ApiError ? err.message : "创建失败");
+      if (sameView(uid, profileId)) {
+        setGroupError(err instanceof ApiError ? err.message : "创建失败");
+      }
     } finally {
       setGroupBusy(false);
     }
@@ -912,6 +1065,8 @@ export default function Settings() {
 
   async function renameGroup(id: number) {
     if (!current || !editingName.trim()) return;
+    const uid = current.account.uid;
+    const targetType = groupType;
     try {
       await request(`/api/me/groups/${id}`, {
         method: "PATCH",
@@ -919,29 +1074,38 @@ export default function Settings() {
         profileId,
         body: { name: editingName.trim() },
       });
+      if (!sameView(uid, profileId) || groupTypeRef.current !== targetType) return;
       setEditingGroup(null);
-      await loadGroups();
+      await loadGroups(targetType);
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "改名失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "改名失败");
+      }
     }
   }
 
   async function deleteGroup(id: number) {
     if (!current || !window.confirm("删除这个分组？分组里的内容会回到未分组。")) return;
+    const uid = current.account.uid;
+    const targetType = groupType;
     try {
       await request(`/api/me/groups/${id}`, {
         method: "DELETE",
         token: current.token,
         profileId,
       });
-      await loadGroups();
+      if (!sameView(uid, profileId) || groupTypeRef.current !== targetType) return;
+      await loadGroups(targetType);
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      }
     }
   }
 
   async function clearNotInterested() {
     if (!current) return;
+    const uid = current.account.uid;
     setClearingPrefs(true);
     try {
       await request("/api/me/not-interested", {
@@ -949,10 +1113,13 @@ export default function Settings() {
         token: current.token,
         profileId,
       });
+      if (!sameView(uid, profileId)) return;
       setNotInterestedCount(0);
       toast.show("已清除不感兴趣记录");
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "清除失败");
+      if (sameView(uid, profileId)) {
+        toast.showError(err instanceof ApiError ? err.message : "清除失败");
+      }
     } finally {
       setClearingPrefs(false);
     }
