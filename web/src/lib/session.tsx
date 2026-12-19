@@ -161,8 +161,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      await reloadSite().catch(() => undefined);
-      if (current) await refresh();
+      await Promise.all([
+        reloadSite().catch(() => undefined),
+        current ? refresh() : Promise.resolve(),
+      ]);
       if (alive) setReady(true);
     })();
     return () => {

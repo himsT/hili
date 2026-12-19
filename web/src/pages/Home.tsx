@@ -104,7 +104,7 @@ export default function Home() {
             <h2>继续观看</h2>
           </div>
           <div className="continue-row">
-            {continueItems.map((item) => (
+            {continueItems.map((item, index) => (
               <Link
                 key={item.id}
                 to={`/v/${item.id}?t=${Math.floor(item.position_seconds)}`}
@@ -112,7 +112,14 @@ export default function Home() {
               >
                 <div className="continue-thumb">
                   {item.cover_url ? (
-                    <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                    <img
+                      src={item.cover_url}
+                      alt=""
+                      loading={index === 0 ? "eager" : "lazy"}
+                      fetchPriority={index === 0 ? "high" : undefined}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                    />
                   ) : (
                     <Play size={18} strokeWidth={1.4} />
                   )}
@@ -192,8 +199,8 @@ export default function Home() {
       ) : (
         <>
           <div className="video-grid">
-            {items.map((v) => (
-              <VideoCard key={v.id} video={v} />
+            {items.map((v, index) => (
+              <VideoCard key={v.id} video={v} priority={index < 4} />
             ))}
           </div>
           {hasMore && (

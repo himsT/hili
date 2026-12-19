@@ -463,6 +463,14 @@
 
 - **收藏分组下拉在移动请求进行中仍可操作，连续选择可能乱序。** 原 `assignGroup` 只有请求序号防旧响应覆盖，下拉本身不锁定，用户连选两个分组会并发发出请求且没有成功反馈。现在请求期间禁用对应下拉并用同步 ref 拦住重复移动，成功后弹出轻提示，失败保留原位和错误文案；`Library.test.tsx` 新增挂起请求期间禁用和二次修改不发请求回归。
 
+- **“我的”页概览计数失败后会永远显示“正在读取”，排行加载失败只能刷新整页。** `Me` 用 `Promise.allSettled` 但失败结果保持 `null`，界面分不清“加载中”和“失败”；`Rank` 错误只渲染一行红字。现在 `Me` 分别记录失败项，显示“暂时读不到”和“部分概览数据没有读到。”提示条及“重新读取”按钮，重试回到加载并刷新全部计数；`Rank` 接入 `LoadError` 重试。`Me.test.tsx`、`Rank.test.tsx` 新增失败与重试回归；前端测试共 30 文件 85 项。
+
+- **首屏加载存在串行瀑布：会话要等 site 再等 me，首页还要等懒加载 chunk。** `SessionProvider` 串行 `await /api/site` 和 `/api/me`，渲染后才请求 Home chunk，再才请求列表；播放页也要等详情返回后才开始加载 282KB 的 Player chunk。现在 site/me 并行（Chrome 延迟实测开始差 2ms），Home 同步打包省掉单独请求，播放页进入即并行预取 Player chunk（详情延迟 700ms 时播放器 chunk 已开始），Shell 导航/铃铛/账号菜单在悬停、聚焦、触碰时预取路由 chunk，登录后空闲再预加载排行/投稿/私信/我的/设置，游客预加载排行/关于，并尊重 saveData；`preload.test.ts` 覆盖路由映射，Chrome 实测点击预加载后的排行约 196ms 出标题。
+
+- **首屏封面全部懒加载，LCP 图片优先级不足。** `VideoCard` 所有封面都是 `loading="lazy"`，首屏前四张也延后；现在新增 `priority`，首页/收藏/空间前四张和首页继续观看首张以及榜单前三用 `eager` + `fetchPriority="high"`，其余保持懒加载；`VideoCard.test.tsx` 新增断言，Chrome 模拟 6 张卡片确认前 4 高优先、后 2 懒加载。
+
+- **每次页面启动 `/api/site` 都执行一次账号表 count。** `SetupRequired` 先查 `SELECT count(*) FROM accounts` 再读设置，正常站点每次首屏都多一次数据库查询。现在先读缓存里的 `setup_completed`，已完成站点直接返回，仅在未完成或首次建站时计数；全量 Go 测试和建站接口保持不变。
+
 ## 仍然存在的风险
 
 ### 高

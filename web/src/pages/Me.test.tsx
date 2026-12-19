@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { request } from "../lib/api";
 import Me from "./Me";
 
 vi.mock("../lib/session", () => ({
@@ -28,17 +29,30 @@ vi.mock("../lib/session", () => ({
 }));
 
 vi.mock("../lib/api", () => ({
-  request: vi.fn((path: string) => {
-    if (path.startsWith("/api/me/history")) return Promise.resolve({ total: 7 });
-    if (path.includes("kind=favorite")) return Promise.resolve({ total: 5 });
-    if (path.includes("kind=like")) return Promise.resolve({ total: 4 });
-    if (path === "/api/messages") return Promise.resolve({ items: [], unread: 2 });
-    if (path === "/api/notifications/unread") return Promise.resolve({ count: 1 });
-    return Promise.resolve({ items: [] });
-  }),
+  request: vi.fn(),
 }));
 
-afterEach(cleanup);
+function defaultRequest(path: string) {
+  if (path.startsWith("/api/me/history")) return Promise.resolve({ total: 7 });
+  if (path.includes("kind=favorite")) return Promise.resolve({ total: 5 });
+  if (path.includes("kind=like")) return Promise.resolve({ total: 4 });
+  if (path === "/api/messages") return Promise.resolve({ items: [], unread: 2 });
+  if (path === "/api/notifications/unread") return Promise.resolve({ count: 1 });
+  return Promise.resolve({ items: [] });
+}
+
+const mockedRequest = vi.mocked(request);
+
+beforeEach(() => {
+  mockedRequest.mockReset();
+  mockedRequest.mockImplementation(defaultRequest);
+});
+
+afterEach(() => {
+  cleanup();
+  mockedRequest.mockReset();
+  mockedRequest.mockImplementation(defaultRequest);
+});
 
 describe("Me page", () => {
   it("lists personal links and shows real counts", async () => {
@@ -67,5 +81,24 @@ describe("Me page", () => {
       expect(await screen.findByText(value)).toBeTruthy();
     }
     expect(screen.getByText("上海")).toBeTruthy();
+  });
+
+  it("shows a retry notice when a count request fails and recovers", async () => {
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/api/me/history")) return Promise.reject(new Error("offline"));
+      return defaultRequest(path);
+    });
+    render(
+      <MemoryRouter>
+        <Me />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("部分概览数据没有读到。")).toBeTruthy();
+    expect(screen.getByText("暂时读不到")).toBeTruthy();
+
+    mockedRequest.mockImplementation(defaultRequest);
+    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    await waitFor(() => expect(screen.queryByText("部分概览数据没有读到。")).toBeNull());
+    expect(await screen.findByText("7")).toBeTruthy();
   });
 });

@@ -41,11 +41,12 @@ import { Avatar, AvatarImage, ErrorLine, useToast } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { formatRelativeTime } from "../lib/time";
 import { shouldLoadAnchorPage } from "../lib/commentAnchor";
+import { loadPlayer, preloadVideoPlayer } from "../lib/preload";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
 import { ReportDialog } from "../components/ReportDialog";
 
-const Player = lazy(() => import("../components/Player"));
+const Player = lazy(loadPlayer);
 
 function submitOnModEnter(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
   if (e.repeat || e.nativeEvent.isComposing) return;
@@ -204,6 +205,10 @@ export default function Watch() {
   const [altURL, setAltURL] = useState("");
   const [altError, setAltError] = useState("");
   const [altBusy, setAltBusy] = useState(false);
+
+  useEffect(() => {
+    preloadVideoPlayer();
+  }, []);
 
   useEffect(() => {
     let alive = true;

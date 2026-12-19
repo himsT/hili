@@ -3,18 +3,14 @@ import { Link } from "react-router-dom";
 import { FileText, Play } from "lucide-react";
 import type { FeedVideo } from "../lib/api";
 import { formatDuration, formatViews } from "../lib/format";
+import { preloadRoute, preloadVideoPlayer } from "../lib/preload";
 
 type Props = {
   video: FeedVideo;
+  priority?: boolean;
 };
 
-let playerPrefetch: Promise<unknown> | null = null;
-
-function prefetchPlayer() {
-  if (!playerPrefetch) playerPrefetch = import("./Player");
-}
-
-export function VideoCard({ video }: Props) {
+export function VideoCard({ video, priority = false }: Props) {
   const [imageFailed, setImageFailed] = useState(false);
   const isText = video.content_type === "text";
   const isPost = video.content_type !== "video";
@@ -34,10 +30,16 @@ export function VideoCard({ video }: Props) {
         to={`/v/${video.id}`}
         className="video-card-link"
         onMouseEnter={() => {
-          if (video.content_type === "video") prefetchPlayer();
+          preloadRoute(`/v/${video.id}`);
+          if (video.content_type === "video") preloadVideoPlayer();
         }}
         onFocus={() => {
-          if (video.content_type === "video") prefetchPlayer();
+          preloadRoute(`/v/${video.id}`);
+          if (video.content_type === "video") preloadVideoPlayer();
+        }}
+        onTouchStart={() => {
+          preloadRoute(`/v/${video.id}`);
+          if (video.content_type === "video") preloadVideoPlayer();
         }}
       >
         <div className={isText ? "thumb thumb-doc" : "thumb"}>
@@ -50,7 +52,8 @@ export function VideoCard({ video }: Props) {
             <img
               src={video.cover_url}
               alt=""
-              loading="lazy"
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : undefined}
               decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setImageFailed(true)}

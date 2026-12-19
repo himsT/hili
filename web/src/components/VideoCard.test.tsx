@@ -41,6 +41,17 @@ describe("VideoCard", () => {
     expect(img?.getAttribute("decoding")).toBe("async");
   });
 
+  it("marks above-the-fold covers as high priority", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <VideoCard video={base} priority />
+      </MemoryRouter>,
+    );
+    const img = container.querySelector("img");
+    expect(img?.getAttribute("loading")).toBe("eager");
+    expect(img?.getAttribute("fetchpriority")).toBe("high");
+  });
+
   it("shows a document placeholder for text posts", () => {
     const { container } = renderCard({
       ...base,

@@ -5,6 +5,7 @@ import { ApiError, request, type RankItem } from "../lib/api";
 import { formatViews } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
+import { LoadError } from "../components/Feedback";
 
 type Board = "local" | "total";
 
@@ -32,6 +33,7 @@ export default function Rank() {
   const [halfLife, setHalfLife] = useState(7);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   const [expanded, setExpanded] = useState<number | null>(null);
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function Rank() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reloadTick]);
 
   const items = board === "local" ? local : total;
   const max = items.reduce(
@@ -121,7 +123,13 @@ export default function Rank() {
         </div>
       )}
 
-      {!loading && error && <p className="error-text">{error}</p>}
+      {!loading && error && (
+        <LoadError
+          title="没能读到排行"
+          message={error}
+          onRetry={() => setReloadTick((v) => v + 1)}
+        />
+      )}
 
       {!loading && !error && items.length === 0 && (
         <div className="empty-block">
@@ -141,7 +149,14 @@ export default function Rank() {
                 <span className="rank-num">{String(index + 1).padStart(2, "0")}</span>
                 <Link to={`/v/${item.id}`} className="rank-thumb" aria-label={`${item.title} 封面`}>
                   {item.cover_url ? (
-                    <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                    <img
+                      src={item.cover_url}
+                      alt=""
+                      loading={index < 3 ? "eager" : "lazy"}
+                      fetchPriority={index < 3 ? "high" : undefined}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                    />
                   ) : (
                     <span className="rank-thumb-empty">{thumbLabel(item)}</span>
                   )}

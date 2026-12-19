@@ -29,6 +29,8 @@ type Counts = {
   notifications: number | null;
 };
 
+type CountKey = keyof Counts;
+
 const emptyCounts: Counts = {
   history: null,
   favorites: null,
@@ -47,11 +49,15 @@ export default function Me() {
   useDocumentTitle("我的");
   const { current, profileId } = useSession();
   const [counts, setCounts] = useState<Counts>(emptyCounts);
+  const [failedCounts, setFailedCounts] = useState<Set<CountKey>>(new Set());
   const [recent, setRecent] = useState<ContinueItem[]>([]);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     if (!current) return;
     let alive = true;
+    setCounts(emptyCounts);
+    setFailedCounts(new Set());
     const opts = { token: current.token, profileId };
     Promise.allSettled([
       request<{ total: number }>("/api/me/history?page=1&page_size=1", opts),
@@ -72,6 +78,13 @@ export default function Me() {
       const messages = value<{ items: ConversationSummary[]; unread: number }>(3);
       const notifications = value<{ count: number }>(4);
       const continueResult = value<{ items: ContinueItem[] }>(5);
+      const failed = new Set<CountKey>();
+      if (results[0].status === "rejected") failed.add("history");
+      if (results[1].status === "rejected") failed.add("favorites");
+      if (results[2].status === "rejected") failed.add("likes");
+      if (results[3].status === "rejected") failed.add("messages");
+      if (results[4].status === "rejected") failed.add("notifications");
+      setFailedCounts(failed);
       setCounts({
         history: history?.total ?? null,
         favorites: favorites?.total ?? null,
@@ -84,7 +97,9 @@ export default function Me() {
     return () => {
       alive = false;
     };
-  }, [current, profileId]);
+    // Depend on the token and UID so a refreshed session object does not retrigger the load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.token, current?.account.uid, profileId, reloadTick]);
 
   if (!current) return null;
   const account = current.account;
@@ -96,53 +111,48 @@ export default function Me() {
       : "未验证"
     : "未填写";
 
+  const countHint = (key: CountKey, text: (value: number) => string) => {
+    if (failedCounts.has(key)) return "暂时读不到";
+    if (counts[key] === null) return "正在读取";
+    return text(counts[key] as number);
+  };
   const metrics = [
     {
       to: "/history",
       label: "观看历史",
-      hint: counts.history === null ? "正在读取" : `${counts.history} 条记录`,
-      value: counts.history,
+      hint: countHint("history", (v) => `${v} 条记录`),
+      value: failedCounts.has("history") ? null : counts.history,
       icon: HistoryIcon,
     },
     {
       to: "/library?kind=favorite",
       label: "收藏",
-      hint: counts.favorites === null ? "正在读取" : `${counts.favorites} 条收藏`,
-      value: counts.favorites,
+      hint: countHint("favorites", (v) => `${v} 条收藏`),
+      value: failedCounts.has("favorites") ? null : counts.favorites,
       icon: Star,
     },
     {
       to: "/library?kind=like",
       label: "点赞",
-      hint: counts.likes === null ? "正在读取" : `${counts.likes} 条喜欢`,
-      value: counts.likes,
+      hint: countHint("likes", (v) => `${v} 条喜欢`),
+      value: failedCounts.has("likes") ? null : counts.likes,
       icon: ThumbsUp,
     },
     {
       to: "/messages",
       label: "私信",
-      hint:
-        counts.messages === null
-          ? "正在读取"
-          : counts.messages > 0
-            ? `${counts.messages} 条未读`
-            : "没有未读",
-      value: counts.messages,
+      hint: countHint("messages", (v) => (v > 0 ? `${v} 条未读` : "没有未读")),
+      value: failedCounts.has("messages") ? null : counts.messages,
       icon: Mail,
-      alert: (counts.messages ?? 0) > 0,
+      alert: !failedCounts.has("messages") && (counts.messages ?? 0) > 0,
     },
     {
       to: "/notifications",
       label: "通知",
-      hint:
-        counts.notifications === null
-          ? "正在读取"
-          : counts.notifications > 0
-            ? `${counts.notifications} 条未读`
-            : "都看过了",
-      value: counts.notifications,
+      hint: countHint("notifications", (v) => (v > 0 ? `${v} 条未读` : "都看过了")),
+      value: failedCounts.has("notifications") ? null : counts.notifications,
       icon: Bell,
-      alert: (counts.notifications ?? 0) > 0,
+      alert: !failedCounts.has("notifications") && (counts.notifications ?? 0) > 0,
     },
   ];
 
@@ -191,6 +201,19 @@ export default function Me() {
           </div>
         </div>
       </section>
+
+      {failedCounts.size > 0 && (
+        <div className="me-load-note" role="status">
+          <span>部分概览数据没有读到。</span>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => setReloadTick((v) => v + 1)}
+          >
+            重新读取
+          </button>
+        </div>
+      )}
 
       <section className="me-metrics" aria-label="内容概览">
         {metrics.map(({ to, label, hint, value, icon: Icon, alert }) => (

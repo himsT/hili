@@ -907,8 +907,8 @@ export default function Space() {
                   ) : (
                     <>
                       <div className="video-grid">
-                        {postItems.map((v) => (
-                          <VideoCard key={v.id} video={v} />
+                        {postItems.map((v, index) => (
+                          <VideoCard key={v.id} video={v} priority={index < 4} />
                         ))}
                       </div>
                       {postItems.length < video_count && (

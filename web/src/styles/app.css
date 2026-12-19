@@ -6475,6 +6475,20 @@
   height: 38px;
 }
 
+.me-load-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
 .me-metrics {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -23,6 +23,7 @@ import { useSession } from "../lib/session";
 import { Avatar } from "./ui";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { UNREAD_REFRESH_EVENT } from "../lib/unread";
+import { preloadRoute } from "../lib/preload";
 
 export function BrandMark({ name }: { name: string }) {
   return <span className="brand-mark">{[...name][0] ?? "H"}</span>;
@@ -305,6 +306,26 @@ export function Shell({ children }: { children: ReactNode }) {
     };
   }, [current, profileId, location.pathname]);
 
+  useEffect(() => {
+    const run = () => {
+      const routes = current
+        ? ["/rank", "/publish", "/messages", "/me", "/settings"]
+        : ["/rank", "/about"];
+      routes.forEach(preloadRoute);
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(run, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(run, 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.account.uid]);
+
   const searchItems = query.trim()
     ? suggestions.map((item) => item.title)
     : recent;
@@ -317,6 +338,11 @@ export function Shell({ children }: { children: ReactNode }) {
     { to: "/messages", label: "私信", icon: Mail, badge: messageUnread },
     { to: "/me", label: "我的", icon: UserRound },
   ];
+  const preloadLink = (to: string) => ({
+    onMouseEnter: () => preloadRoute(to),
+    onFocus: () => preloadRoute(to),
+    onTouchStart: () => preloadRoute(to),
+  });
   const meActive =
     location.pathname.startsWith("/me") ||
     location.pathname.startsWith("/settings") ||
@@ -349,6 +375,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className="rail-link"
                 data-active={active}
                 aria-current={active ? "page" : undefined}
+                {...preloadLink(to)}
               >
                 <span className="rail-icon">
                   <Icon size={19} strokeWidth={1.5} />
@@ -360,7 +387,7 @@ export function Shell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="rail-spacer" />
-        <Link to="/settings" className="rail-avatar" aria-label="账号设置">
+        <Link to="/settings" className="rail-avatar" aria-label="账号设置" {...preloadLink("/settings")}>
           {current ? <Avatar name={current.account.username} size={32} /> : <UserRound size={16} />}
         </Link>
       </aside>
@@ -494,13 +521,15 @@ export function Shell({ children }: { children: ReactNode }) {
               <button
                 className="icon-btn bell-btn"
                 onClick={() => navigate("/notifications")}
+                onMouseEnter={() => preloadRoute("/notifications")}
+                onFocus={() => preloadRoute("/notifications")}
                 aria-label="通知"
               >
                 <Bell size={18} strokeWidth={1.7} />
                 {unread > 0 && <span className="bell-dot">{unread > 99 ? "99+" : unread}</span>}
               </button>
             )}
-            <Link to="/publish" className="btn btn-primary topbar-publish">
+            <Link to="/publish" className="btn btn-primary topbar-publish" {...preloadLink("/publish")}>
               <Plus size={15} strokeWidth={1.8} />
               投稿
             </Link>
@@ -602,6 +631,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
+                      {...preloadLink("/history")}
                     >
                       <HistoryIcon size={15} strokeWidth={1.7} />
                       <span>观看历史</span>
@@ -611,6 +641,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
+                      {...preloadLink("/library")}
                     >
                       <Star size={15} strokeWidth={1.7} />
                       <span>我的收藏</span>
@@ -620,6 +651,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
+                      {...preloadLink("/about")}
                     >
                       <Info size={15} strokeWidth={1.7} />
                       <span>关于本站</span>
@@ -640,6 +672,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       role="menuitem"
                       className="account-menu-item"
                       onClick={() => setMenuOpen(false)}
+                      {...preloadLink("/settings")}
                     >
                       <SettingsIcon size={15} strokeWidth={1.7} />
                       <span>账号设置</span>

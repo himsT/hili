@@ -370,9 +370,9 @@ export default function Library() {
 
       {items.length > 0 && (
         <div className="video-grid">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <div className="library-card" key={item.id}>
-              <VideoCard video={item} />
+              <VideoCard video={item} priority={index < 4} />
               {kind === "favorite" && (
                 <select
                   className="group-select"

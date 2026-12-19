@@ -28,6 +28,17 @@
 ### 核心操作反馈
 
 - [x] 收藏移动分组防连点：收藏/点赞页的分组下拉在请求进行中禁用，同步 ref 拦住同一稿件的重复移动，失败保留原有“移动分组失败，请重试”提示，成功后弹出“已移出分组 / 已移动到新分组”轻提示。验收：`Library.test.tsx` 新增挂起请求期间下拉禁用、二次修改不发请求、成功后更新下拉值和提示回归；前端测试共 29 文件 81 项。
+- [x] “我的”页概览失败可恢复：每项计数独立记录失败状态，失败项显示“暂时读不到”而不是永久“正在读取”，页面显示“部分概览数据没有读到。”提示和“重新读取”按钮；重试会回到读取中并刷新全部计数。`Me.test.tsx` 新增失败提示、点击重试并恢复 7 条历史的回归。
+- [x] 排行榜加载失败可重试：排行页接入统一 `LoadError` 和重试请求号，失败不再只有一行红色文字；`Rank.test.tsx` 新增失败后点击重试恢复榜单的回归。
+
+## 加载速度优化
+
+- [x] 首屏会话请求并行：`SessionProvider` 启动时把 `/api/site` 和已登录账号的 `/api/me` 用 `Promise.all` 并行发出，不再串行等待两次往返后再渲染；Chrome 拦截两者各延迟 350ms 实测请求开始时间差 2ms，页面在单次往返量级内完成首屏。
+- [x] 首页路由改为同步引入：`Home` 不再经过 lazy 动态分包，构建产物不再生成单独的 Home chunk，省掉 `index.html → 主包 → 会话就绪 → Home chunk → 列表接口` 中的一次额外请求；Vite 构建确认 `assets/Home-*.js` 消失。
+- [x] 路由预取与空闲预加载：新增 `lib/preload.ts`，Shell 主导航、顶部投稿、通知铃铛、账号菜单常用链接在 `mouseenter` / `focus` / `touchstart` 时预取目标路由 chunk；登录后空闲时预加载排行/投稿/私信/我的/设置，游客预加载排行/关于，并尊重 `navigator.connection.saveData`。视频卡片悬停/聚焦/触碰同时预取 Watch 路由和播放器 chunk。验收：`preload.test.ts` 覆盖路径到 chunk 映射；Chrome 实测空闲后常见 chunk 已缓存，点击排行约 196ms 显示标题。
+- [x] 播放页播放器提前并行加载：`Watch` 复用 `loadPlayer` 共用 promise，进入播放页即与 `/api/videos/:id` 详情请求并行预取 Player chunk，不再等详情返回和 lazy 渲染后才发起；Chrome 拦截详情延迟 700ms 实测 Player chunk 在详情响应前已开始请求。
+- [x] 首屏封面优先级：`VideoCard` 新增 `priority`，首页/收藏/空间前 4 张卡片和首页“继续观看”首张用 `loading="eager"` + `fetchPriority="high"`，后续仍懒加载；榜单前三封面同样高优先级。`VideoCard.test.tsx` 新增 eager/high 断言；Chrome 路由模拟 6 张卡片确认前 4 高优先、后 2 懒加载；前端测试共 30 文件 85 项。
+- [x] `/api/site` 避免每次建站检查都查账号表：`SetupRequired` 先读缓存中的 `setup_completed`，已完成站点直接返回不再执行 `SELECT count(*) FROM accounts`，仅未完成或首次建站时查询；全量 Go 测试与建站 e2e 保持通过。
 
 ## P0 下一批：先把现有链路验完
 

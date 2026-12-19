@@ -23,16 +23,18 @@ type SetupInput struct {
 }
 
 func (a *App) SetupRequired(ctx context.Context) (bool, error) {
+	// completed sites are cached in settings, avoiding an accounts count on
+	// every page boot. The count is only needed before the first setup.
+	var done bool
+	if err := a.SiteSetting(ctx, "setup_completed", &done); err == nil && done {
+		return false, nil
+	}
 	var count int
 	if err := a.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM accounts`).Scan(&count); err != nil {
 		return false, err
 	}
 	if count > 0 {
 		return false, nil
-	}
-	var done bool
-	if err := a.SiteSetting(ctx, "setup_completed", &done); err != nil {
-		return false, err
 	}
 	return !done, nil
 }
