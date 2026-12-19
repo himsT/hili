@@ -56,6 +56,7 @@ export function ReportDialog({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="写清楚问题，最多 500 字"
+            aria-label="举报原因"
             maxLength={500}
             rows={4}
             autoFocus

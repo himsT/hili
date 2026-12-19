@@ -808,6 +808,7 @@ export default function Watch() {
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 placeholder={`回复 ${c.author_name}`}
+                aria-label="回复内容"
                 maxLength={1000}
                 rows={2}
                 autoFocus
