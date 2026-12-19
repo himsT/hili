@@ -280,6 +280,8 @@
 
 - **举报和评论回复输入框没有可访问名称。** 390 触控模拟下打开视频举报弹窗时，原因 textarea 只有 placeholder，没有 label 或 aria-label；评论回复 textarea 同样只有动态 placeholder。现在分别补“举报原因”和“回复内容”。Chrome 复扫举报弹窗、表情选择器、空间编辑弹窗和设置页均为 0 个未命名字段/控件；临时创建一条评论打开回复框确认 `aria-label="回复内容"`、自动聚焦正常，测试评论已删除。
 
+- **登录回跳丢查询参数且被守卫覆盖。** App 的未登录跳转只拼 `location.pathname`，`/library?kind=like` 登录后会变成收藏页；同时登录成功后 `current` 更新先触发“已登录访问登录页回首页”的守卫，和 Login 的 `navigate(next)` 竞争，实测要求回 `/library?kind=like` 却落到 `/`。现在未登录跳转带完整 pathname+search+hash，已登录 Auth 守卫也读取 `next` 并用新增的 `safeNextPath` 校验（要求单斜杠开头、拒绝外部地址/`//`/反斜杠/控制字符）；Login 同样使用该函数。新增 `lib/next.test.ts` 覆盖正常回跳路径和恶意目标。Chrome 实测登录后正确回到 `/library?kind=like` 显示点赞，未登录观看页点登录保留 `t=2&comment=9`，已登录访问 `/login?next=/%5Cexample.test` 回落首页；单元测试 15 项全部通过。
+
 ## 仍然存在的风险
 
 ### 高

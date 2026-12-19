@@ -6,14 +6,14 @@ import { useSession } from "../lib/session";
 import { AuthFrame } from "../components/AuthFrame";
 import { ErrorLine } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
+import { safeNextPath } from "../lib/next";
 
 export default function Login() {
   const { login, site } = useSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const adding = params.get("add") === "1";
-  const rawNext = params.get("next") ?? "/";
-  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  const next = safeNextPath(params.get("next"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);

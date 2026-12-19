@@ -97,6 +97,8 @@ export default function Watch() {
   const [searchParams] = useSearchParams();
   const startTime = Math.max(0, Number(searchParams.get("t") ?? 0) || 0);
   const targetComment = Math.max(0, Number(searchParams.get("comment") ?? 0) || 0);
+  const searchQuery = searchParams.toString();
+  const returnPath = `/v/${id}${searchQuery ? `?${searchQuery}` : ""}`;
   const { current, profileId, setAccount } = useSession();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<VideoDetail | null>(null);
@@ -468,7 +470,7 @@ export default function Watch() {
 
   async function react(type: "like" | "favorite" | "coin" | "share") {
     if (!current) {
-      navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+      navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
     try {
@@ -507,7 +509,7 @@ export default function Watch() {
 
   async function hideVideo() {
     if (!current) {
-      navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+      navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
     try {
@@ -584,7 +586,7 @@ export default function Watch() {
 
   async function toggleCommentLike(comment: Comment) {
     if (!current) {
-      navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+      navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
     try {
@@ -919,7 +921,7 @@ export default function Watch() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!current) {
-                  navigate(`/login?next=${encodeURIComponent(`/v/${video.id}`)}`);
+                  navigate(`/login?next=${encodeURIComponent(returnPath)}`);
                   return;
                 }
                 const content = danmakuText.trim();
@@ -1256,7 +1258,7 @@ export default function Watch() {
               <div className="comment-login">
                 <span>登录后可以点赞、评论和收藏。</span>
                 <Link
-                  to={`/login?next=${encodeURIComponent(`/v/${video.id}`)}`}
+                  to={`/login?next=${encodeURIComponent(returnPath)}`}
                   className="btn"
                 >
                   去登录

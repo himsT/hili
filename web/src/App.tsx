@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useSession } from "./lib/session";
 import { Shell } from "./components/Shell";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { safeNextPath } from "./lib/next";
 
 const Setup = lazy(() => import("./pages/Setup"));
 const Login = lazy(() => import("./pages/Login"));
@@ -64,11 +65,18 @@ export default function App() {
   const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   if (!current && !isPublic) {
-    return <Navigate to={`/login${location.pathname === "/" ? "" : `?next=${encodeURIComponent(location.pathname)}`}`} replace />;
+    const nextPath = `${location.pathname}${location.search}${location.hash}`;
+    return (
+      <Navigate
+        to={`/login${location.pathname === "/" && !location.search && !location.hash ? "" : `?next=${encodeURIComponent(nextPath)}`}`}
+        replace
+      />
+    );
   }
 
   if (current && (location.pathname === "/login" || location.pathname === "/register") && !addingAccount) {
-    return <Navigate to="/" replace />;
+    const next = safeNextPath(new URLSearchParams(location.search).get("next"));
+    return <Navigate to={next} replace />;
   }
 
   return (
