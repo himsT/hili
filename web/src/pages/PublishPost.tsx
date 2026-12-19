@@ -35,7 +35,12 @@ export default function PublishPost() {
   const { current, profileId } = useSession();
   const navigate = useNavigate();
   const { id } = useParams();
-  const editID = id ? Number(id) : null;
+  const parsedEditID = id ? Number(id) : null;
+  const editID =
+    parsedEditID !== null && Number.isInteger(parsedEditID) && parsedEditID > 0
+      ? parsedEditID
+      : null;
+  const invalidEditID = id !== undefined && editID === null;
   const [type, setType] = useState<PostType>("text");
   const [title, setTitle] = useState("");
   const [cover, setCover] = useState("");
@@ -45,10 +50,15 @@ export default function PublishPost() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Video | null>(null);
-  const [loading, setLoading] = useState(editID !== null);
+  const [loading, setLoading] = useState(editID !== null || invalidEditID);
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
+    if (invalidEditID) {
+      setLoading(false);
+      setLoadError("稿件 ID 无效");
+      return;
+    }
     if (!editID || !current) return;
     let alive = true;
     setLoading(true);
@@ -76,7 +86,7 @@ export default function PublishPost() {
     return () => {
       alive = false;
     };
-  }, [editID, current, profileId]);
+  }, [editID, invalidEditID, current, profileId]);
 
   if (!current) return null;
 
@@ -166,9 +176,9 @@ export default function PublishPost() {
         </div>
         <ErrorLine>{loadError}</ErrorLine>
         <p>
-          <Link to={`/v/${editID}`} className="btn btn-quiet">
+          <Link to={invalidEditID ? "/publish/post" : `/v/${editID}`} className="btn btn-quiet">
             <ArrowLeft size={14} strokeWidth={1.7} />
-            返回详情
+            {invalidEditID ? "去写一篇" : "返回详情"}
           </Link>
         </p>
       </div>

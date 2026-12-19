@@ -337,6 +337,8 @@
 
 - **敏感账号接口缺少限流。** 修改邮箱和修改密码都会校验当前密码（argon2id），重发验证邮件会触发发信，但 `/api/me/email`、`/api/me/password`、`/api/me/verify-email/resend` 之前没有独立限流。现在分别挂 `rateLimit(..., 5)`，超限返回 429/`Retry-After: 60`；实测登录后连续调用 `resend` 前 5 次返回 400 `email_missing`，第 6 次返回 429 `rate_limited`。Go 测试通过。
 
+- **非法编辑地址永久停在读取中。** `/publish/post/abc` 原来得到 `editID=NaN`，effect 提前返回但 `loading` 保持 true，页面永远显示“正在读取稿件”。现在校验编辑 ID 必须是正整数，非法时退出加载态并显示“稿件 ID 无效”，返回链接指向 `/publish/post` 而不是 `/v/NaN`。Chrome 实测 `/publish/post/abc` 显示错误提示和“去写一篇”链接，无控制台错误。
+
 ## 仍然存在的风险
 
 ### 高
