@@ -99,7 +99,7 @@ export default function Watch() {
   const targetComment = Math.max(0, Number(searchParams.get("comment") ?? 0) || 0);
   const searchQuery = searchParams.toString();
   const returnPath = `/v/${id}${searchQuery ? `?${searchQuery}` : ""}`;
-  const { current, profileId, setAccount } = useSession();
+  const { current, profileId, setAccount, refresh } = useSession();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<VideoDetail | null>(null);
   const [error, setError] = useState("");
@@ -115,6 +115,8 @@ export default function Watch() {
   const [danmakuBlockWords, setDanmakuBlockWords] = useState("");
   const [danmakuSettingsOpen, setDanmakuSettingsOpen] = useState(false);
   const opacityTimer = useRef<number | null>(null);
+  const danmakuSaveQueue = useRef<Record<string, unknown>>({});
+  const danmakuSavePromise = useRef<Promise<void> | null>(null);
   const [danmakuText, setDanmakuText] = useState("");
   const [danmakuBusy, setDanmakuBusy] = useState(false);
   const [danmakuListOpen, setDanmakuListOpen] = useState(false);
@@ -750,19 +752,36 @@ export default function Watch() {
     }
   }
 
-  async function saveDanmakuSettings(patch: Record<string, unknown>) {
-    if (!current) return;
-    try {
-      const data = await request<{ account: Account }>("/api/me/settings", {
-        method: "PATCH",
-        token: current.token,
-        profileId,
-        body: patch,
-      });
-      setAccount(data.account);
-    } catch (err) {
-      setActionNote(err instanceof ApiError ? err.message : "弹幕设置保存失败");
+  function saveDanmakuSettings(patch: Record<string, unknown>) {
+    if (!current) return Promise.resolve();
+    const token = current.token;
+    danmakuSaveQueue.current = { ...danmakuSaveQueue.current, ...patch };
+    if (!danmakuSavePromise.current) {
+      danmakuSavePromise.current = (async () => {
+        try {
+          while (Object.keys(danmakuSaveQueue.current).length > 0) {
+            const body = danmakuSaveQueue.current;
+            danmakuSaveQueue.current = {};
+            const data = await request<{ account: Account }>("/api/me/settings", {
+              method: "PATCH",
+              token,
+              profileId,
+              body,
+            });
+            if (Object.keys(danmakuSaveQueue.current).length === 0) {
+              setAccount(data.account);
+            }
+          }
+        } catch (err) {
+          danmakuSaveQueue.current = {};
+          setActionNote(err instanceof ApiError ? err.message : "弹幕设置保存失败");
+          void refresh();
+        } finally {
+          danmakuSavePromise.current = null;
+        }
+      })();
     }
+    return danmakuSavePromise.current;
   }
 
   function toggleDanmaku() {
