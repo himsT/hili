@@ -40,7 +40,9 @@ export default function Notifications() {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [readingAll, setReadingAll] = useState(false);
   const [error, setError] = useState("");
+  const readAllRequest = useRef(0);
   const accountUIDRef = useRef(current?.account.uid ?? 0);
   accountUIDRef.current = current?.account.uid ?? 0;
   const profileRef = useRef(profileId);
@@ -53,6 +55,8 @@ export default function Notifications() {
     setItems([]);
     setTotal(0);
     setUnread(0);
+    readAllRequest.current += 1;
+    setReadingAll(false);
   }, [accountUID, profileId]);
 
   useEffect(() => {
@@ -127,16 +131,24 @@ export default function Notifications() {
   }
 
   async function readAll() {
-    if (!current || unread === 0) return;
+    if (!current || unread === 0 || readingAll) return;
     const targetAccount = current.account.uid;
     const targetProfile = profileId;
+    const requestID = ++readAllRequest.current;
+    setReadingAll(true);
     try {
       await request("/api/notifications/read-all", {
         method: "POST",
         token: current.token,
         profileId,
       });
-      if (accountUIDRef.current !== targetAccount || profileRef.current !== targetProfile) return;
+      if (
+        requestID !== readAllRequest.current ||
+        accountUIDRef.current !== targetAccount ||
+        profileRef.current !== targetProfile
+      ) {
+        return;
+      }
       if (filter === "unread") {
         setItems([]);
         setTotal(0);
@@ -147,6 +159,8 @@ export default function Notifications() {
       refreshUnreadBadges();
     } catch {
       // keep the state
+    } finally {
+      if (requestID === readAllRequest.current) setReadingAll(false);
     }
   }
 
@@ -177,9 +191,9 @@ export default function Notifications() {
               未读
             </button>
           </div>
-          <button className="btn btn-quiet" onClick={readAll} disabled={unread === 0}>
+          <button className="btn btn-quiet" onClick={readAll} disabled={unread === 0 || readingAll}>
             <CheckCheck size={14} strokeWidth={1.7} />
-            全部已读
+            {readingAll ? "处理中" : "全部已读"}
           </button>
         </div>
       </div>

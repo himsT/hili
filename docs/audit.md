@@ -399,6 +399,8 @@
 
 - **除评论和通知外，多处分页仍只按时间排序。** 同一事务或同一秒写入的多条观看历史、收藏、分组、私信会话、举报、日志、触发规则、空间投稿、弹幕、备用源和站点地图在没有次级排序键时，翻页可能重复或漏项。现在统一补稳定兜底：历史/继续观看 `video_id DESC`，收藏 `e.id DESC`，分组 `g.id ASC`，私信会话 `c.id DESC`，举报/日志/审计导出/触发规则/空间投稿/站点地图 `id DESC`，画像/备用源/弹幕 `id ASC`，会话 `created_at DESC, id DESC`；Go `internal/app` 和 `internal/api` 测试通过。
 
+- **举报提交和通知全部已读缺少同步防重复。** 举报表单按状态禁用按钮但连续 submit 仍可能进入两次请求；“全部已读”在请求期间按钮可用，连续点击会发多次 POST，切账号后旧响应还可能清空新账号未读列表。现在 `ReportDialog` 增加 `submitBusy` ref，重复 submit 直接忽略；`Notifications` 增加 `readingAll` 状态、`readAllRequest` 请求号，请求中按钮禁用并显示“处理中”，返回时同时校验账号、画像和请求号。新增 `ReportDialog.test.tsx` 覆盖重复提交只发一次、请求体和关闭回调；`Notifications.test.tsx` 首屏全部已读用例补连续点击只发一次请求的断言；前端测试共 20 文件 40 项。
+
 ## 仍然存在的风险
 
 ### 高

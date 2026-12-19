@@ -80,6 +80,7 @@ describe("Notifications page", () => {
   it("does not mark the new account read when an old read-all request finishes", async () => {
     const readAll = deferred<unknown>();
     let readAllToken = "";
+    let readAllCalls = 0;
     mockedRequest.mockImplementation((path: string, opts?: { method?: string; token?: string }) => {
       if (path.startsWith("/api/notifications?") && opts?.token === "token-a") {
         return Promise.resolve({ items: [notification(1, "bob")], unread: 1, total: 1 });
@@ -88,6 +89,7 @@ describe("Notifications page", () => {
         return Promise.resolve({ items: [notification(2, "dave")], unread: 1, total: 1 });
       }
       if (path === "/api/notifications/read-all" && opts?.method === "POST") {
+        readAllCalls += 1;
         readAllToken = opts.token ?? "";
         return readAll.promise;
       }
@@ -97,7 +99,9 @@ describe("Notifications page", () => {
     const view = renderPage();
     expect(await screen.findByText("bob")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /全部已读/ }));
+    fireEvent.click(screen.getByRole("button", { name: /处理中|全部已读/ }));
     await waitFor(() => expect(readAllToken).toBe("token-a"));
+    expect(readAllCalls).toBe(1);
 
     session.current = { token: "token-b", account: { uid: 2, username: "dave" } };
     session.profileId = "profile-b";

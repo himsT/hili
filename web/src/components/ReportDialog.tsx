@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Flag } from "lucide-react";
 import { ApiError, request } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -18,10 +18,12 @@ export function ReportDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const submitBusy = useRef(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!current || !reason.trim()) return;
+    if (!current || !reason.trim() || submitBusy.current) return;
+    submitBusy.current = true;
     setBusy(true);
     setError("");
     try {
@@ -35,6 +37,7 @@ export function ReportDialog({
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "提交失败");
     } finally {
+      submitBusy.current = false;
       setBusy(false);
     }
   }
