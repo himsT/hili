@@ -25,6 +25,7 @@ const Messages = lazy(() => import("./pages/Messages"));
 const Me = lazy(() => import("./pages/Me"));
 const Publish = lazy(() => import("./pages/Publish"));
 const PublishPost = lazy(() => import("./pages/PublishPost"));
+const EditVideo = lazy(() => import("./pages/EditVideo"));
 const Watch = lazy(() => import("./pages/Watch"));
 const Space = lazy(() => import("./pages/Space"));
 const About = lazy(() => import("./pages/About"));
@@ -121,6 +122,14 @@ export default function App() {
         element={
           <Shell>
             <PublishPost />
+          </Shell>
+        }
+      />
+      <Route
+        path="/publish/video/:id"
+        element={
+          <Shell>
+            <EditVideo />
           </Shell>
         }
       />

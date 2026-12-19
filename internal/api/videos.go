@@ -218,6 +218,49 @@ func (s *Server) updatePost(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"video": video})
 }
 
+func (s *Server) videoManageDraft(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	acc := currentAccount(c)
+	draft, err := s.App.VideoDraft(c.Request.Context(), acc.UID, id)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"video": draft})
+}
+
+func (s *Server) updateVideoMeta(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Title       string `json:"title"`
+		CoverURL    string `json:"cover_url"`
+		Description string `json:"description"`
+		AuthorName  string `json:"author_name"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	acc := currentAccount(c)
+	draft, err := s.App.UpdateVideoMeta(c.Request.Context(), acc.ID, acc.UID, currentProfile(c), id,
+		app.VideoMetaInput{
+			Title:       body.Title,
+			CoverURL:    body.CoverURL,
+			Description: body.Description,
+			AuthorName:  body.AuthorName,
+		}, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"video": draft})
+}
+
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))

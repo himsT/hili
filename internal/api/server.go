@@ -90,6 +90,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	interactions.POST("/:id/reactions", s.react)
 	interactions.POST("/:id/not-interested", s.markNotInterested)
 	interactions.GET("/:id/viewer", s.viewerState)
+	interactions.GET("/:id/manage", s.videoManageDraft)
+	interactions.PATCH("/:id/manage", s.updateVideoMeta)
 	interactions.POST("/:id/comments", s.postComment)
 	interactions.POST("/:id/danmaku", s.sendDanmaku)
 	interactions.POST("/:id/watch", s.saveWatch)

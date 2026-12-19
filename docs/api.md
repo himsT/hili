@@ -896,6 +896,44 @@ X-Api-Key2: hk1_...
 
 把已关注的用户移到关注分组，同样接受 `null`。
 
+### `GET /api/videos/:id/manage`
+
+需要 Bearer 令牌、画像和已验证邮箱。仅稿件上传者可以读取自己视频稿件的可编辑信息和源平台快照字段，用于编辑页回显：
+
+```json
+{
+  "video": {
+    "id": 8,
+    "title": "本站标题",
+    "cover_url": "https://...",
+    "description": "简介",
+    "author_name": "作者",
+    "source_platform": "bilibili",
+    "source_title": "源标题",
+    "source_cover_url": "https://...",
+    "source_description": "源简介",
+    "source_author_name": "源作者"
+  }
+}
+```
+
+非上传者、文字/图文稿或不存在返回 `404`。
+
+### `PATCH /api/videos/:id/manage`
+
+需要 Bearer 令牌、画像和已验证邮箱。修改自己视频稿件的本站展示信息，请求体：
+
+```json
+{
+  "title": "新标题",
+  "cover_url": "https://...",
+  "description": "新简介",
+  "author_name": "新作者"
+}
+```
+
+标题必填且最多 200 字；封面可为空或 HTTP(S) 链接（2048 以内）；简介最多 5000 字；作者名最多 100 字。封面、简介或作者名传空字符串会回落到源平台字段。写 `video.update` 审计，返回更新后的同一结构。
+
 ### `GET /api/me/library?kind=favorite&group=all&q=&page=1&page_size=24`
 
 需要 Bearer 令牌和画像。返回当前画像收藏或点赞的公开稿件，按互动时间倒序。`kind` 为 `favorite` 或 `like`；`group` 为 `all`、`none` 或分组 ID；可选 `q` 按标题、作者或简介做字面包含搜索（`%`、`_` 按普通字符处理），可与分组筛选和分页组合。

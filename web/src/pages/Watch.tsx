@@ -1504,10 +1504,16 @@ export default function Watch() {
                 )}
                 <span className="num">{new Date(video.created_at).toLocaleDateString("zh-CN")}</span>
                 {current?.account.uid === video.uploader_uid && (
-                  <Link to={`/v/${video.id}/stats`} className="stats-link">
-                    <BarChart3 size={12} strokeWidth={1.7} />
-                    数据
-                  </Link>
+                  <>
+                    <Link to={`/publish/video/${video.id}`} className="stats-link">
+                      <Pencil size={12} strokeWidth={1.7} />
+                      编辑
+                    </Link>
+                    <Link to={`/v/${video.id}/stats`} className="stats-link">
+                      <BarChart3 size={12} strokeWidth={1.7} />
+                      数据
+                    </Link>
+                  </>
                 )}
               </div>
             </>

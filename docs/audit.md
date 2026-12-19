@@ -427,6 +427,8 @@
 
 - **视频发布的覆盖标题、封面、作者和简介没有服务端长度与 URL 校验。** 文字稿有 120 字标题、300 字简介和 HTTP(S) 封面校验，但解析发布的覆盖字段直接 `pick` 入库，超长标题或 `javascript:` 封面会被写进稿件快照，并可能进入详情头图和 Open Graph。现在抽出 `normalizePublishOverrides`，统一 trim、空值回退源信息，限制标题 200 字、简介 5000 字、作者名 100 字、封面必须是 2048 内的 HTTP(S) 链接；`PublishVideo` 在解析前校验，`PublishParsed` 在事务前再校验。`TestPublishOverridesValidation` 覆盖合法 trim、空值回退、超长和非法封面；发布页输入补 `maxLength` 和简介字数显示。
 
+- **源平台视频发布后无法再修改本站展示的标题、封面、作者和简介。** 文字/图文稿有编辑页，视频稿只有发布前的一次性覆盖；写错标题或想换封面只能重新发布。现在新增 `video_meta.go` 和 `GET/PATCH /api/videos/:id/manage`，仅稿件上传者可编辑视频稿件的四个展示字段，空封面/简介/作者回落已存源平台字段，校验和发布覆盖字段一致，并在同一 RLS 事务里写 `video.update` 审计。播放页自己的视频新增“编辑”链接，新页面 `/publish/video/:id` 提供源平台信息卡、一键恢复源信息、封面实时预览、撤销改动、未保存关闭确认和 `Ctrl/⌘ + Enter` 保存。Go `TestVideoMetaFlow` 覆盖字段保存、回落、非法值、越权和审计；`EditVideo.test.tsx` 覆盖加载保存、恢复源信息/撤销、重复提交和非法 ID；前端测试共 26 文件 59 项。
+
 ## 仍然存在的风险
 
 ### 高
