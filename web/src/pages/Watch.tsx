@@ -37,7 +37,7 @@ import {
   type ViewerState,
 } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Avatar, ErrorLine, useToast } from "../components/ui";
+import { Avatar, AvatarImage, ErrorLine, useToast } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
@@ -1619,11 +1619,19 @@ export default function Watch() {
                 {sourceCommentsError && <p className="hint">{sourceCommentsError}</p>}
                 {sourceComments.map((item) => (
                   <div className="source-comment" key={item.id}>
-                    <div className="comment-meta">
-                      <strong>{item.author}</strong>
-                      <span>
-                        {new Date(item.created_at).toLocaleString("zh-CN")} · {item.likes} 赞
-                      </span>
+                    <div className="source-comment-head">
+                      <AvatarImage
+                        className="source-comment-avatar"
+                        fallbackClassName="source-comment-avatar source-comment-avatar-fallback"
+                        name={item.author}
+                        src={item.avatar || null}
+                      />
+                      <div className="comment-meta">
+                        <strong>{item.author}</strong>
+                        <span>
+                          {new Date(item.created_at).toLocaleString("zh-CN")} · {item.likes} 赞
+                        </span>
+                      </div>
                     </div>
                     <p>{item.content}</p>
                   </div>

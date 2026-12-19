@@ -395,6 +395,8 @@
 
 - **观看历史只能看不能管理。** 用户看过的视频只能一直留在 `/history` 和首页继续观看里，不能移除单条或一键清空。现在后端新增 `RemoveWatchHistory` 和 `ClearWatchHistory`，在同一画像事务里删除 `watch_progress` 并分别写 `watch.remove` / `watch.clear` 审计，保留 `profile_events` 里的播放统计；API 增加 `DELETE /api/me/history/:id` 和 `DELETE /api/me/history`。前端历史页头部增加“清空历史”确认按钮，卡片右上角增加可访问名称的移除按钮，操作成功更新本地计数并弹出提示，账号切换后旧响应不会改动新账号；Go `TestWatchHistory` 覆盖移除、重复移除返回错误、清空计数和列表归零，新增 `History.test.tsx` 覆盖单条移除、清空和提示，前端测试共 19 文件 39 项。
 
+- **源评论作者头像接口有字段但界面没显示。** `SourceComment` 一直包含 B 站返回的 `avatar`，原页面只渲染作者名、时间和点赞数，和“源评论头像与名字最大还原”的要求差一半。现在源评论区每条改为 `AvatarImage` 头像 + 作者/时间/点赞元信息行，外链头像加载失败自动回退首字，正文缩进和元信息换行适配窄屏；没有新增接口请求，`CommentText`/评论数据逻辑不受影响。Chrome 路由模拟视频 4 源评论返回头像 URL 和空头像两条，确认头像图片和首字回退均渲染、元信息可换行、无横向溢出和控制台错误。
+
 ## 仍然存在的风险
 
 ### 高
