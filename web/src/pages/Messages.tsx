@@ -98,20 +98,24 @@ export default function Messages() {
   const formRef = useRef<HTMLFormElement | null>(null);
   const activeUIDRef = useRef(activeUID);
   activeUIDRef.current = activeUID;
+  const conversationsRequest = useRef(0);
   useDocumentTitle(thread ? `与 ${thread.user.username} 的私信` : "私信");
 
   const loadConversations = useCallback(async () => {
     if (!current) return;
+    const requestID = ++conversationsRequest.current;
     try {
       const data = await request<{ items: ConversationSummary[]; unread: number }>("/api/messages", {
         token: current.token,
         profileId,
       });
+      if (requestID !== conversationsRequest.current) return;
       setConversations(data.items ?? []);
       setUnread(data.unread ?? 0);
       setListError("");
       refreshUnreadBadges();
     } catch (err) {
+      if (requestID !== conversationsRequest.current) return;
       setListError(err instanceof ApiError ? err.message : "读取私信失败");
     }
   }, [current, profileId]);
