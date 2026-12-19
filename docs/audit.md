@@ -284,6 +284,8 @@
 
 - **投稿类型单选和数据范围页签缺键盘语义。** `/publish/post` 的类型选择有 `radiogroup/radio` 角色，但方向键不会切换且两个选项都在 Tab 顺序里；`/v/:id/stats` 的时间范围只有 `tablist` 外壳，按钮没有 `role="tab"` 和 `aria-selected`，键盘左右键无响应。现在类型单选支持方向键切换并移动焦点，未选中项退出 Tab 顺序；数据范围补完整 tab 语义和 `handleTabListKeys`。Chrome 390 实测在文字稿选项按 ArrowRight 切到图文稿、焦点跟随且封面输入出现；数据页 7 天按 ArrowRight 切到 30 天，标题变“近 30 天”，无报错。
 
+- **后台修改站点名称后界面不更新。** AdminSettings 保存后只重新加载后台配置，Shell 和 `useDocumentTitle` 使用的 Session `site` 仍是旧值，明明页面文案说“保存后立即生效”却要手动刷新。现在保存成功后调用 `reloadSite()`。Chrome 实测在 `/admin/settings` 把站点名改为“临时预览站·测”保存，侧栏站名、页面标题和输入框立即变为新值；恢复原名保存后立即回到“临时预览站”，测试过程中控制台无错误。
+
 ## 仍然存在的风险
 
 ### 高

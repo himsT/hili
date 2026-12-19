@@ -102,7 +102,7 @@ type Stats = {
 };
 
 export default function AdminSettings() {
-  const { current, profileId } = useSession();
+  const { current, profileId, reloadSite } = useSession();
   const toast = useToast();
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [dirty, setDirty] = useState<Set<string>>(new Set());
@@ -212,6 +212,7 @@ export default function AdminSettings() {
       setDirty(new Set());
       toast.show("全站设置已保存");
       await load();
+      await reloadSite();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "保存失败");
     } finally {
