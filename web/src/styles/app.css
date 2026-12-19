@@ -4576,6 +4576,11 @@
   color: var(--accent);
 }
 
+.comment-like:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .comment-delete:hover {
   color: var(--danger);
 }

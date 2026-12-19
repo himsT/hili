@@ -548,6 +548,12 @@ func (a *App) ToggleCommentLike(ctx context.Context, accountID int64, profileID 
 	}
 	defer tx.Rollback(ctx)
 
+	var locked int
+	if err := tx.QueryRow(ctx,
+		`SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE`, profileID).Scan(&locked); err != nil {
+		return false, 0, err
+	}
+
 	var videoID int64
 	err = tx.QueryRow(ctx,
 		`SELECT video_id FROM profile_comments WHERE id = $1 AND deleted_at IS NULL`, commentID).Scan(&videoID)

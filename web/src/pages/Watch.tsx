@@ -155,6 +155,7 @@ export default function Watch() {
   const danmakuRequest = useRef(0);
   const reactionBusy = useRef(false);
   const reactionRequest = useRef(0);
+  const commentLikeBusy = useRef<Set<number>>(new Set());
   const isActiveVideo = (targetID: number) =>
     Number(routeIDRef.current) === targetID && activeVideoID.current === targetID;
   useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
@@ -175,6 +176,7 @@ export default function Watch() {
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replyBusy, setReplyBusy] = useState(false);
+  const [likingComments, setLikingComments] = useState<Set<number>>(new Set());
   const [actionNote, setActionNote] = useState("");
   const [reacting, setReacting] = useState<"" | "like" | "favorite" | "coin" | "share">("");
   const [altURL, setAltURL] = useState("");
@@ -297,6 +299,8 @@ export default function Watch() {
     reactionRequest.current += 1;
     reactionBusy.current = false;
     setReacting("");
+    commentLikeBusy.current.clear();
+    setLikingComments(new Set());
     setDanmakuBusy(false);
     setDanmakuText("");
     setAltURL("");
@@ -711,6 +715,9 @@ export default function Watch() {
       navigate(`/login?next=${encodeURIComponent(returnPath)}`);
       return;
     }
+    if (commentLikeBusy.current.has(comment.id)) return;
+    commentLikeBusy.current.add(comment.id);
+    setLikingComments(new Set(commentLikeBusy.current));
     const targetID = video.id;
     try {
       const data = await request<{ liked: boolean; likes: number }>(
@@ -725,6 +732,9 @@ export default function Watch() {
       if (isActiveVideo(targetID)) {
         setCommentError(err instanceof ApiError ? err.message : "点赞失败");
       }
+    } finally {
+      commentLikeBusy.current.delete(comment.id);
+      setLikingComments(new Set(commentLikeBusy.current));
     }
   }
 
@@ -973,6 +983,7 @@ export default function Watch() {
               type="button"
               className="comment-like"
               data-active={c.liked}
+              disabled={likingComments.has(c.id)}
               onClick={() => toggleCommentLike(c)}
               aria-label={c.liked ? "取消点赞" : "点赞"}
             >

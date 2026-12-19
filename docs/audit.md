@@ -385,6 +385,8 @@
 
 - **评论区没有展示作者位置，原始规格只做到用户主页。** 账号已有手动城市和 GeoIP 的 `ip_location`，空间页会展示，但评论和回复只返回作者名与时间。现在 `Comment` 增加 `author_location`、`author_ip_location` 两个可选字段，`CommentsPage` 在拿到当页顶层评论和回复后按去重的 UID 一次查询 `accounts` 并补上位置，避免 N+1，也不改表或 definer 函数；播放页评论元信息显示手动城市和“IP 属地：...”，`comment-meta` 支持窄屏换行。Go `TestInteractionsFlow` 把作者账号设为 `location_city=杭州`、`ip_location=英国 · 英格兰 · 伦敦` 后断言评论列表返回两项位置且其它流程不变；Chrome 路由模拟评论返回位置字段后可见“杭州”和“IP 属地：英国 · 英格兰 · 伦敦”，无横向溢出或控制台错误。
 
+- **评论点赞按钮没有防重复，后端删除/插入也有竞态。** 同一评论快速双击会发两次 POST，两个事务都从删除和插入之间判断状态，可能把取消点成点赞；现在 `Watch` 用 `commentLikeBusy` Set 按评论 ID 拦截重复点击并禁用按钮，切稿清空忙碌集合；`ToggleCommentLike` 也在事务开头对当前画像行 `FOR UPDATE` 串行化。Chrome 路由拦截延迟 POST 实测同一评论连续触发两次点击只发送 1 次请求，期间按钮 disabled、数字保持 2，放行后按钮高亮并显示 5，控制台无错误；Go 评论测试通过。
+
 ## 仍然存在的风险
 
 ### 高
