@@ -1,6 +1,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CardGridSkeleton, ListRowsSkeleton, LoadError, PageLoading } from "./Feedback";
+import {
+  CardGridSkeleton,
+  FormSkeleton,
+  InlineError,
+  ListRowsSkeleton,
+  LoadError,
+  PageLoading,
+  TableSkeleton,
+} from "./Feedback";
 
 afterEach(cleanup);
 
@@ -21,6 +29,24 @@ describe("Feedback components", () => {
     render(<PageLoading />);
     expect(screen.getByRole("status", { name: "正在载入页面" })).toBeTruthy();
     expect(document.querySelectorAll(".page-loading .video-card.skeleton").length).toBe(4);
+  });
+
+  it("shows form and table skeletons with accessible names", () => {
+    const { rerender } = render(<FormSkeleton />);
+    expect(screen.getByRole("status", { name: "正在读取稿件" })).toBeTruthy();
+    expect(document.querySelectorAll(".form-skeleton-card").length).toBe(2);
+    rerender(<TableSkeleton rows={4} label="正在读取后台数据" />);
+    expect(screen.getByRole("status", { name: "正在读取后台数据" })).toBeTruthy();
+    expect(document.querySelectorAll(".table-skeleton-row").length).toBe(4);
+  });
+
+  it("renders an inline error strip with a retry action", () => {
+    const retry = vi.fn();
+    render(<InlineError message="刷新失败" onRetry={retry} busy />);
+    expect(screen.getByRole("alert").textContent).toContain("刷新失败");
+    const button = screen.getByRole("button", { name: /重试中/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(retry).not.toHaveBeenCalled();
   });
 
   it("renders an error message with a working retry action", () => {

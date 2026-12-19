@@ -10,6 +10,7 @@ import {
 import { ApiError, request, type Video } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorLine } from "../components/ui";
+import { FormSkeleton, LoadError } from "../components/Feedback";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
 
@@ -94,6 +95,7 @@ export default function PublishPost() {
   const [result, setResult] = useState<Video | null>(null);
   const [loading, setLoading] = useState(editID !== null || invalidEditID);
   const [loadError, setLoadError] = useState("");
+  const [loadTick, setLoadTick] = useState(0);
   const [draftReady, setDraftReady] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [editorTab, setEditorTab] = useState<"edit" | "preview">("edit");
@@ -205,6 +207,7 @@ export default function PublishPost() {
     if (!editID || !current) return;
     let alive = true;
     setLoading(true);
+    setLoadError("");
     request<{ post: PostDraft }>(`/api/posts/${editID}`, {
       token: current.token,
       profileId,
@@ -229,7 +232,7 @@ export default function PublishPost() {
     return () => {
       alive = false;
     };
-  }, [editID, invalidEditID, current, profileId]);
+  }, [editID, invalidEditID, current, profileId, loadTick]);
 
   if (!current) return null;
 
@@ -323,7 +326,7 @@ export default function PublishPost() {
             <h1>编辑文字或图文</h1>
           </div>
         </div>
-        <p className="hint">正在读取稿件</p>
+        <FormSkeleton label="正在读取稿件" />
       </div>
     );
   }
@@ -337,13 +340,16 @@ export default function PublishPost() {
             <h1>编辑文字或图文</h1>
           </div>
         </div>
-        <ErrorLine>{loadError}</ErrorLine>
-        <p>
+        <LoadError
+          title="没能读取稿件"
+          message={loadError}
+          onRetry={invalidEditID ? undefined : () => setLoadTick((v) => v + 1)}
+        >
           <Link to={invalidEditID ? "/publish/post" : `/v/${editID}`} className="btn btn-quiet">
             <ArrowLeft size={14} strokeWidth={1.7} />
             {invalidEditID ? "去写一篇" : "返回详情"}
           </Link>
-        </p>
+        </LoadError>
       </div>
     );
   }

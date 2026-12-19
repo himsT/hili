@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { request } from "../lib/api";
+import { ApiError, request } from "../lib/api";
 import EditVideo from "./EditVideo";
 
 vi.mock("../lib/session", () => {
@@ -33,10 +33,12 @@ const draft = {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 beforeEach(() => {
@@ -145,6 +147,33 @@ describe("EditVideo page", () => {
     expect(patches).toBe(1);
     pending.resolve({ video: { ...draft, title: "改动" } });
     expect(await screen.findByText("已保存")).toBeTruthy();
+  });
+
+  it("shows a loading skeleton and retries after a load failure", async () => {
+    const first = deferred<{ video: typeof draft }>();
+    let loads = 0;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/videos/7/manage") {
+        loads += 1;
+        if (loads === 1) return first.promise;
+        return Promise.resolve({ video: draft });
+      }
+      return Promise.resolve({});
+    });
+
+    renderAt("/publish/video/7");
+    expect(screen.getByRole("status", { name: "正在读取稿件" })).toBeTruthy();
+    expect(screen.queryByLabelText("标题")).toBeNull();
+
+    first.reject(new ApiError(503, "unavailable", "稿件服务暂不可用"));
+    expect(await screen.findByText("没能读取稿件")).toBeTruthy();
+    expect(screen.getByText("稿件服务暂不可用")).toBeTruthy();
+    expect(screen.queryByLabelText("标题")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    const title = (await screen.findByLabelText("标题")) as HTMLInputElement;
+    expect(title.value).toBe("本站标题");
+    expect(loads).toBe(2);
   });
 
   it("rejects invalid ids without calling the API", async () => {

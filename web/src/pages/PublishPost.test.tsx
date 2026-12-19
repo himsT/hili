@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { request } from "../lib/api";
+import { ApiError, request } from "../lib/api";
 import PublishPost from "./PublishPost";
 
 vi.mock("../lib/session", () => {
@@ -27,10 +27,12 @@ const mockedRequest = vi.mocked(request);
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 beforeEach(() => {
@@ -112,6 +114,49 @@ describe("PublishPost page", () => {
     fireEvent.click(screen.getByRole("tab", { name: "编辑" }));
     expect(body.hidden).toBe(false);
     expect(document.querySelector(".post-preview")).toBeNull();
+  });
+
+  it("shows a loading skeleton and retries an edit load after failure", async () => {
+    const first = deferred<{ post: Record<string, unknown> }>();
+    let loads = 0;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/posts/12") {
+        loads += 1;
+        if (loads === 1) return first.promise;
+        return Promise.resolve({
+          post: {
+            id: 12,
+            content_type: "text",
+            title: "已存文章",
+            body_md: "正文",
+            cover_url: null,
+            description: null,
+            publish_at: null,
+          },
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/publish/post/12"]}>
+        <Routes>
+          <Route path="/publish/post/:id" element={<PublishPost />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status", { name: "正在读取稿件" })).toBeTruthy();
+    expect(screen.queryByLabelText("标题")).toBeNull();
+
+    first.reject(new ApiError(503, "unavailable", "稿件服务暂不可用"));
+    expect(await screen.findByText("没能读取稿件")).toBeTruthy();
+    expect(screen.getByText("稿件服务暂不可用")).toBeTruthy();
+    expect(screen.queryByLabelText("标题")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    const title = (await screen.findByLabelText("标题")) as HTMLInputElement;
+    expect(title.value).toBe("已存文章");
+    expect(loads).toBe(2);
   });
 
   it("restores, updates and discards a locally saved post draft", async () => {

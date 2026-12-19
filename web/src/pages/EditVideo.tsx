@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Image as ImageIcon, LoaderCircle, RotateCcw } fr
 import { ApiError, request } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorLine } from "../components/ui";
+import { FormSkeleton, LoadError } from "../components/Feedback";
 import { useDocumentTitle } from "../lib/title";
 
 type VideoDraft = {
@@ -59,6 +60,7 @@ export default function EditVideo() {
   const [author, setAuthor] = useState("");
   const [loading, setLoading] = useState(videoID !== null || invalidID);
   const [loadError, setLoadError] = useState("");
+  const [loadTick, setLoadTick] = useState(0);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,6 +94,7 @@ export default function EditVideo() {
     if (!videoID || !current) return;
     let alive = true;
     setLoading(true);
+    setLoadError("");
     request<{ video: VideoDraft }>(`/api/videos/${videoID}/manage`, {
       token: current.token,
       profileId,
@@ -119,7 +122,7 @@ export default function EditVideo() {
     return () => {
       alive = false;
     };
-  }, [videoID, invalidID, current, profileId]);
+  }, [videoID, invalidID, current, profileId, loadTick]);
 
   if (!current) return null;
 
@@ -208,7 +211,7 @@ export default function EditVideo() {
             <h1>编辑视频信息</h1>
           </div>
         </div>
-        <p className="hint">正在读取稿件</p>
+        <FormSkeleton label="正在读取稿件" />
       </div>
     );
   }
@@ -222,13 +225,16 @@ export default function EditVideo() {
             <h1>编辑视频信息</h1>
           </div>
         </div>
-        <ErrorLine>{loadError || "稿件不存在"}</ErrorLine>
-        <p>
+        <LoadError
+          title="没能读取稿件"
+          message={loadError || "稿件不存在"}
+          onRetry={invalidID ? undefined : () => setLoadTick((v) => v + 1)}
+        >
           <Link to={videoID ? `/v/${videoID}` : "/publish"} className="btn btn-quiet">
             <ArrowLeft size={14} strokeWidth={1.7} />
             {videoID ? "返回详情" : "去发布视频"}
           </Link>
-        </p>
+        </LoadError>
       </div>
     );
   }

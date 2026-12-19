@@ -125,10 +125,12 @@ describe("Space editor", () => {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 describe("Space action feedback", () => {
@@ -263,5 +265,91 @@ describe("Space action feedback", () => {
 
     fireEvent.change(overall, { target: { value: "https://example.test/bg.jpg" } });
     expect(screen.queryByLabelText("整体背景取色")).toBeNull();
+  });
+});
+
+
+describe("Space loading and error states", () => {
+  const bobSpace = {
+    user: {
+      uid: 3,
+      username: "bob",
+      avatar_url: null,
+      bio: "bob 的简介",
+      space_settings: {},
+      location_city: null,
+      ip_location: null,
+      created_at: "2026-12-19T00:00:00Z",
+    },
+    videos: [],
+    video_count: 0,
+    followers: 0,
+    following: 0,
+    is_following: false,
+    has_custom_space: false,
+  };
+
+  it("shows a space skeleton and retries after a load failure", async () => {
+    const original = mockedRequest.getMockImplementation();
+    const pending = deferred<typeof bobSpace>();
+    let loads = 0;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/users/3") {
+        loads += 1;
+        if (loads === 1) return pending.promise;
+        return Promise.resolve(bobSpace);
+      }
+      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+        return Promise.resolve({ items: [] });
+      }
+      return Promise.resolve({});
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/u/3"]}>
+          <Routes>
+            <Route path="/u/:uid" element={<Space />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(screen.getByRole("status", { name: "正在读取空间" })).toBeTruthy();
+      pending.reject(new ApiError(503, "unavailable", "空间服务暂不可用"));
+      expect(await screen.findByText("没能读取空间")).toBeTruthy();
+      expect(screen.getByText("空间服务暂不可用")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "重试" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "bob" })).toBeTruthy();
+      expect(loads).toBe(2);
+    } finally {
+      if (original) mockedRequest.mockImplementation(original);
+    }
+  });
+
+  it("does not offer retry when the space does not exist", async () => {
+    const original = mockedRequest.getMockImplementation();
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/users/404") {
+        return Promise.reject(new ApiError(404, "not_found", "用户不存在"));
+      }
+      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+        return Promise.resolve({ items: [] });
+      }
+      return Promise.resolve({});
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/u/404"]}>
+          <Routes>
+            <Route path="/u/:uid" element={<Space />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText("没能读取空间")).toBeTruthy();
+      expect(screen.getByText("用户不存在")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+      expect(screen.getByRole("link", { name: "回首页" })).toBeTruthy();
+    } finally {
+      if (original) mockedRequest.mockImplementation(original);
+    }
   });
 });

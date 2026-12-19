@@ -37,9 +37,9 @@ import { handleTabListKeys } from "../lib/tabs";
 const sections = [
   ["account", "账号"],
   ["space", "空间"],
+  ["emoji", "表情"],
   ["profiles", "画像"],
   ["api", "API"],
-  ["emoji", "表情"],
   ["groups", "分组"],
   ["triggers", "触发"],
   ["playback", "播放"],

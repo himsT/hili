@@ -34,6 +34,7 @@ import { useSession } from "../lib/session";
 import { AvatarImage, ErrorLine, Modal, useToast } from "../components/ui";
 import { VideoCard } from "../components/VideoCard";
 import { ReportDialog } from "../components/ReportDialog";
+import { LoadError } from "../components/Feedback";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
@@ -176,6 +177,7 @@ export default function Space() {
   viewerProfileRef.current = profileId;
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
+  const [errorStatus, setErrorStatus] = useState(0);
   const [loading, setLoading] = useState(true);
   const [spaceTick, setSpaceTick] = useState(0);
   const [following, setFollowing] = useState(false);
@@ -347,10 +349,12 @@ export default function Space() {
         setPostSort("latest");
         setPostPage(1);
         setError("");
+        setErrorStatus(0);
       })
       .catch((err) => {
         if (!alive) return;
         setError(err instanceof ApiError ? err.message : "读取空间失败");
+        setErrorStatus(err instanceof ApiError ? err.status : 0);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -362,10 +366,42 @@ export default function Space() {
 
   if (loading) {
     return (
-      <div className="empty-page">
-        <div>
-          <span className="kicker">正在读取</span>
-          <h1>空间</h1>
+      <div className="space-page">
+        <div className="space-hero space-skeleton" role="status" aria-label="正在读取空间">
+          <section className="space-upper" aria-hidden="true">
+            <div className="space-identity">
+              <span className="sk-bar space-skeleton-avatar" />
+              <div className="space-copy space-skeleton-copy">
+                <span className="sk-bar" style={{ width: 150, height: 26 }} />
+                <span className="sk-bar" style={{ width: "min(240px, 52vw)", height: 13 }} />
+                <span className="sk-bar" style={{ width: "min(360px, 68vw)", height: 11 }} />
+                <div className="space-skeleton-meta">
+                  <span className="sk-bar" style={{ width: 64, height: 11 }} />
+                  <span className="sk-bar" style={{ width: 88, height: 11 }} />
+                  <span className="sk-bar" style={{ width: 58, height: 11 }} />
+                </div>
+              </div>
+            </div>
+          </section>
+          <section className="space-lower">
+            <div className="space-skeleton-tabs" aria-hidden="true">
+              <span className="sk-bar" style={{ width: 58, height: 14 }} />
+              <span className="sk-bar" style={{ width: 48, height: 14 }} />
+              <span className="sk-bar" style={{ width: 48, height: 14 }} />
+            </div>
+            <div className="video-grid" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div className="video-card skeleton" key={i}>
+                  <div className="thumb" />
+                  <div className="sk-title">
+                    <span />
+                    <span />
+                  </div>
+                  <div className="sk-meta" />
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       </div>
     );
@@ -373,18 +409,15 @@ export default function Space() {
   if (error || !space) {
     return (
       <div className="empty-page">
-        <div>
-          <span className="kicker">读取失败</span>
-          <h1>{error || "用户不存在"}</h1>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 16 }}>
-            <button type="button" className="btn" onClick={() => setSpaceTick((v) => v + 1)}>
-              重试
-            </button>
-            <Link to="/" className="btn">
-              回首页
-            </Link>
-          </div>
-        </div>
+        <LoadError
+          title="没能读取空间"
+          message={error || "用户不存在"}
+          onRetry={errorStatus === 404 ? undefined : () => setSpaceTick((v) => v + 1)}
+        >
+          <Link to="/" className="btn btn-quiet">
+            回首页
+          </Link>
+        </LoadError>
       </div>
     );
   }

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { request } from "../lib/api";
+import { ApiError, request } from "../lib/api";
 import Admin from "./Admin";
 
 vi.mock("../lib/session", () => {
@@ -104,8 +104,10 @@ describe("Admin page", () => {
     expect(await screen.findByText("待删除评论")).toBeTruthy();
     expect(screen.getByText(/共 1 条/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "删除" }));
-    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    const deleteButton = screen.getByRole("button", { name: "删除" }) as HTMLButtonElement;
+    fireEvent.click(deleteButton);
+    expect(deleteButton.disabled).toBe(true);
+    fireEvent.click(deleteButton);
     await waitFor(() => expect(deleteCalls).toBe(1));
     expect(deleteCalls).toBe(1);
 
@@ -119,6 +121,146 @@ describe("Admin page", () => {
       expect(afterDelete.some((call) => call.startsWith("GET /api/admin/comments?"))).toBe(false);
     });
     expect(screen.getByText(/共 90 条 · 第 1 \/ 3 页/)).toBeTruthy();
+  });
+
+  it("shows a table skeleton and retries after an initial load error", async () => {
+    const first = deferred<{ items: unknown[]; total: number }>();
+    let loads = 0;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/api/admin/users?")) {
+        loads += 1;
+        if (loads === 1) return first.promise;
+        return Promise.resolve({
+          items: [
+            {
+              uid: 9,
+              username: "alice",
+              email: null,
+              is_admin: false,
+              disabled_at: null,
+              video_count: 0,
+              profile_count: 1,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin"]}>
+        <Admin />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status", { name: "正在读取后台数据" })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+
+    first.reject(new ApiError(503, "unavailable", "后台暂不可用"));
+    expect(await screen.findByText("没能读取后台数据")).toBeTruthy();
+    expect(screen.getByText("后台暂不可用")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("alice")).toBeTruthy();
+    expect(loads).toBe(2);
+  });
+
+  it("shows partial and full selection states for users and videos", async () => {
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/api/admin/users?")) {
+        return Promise.resolve({
+          items: [
+            {
+              uid: 1,
+              username: "admin",
+              email: null,
+              is_admin: true,
+              disabled_at: null,
+              video_count: 0,
+              profile_count: 1,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+            {
+              uid: 9,
+              username: "alice",
+              email: null,
+              is_admin: false,
+              disabled_at: null,
+              video_count: 0,
+              profile_count: 1,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+            {
+              uid: 10,
+              username: "bob",
+              email: null,
+              is_admin: false,
+              disabled_at: null,
+              video_count: 0,
+              profile_count: 1,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 3,
+        });
+      }
+      if (path.startsWith("/api/admin/videos?")) {
+        return Promise.resolve({
+          items: [
+            {
+              id: 1,
+              title: "视频甲",
+              uploader_uid: 9,
+              uploader_name: "alice",
+              visibility: "public",
+              source_platform: "bilibili",
+              views: 10,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+            {
+              id: 2,
+              title: "视频乙",
+              uploader_uid: 10,
+              uploader_name: "bob",
+              visibility: "private",
+              source_platform: null,
+              views: 2,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 2,
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin"]}>
+        <Admin />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("alice")).toBeTruthy();
+    const selectAllUsers = screen.getByLabelText("全选用户") as HTMLInputElement;
+    expect(selectAllUsers.indeterminate).toBe(false);
+    fireEvent.click(screen.getByLabelText("选择 alice"));
+    expect(selectAllUsers.indeterminate).toBe(true);
+    expect(selectAllUsers.checked).toBe(false);
+    fireEvent.click(screen.getByLabelText("选择 bob"));
+    expect(selectAllUsers.indeterminate).toBe(false);
+    expect(selectAllUsers.checked).toBe(true);
+
+    fireEvent.click(screen.getByRole("tab", { name: "稿件" }));
+    expect(await screen.findByText("视频甲")).toBeTruthy();
+    const selectAllVideos = screen.getByLabelText("全选") as HTMLInputElement;
+    expect(selectAllVideos.indeterminate).toBe(false);
+    fireEvent.click(screen.getByLabelText("选择 视频甲"));
+    expect(selectAllVideos.indeterminate).toBe(true);
+    expect(selectAllVideos.checked).toBe(false);
+    fireEvent.click(screen.getByLabelText("选择 视频乙"));
+    expect(selectAllVideos.indeterminate).toBe(false);
+    expect(selectAllVideos.checked).toBe(true);
   });
 
   it("bulk bans selected users without selecting the current admin", async () => {

@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, Save } from "lucide-react";
 import { ApiError, request } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorLine, useToast } from "../components/ui";
+import { InlineError, LoadError } from "../components/Feedback";
 import { useDocumentTitle } from "../lib/title";
 
 type SettingRow = {
@@ -117,6 +118,9 @@ export default function AdminSettings() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [effectivePort, setEffectivePort] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const loadRequest = useRef(0);
@@ -126,6 +130,7 @@ export default function AdminSettings() {
     if (!current) return;
     const requestID = ++loadRequest.current;
     setLoading(true);
+    setLoadError("");
     try {
       const [settingsRes, statsRes] = await Promise.all([
         request<{
@@ -144,9 +149,11 @@ export default function AdminSettings() {
       setStats(statsRes);
       setDirty(new Set());
       setError("");
+      setErrorField(null);
+      setLoaded(true);
     } catch (err) {
       if (requestID !== loadRequest.current) return;
-      setError(err instanceof ApiError ? err.message : "读取后台配置失败");
+      setLoadError(err instanceof ApiError ? err.message : "读取后台配置失败");
     } finally {
       if (requestID === loadRequest.current) setLoading(false);
     }
@@ -158,6 +165,7 @@ export default function AdminSettings() {
 
   const isAdmin = current?.account.is_admin === true;
   useDocumentTitle("全站设置");
+  const rowType = (key: string) => schema.find((r) => r.key === key)?.type;
 
   const heat = useMemo(() => {
     const raw = values.heat_weights;
@@ -168,6 +176,16 @@ export default function AdminSettings() {
     });
     return out;
   }, [values.heat_weights]);
+
+  useEffect(() => {
+    if (dirty.size === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
   if (!isAdmin) {
     return (
@@ -187,15 +205,42 @@ export default function AdminSettings() {
   function update(key: string, value: unknown) {
     setValues((prev) => ({ ...prev, [key]: value }));
     setDirty((prev) => new Set(prev).add(key));
+    setErrorField((prev) => (prev === key ? null : prev));
+    if (errorField === key) setError("");
+  }
+
+  function fieldError(key: string, message: string) {
+    setError(message);
+    setErrorField(key);
+    window.requestAnimationFrame?.(() => {
+      document.getElementById(`setting-${key}`)?.scrollIntoView?.({
+        block: "center",
+        behavior: "smooth",
+      });
+    });
   }
 
   async function save() {
     if (!current || saveBusy.current) return;
     setError("");
+    setErrorField(null);
     const updates: Record<string, unknown> = {};
     for (const key of dirty) {
       let value = values[key];
+      const type = rowType(key);
+      if (
+        (type === "number" || type === "nullable-number") &&
+        value !== null &&
+        (typeof value !== "number" || !Number.isFinite(value))
+      ) {
+        fieldError(key, "请输入有效数字");
+        return;
+      }
       if (key === "heat_weights") {
+        if (Object.values(heat).some((v) => !Number.isFinite(v))) {
+          fieldError(key, "热度权重需为有效数字");
+          return;
+        }
         value = heat;
       }
       if (key === "default_profile_template") {
@@ -203,7 +248,7 @@ export default function AdminSettings() {
           try {
             value = JSON.parse(value);
           } catch {
-            setError("默认主页模板不是合法 JSON");
+            fieldError(key, "默认主页模板不是合法 JSON");
             return;
           }
         }
@@ -228,34 +273,95 @@ export default function AdminSettings() {
       await load();
       await reloadSite();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存失败");
+      const message = err instanceof ApiError ? err.message : "保存失败";
+      setError(message);
+      toast.showError(message);
     } finally {
       saveBusy.current = false;
       setBusy(false);
     }
   }
 
+  const head = (
+    <div className="page-head">
+      <div>
+        <span className="kicker">后台 / 全站</span>
+        <h1>全站设置</h1>
+        <p className="sub">
+          一个页面管完。会改动进程的项单独标出来；数据库里的值先存，重启后才算数。
+        </p>
+      </div>
+      <div className="head-meta">
+        <Link to="/admin" className="btn">
+          用户 / 稿件 / 评论
+        </Link>
+        <Link to="/" className="btn btn-quiet">
+          <ArrowLeft size={14} strokeWidth={1.6} />
+          返回站点
+        </Link>
+      </div>
+    </div>
+  );
+
+  if (!loaded && loading) {
+    return (
+      <div>
+        {toast.node}
+        {head}
+        <div className="stat-strip stat-strip-skeleton" aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i}>
+              <span className="sk-bar" style={{ width: "42%" }} />
+              <span className="sk-bar" style={{ width: "56%", height: 20, marginTop: 6 }} />
+            </div>
+          ))}
+        </div>
+        <div className="settings-layout" style={{ marginTop: 26 }}>
+          <div className="settings-skeleton-index" aria-hidden="true">
+            <span className="sk-bar" style={{ width: "56%", height: 14 }} />
+            <span className="sk-bar" style={{ width: "42%", height: 20, marginTop: 6 }} />
+          </div>
+          <div className="settings-skeleton" role="status" aria-label="正在读取全站配置">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div className="setting-skeleton-row" key={i} aria-hidden="true">
+                <div>
+                  <span
+                    className="sk-bar"
+                    style={{ width: `${28 + ((i * 9) % 18)}%`, height: 14 }}
+                  />
+                  <span
+                    className="sk-bar"
+                    style={{ width: `${48 + ((i * 7) % 22)}%`, marginTop: 8 }}
+                  />
+                </div>
+                <span className="sk-bar admin-setting-skeleton-control" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!loaded) {
+    return (
+      <div>
+        {toast.node}
+        {head}
+        <LoadError title="没能读取全站配置" message={loadError || "读取后台配置失败"} onRetry={load}>
+          <Link to="/admin" className="btn btn-quiet">
+            <ArrowLeft size={14} strokeWidth={1.6} />
+            返回后台
+          </Link>
+        </LoadError>
+      </div>
+    );
+  }
+
   return (
     <div>
       {toast.node}
-      <div className="page-head">
-        <div>
-          <span className="kicker">后台 / 全站</span>
-          <h1>全站设置</h1>
-          <p className="sub">
-            一个页面管完。会改动进程的项单独标出来；数据库里的值先存，重启后才算数。
-          </p>
-        </div>
-        <div className="head-meta">
-          <Link to="/admin" className="btn">
-            用户 / 稿件 / 评论
-          </Link>
-          <Link to="/" className="btn btn-quiet">
-            <ArrowLeft size={14} strokeWidth={1.6} />
-            返回站点
-          </Link>
-        </div>
-      </div>
+      {head}
 
       {stats && (
         <div className="stat-strip">
@@ -286,6 +392,12 @@ export default function AdminSettings() {
         </div>
       )}
 
+      {loadError && (
+        <div style={{ marginTop: 14 }}>
+          <InlineError message={loadError} onRetry={load} busy={loading} />
+        </div>
+      )}
+
       <div className="settings-layout" style={{ marginTop: 26 }}>
         <div className="settings-index" aria-hidden="true">
           <span className="kicker" style={{ padding: "0 0 8px 15px" }}>
@@ -302,19 +414,29 @@ export default function AdminSettings() {
           </span>
         </div>
 
-        <div>
-          {loading ? (
-            <p className="muted">正在读取配置</p>
-          ) : (
-            <div>
-              {schema.map((row) => (
-                <div className="setting-row" key={row.key}>
+        <div aria-busy={loading}>
+          <div className={loading ? "admin-data is-refreshing" : "admin-data"}>
+            {schema.map((row) => {
+              const isDirty = dirty.has(row.key);
+              const invalid = errorField === row.key;
+              return (
+                <div
+                  className={`setting-row${isDirty ? " is-dirty" : ""}`}
+                  key={row.key}
+                  id={`setting-${row.key}`}
+                  data-invalid={invalid}
+                >
                   <div>
                     <div className="label">
                       {row.label}
                       {row.key === "server_port" && (
                         <span className="tag" style={{ marginLeft: 8 }}>
                           需重启
+                        </span>
+                      )}
+                      {isDirty && (
+                        <span className="tag tag-local" style={{ marginLeft: 8 }}>
+                          待保存
                         </span>
                       )}
                     </div>
@@ -333,6 +455,7 @@ export default function AdminSettings() {
                         className="input"
                         value={String(values[row.key] ?? "")}
                         aria-label={row.label}
+                        aria-invalid={invalid || undefined}
                         onChange={(e) => update(row.key, e.target.value)}
                       />
                     )}
@@ -352,15 +475,22 @@ export default function AdminSettings() {
                       <input
                         className="input"
                         type="number"
-                        value={values[row.key] === null ? "" : String(values[row.key] ?? "")}
+                        value={
+                          values[row.key] === null || values[row.key] === undefined
+                            ? ""
+                            : String(values[row.key])
+                        }
                         placeholder={row.type === "nullable-number" ? "留空为永久" : undefined}
                         aria-label={row.label}
-                        onChange={(e) =>
-                          update(
-                            row.key,
-                            e.target.value === "" ? null : Number(e.target.value),
-                          )
-                        }
+                        aria-invalid={invalid || undefined}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === "") {
+                            update(row.key, row.type === "nullable-number" ? null : "");
+                          } else {
+                            update(row.key, Number(raw));
+                          }
+                        }}
                       />
                     )}
                     {row.type === "heat" && (
@@ -373,6 +503,7 @@ export default function AdminSettings() {
                               type="number"
                               step="0.1"
                               value={heat[k]}
+                              aria-invalid={invalid || undefined}
                               onChange={(e) =>
                                 update("heat_weights", {
                                   ...heat,
@@ -394,24 +525,34 @@ export default function AdminSettings() {
                             : JSON.stringify(values[row.key] ?? {}, null, 2)
                         }
                         aria-label={row.label}
+                        aria-invalid={invalid || undefined}
                         onChange={(e) => update(row.key, e.target.value)}
                       />
                     )}
+                    {invalid && <ErrorLine>{error}</ErrorLine>}
                   </div>
                 </div>
-              ))}
-              <ErrorLine>{error}</ErrorLine>
-              <div className="admin-savebar">
-                <span className="hint">
-                  {dirty.size === 0 ? "没有待保存的改动" : `${dirty.size} 项未保存`}
-                </span>
-                <button className="btn btn-primary" disabled={busy || dirty.size === 0} onClick={save}>
-                  <Save size={14} strokeWidth={1.7} />
-                  {busy ? "保存中" : "保存改动"}
-                </button>
-              </div>
+              );
+            })}
+            <div className="admin-savebar">
+              <span className="hint">
+                {dirty.size === 0 ? "没有待保存的改动" : `${dirty.size} 项未保存`}
+              </span>
+              {error && !errorField && (
+                <p className="error-text admin-savebar-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <button
+                className="btn btn-primary"
+                disabled={busy || loading || dirty.size === 0}
+                onClick={save}
+              >
+                <Save size={14} strokeWidth={1.7} />
+                {busy ? "保存中" : "保存改动"}
+              </button>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>

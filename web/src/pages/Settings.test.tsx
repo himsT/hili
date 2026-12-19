@@ -92,6 +92,29 @@ function renderPage() {
 }
 
 describe("Settings page", () => {
+  it("keeps the index order aligned with the rendered sections", () => {
+    const { container } = renderPage();
+    const indexOrder = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".settings-index button"),
+    ).map((btn) => btn.dataset.section);
+    const sectionOrder = Array.from(
+      container.querySelectorAll<HTMLElement>(".setting-section"),
+    ).map((section) => section.id);
+    expect(indexOrder).toEqual(sectionOrder);
+    expect(indexOrder).toEqual([
+      "account",
+      "space",
+      "emoji",
+      "profiles",
+      "api",
+      "groups",
+      "triggers",
+      "playback",
+      "privacy",
+      "logs",
+    ]);
+  });
+
   it("marks the active section in the settings index", () => {
     const original = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();
