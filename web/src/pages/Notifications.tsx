@@ -7,6 +7,7 @@ import { Avatar } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { refreshUnreadBadges } from "../lib/unread";
 import { handleTabListKeys } from "../lib/tabs";
+import { formatRelativeTime } from "../lib/time";
 
 function actionText(n: AppNotification): string {
   switch (n.kind) {
@@ -248,8 +249,8 @@ export default function Notifications() {
               </span>
               {n.video && <span className="notice-video">{n.video.title}</span>}
             </span>
-            <time>
-              {new Date(n.created_at).toLocaleDateString("zh-CN")}
+            <time dateTime={n.created_at} title={new Date(n.created_at).toLocaleString("zh-CN")}>
+              {formatRelativeTime(n.created_at)}
             </time>
             {!n.read && <i className="notice-dot" aria-label="未读" />}
           </button>
