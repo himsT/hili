@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -52,6 +52,10 @@ export default function Publish() {
   const [parseError, setParseError] = useState("");
   const [publishError, setPublishError] = useState("");
   const [result, setResult] = useState<Video | null>(null);
+  const parseRequest = useRef(0);
+  const parseURLRef = useRef(url);
+  parseURLRef.current = url;
+  const publishBusy = useRef(false);
 
   if (!current) return null;
 
@@ -64,6 +68,8 @@ export default function Publish() {
   }
 
   function changeURL(value: string) {
+    parseRequest.current += 1;
+    setParsing(false);
     setUrl(value);
     if (preview) clearPreview();
     setParseError("");
@@ -71,38 +77,45 @@ export default function Publish() {
   }
 
   async function parse() {
+    if (publishing) return;
     setParseError("");
     setPublishError("");
-    if (!url.trim()) {
+    const requestedURL = url.trim();
+    if (!requestedURL) {
       setParseError("先放一条源链接");
       return;
     }
+    const requestID = ++parseRequest.current;
     setParsing(true);
     try {
       const data = await request<SourcePreview>("/api/videos/parse", {
         method: "POST",
         token: current!.token,
-        body: { url: url.trim() },
+        body: { url: requestedURL },
       });
+      if (requestID !== parseRequest.current || parseURLRef.current.trim() !== requestedURL) return;
       setPreview(data);
       setTitle(data.title);
       setCover(data.cover_url);
       setDescription(data.description);
       setAuthor(data.author_name);
     } catch (err) {
+      if (requestID !== parseRequest.current || parseURLRef.current.trim() !== requestedURL) return;
       setPreview(null);
       setParseError(parseErrorMessage(err));
     } finally {
-      setParsing(false);
+      if (requestID === parseRequest.current) setParsing(false);
     }
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (publishing || parsing || publishBusy.current) return;
     if (!preview) {
       setPublishError("先解析链接，确认信息后再发布");
       return;
     }
+    publishBusy.current = true;
     setPublishError("");
     setPublishing(true);
     try {
@@ -130,11 +143,14 @@ export default function Publish() {
         setPublishError(err instanceof ApiError ? err.message : "发布失败，请稍后再试");
       }
     } finally {
+      publishBusy.current = false;
       setPublishing(false);
     }
   }
 
   function resetAll() {
+    parseRequest.current += 1;
+    setParsing(false);
     setResult(null);
     setUrl("");
     clearPreview();
@@ -173,11 +189,12 @@ export default function Publish() {
                     id="source-url"
                     className="input input-lead"
                     value={url}
+                    disabled={publishing}
                     onChange={(e) => changeURL(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
-                        parse();
+                        if (!publishing) parse();
                       }
                     }}
                     placeholder="https://www.bilibili.com/video/BV..."
@@ -189,7 +206,7 @@ export default function Publish() {
                   type="button"
                   className="btn btn-primary"
                   onClick={parse}
-                  disabled={parsing || !url.trim()}
+                  disabled={parsing || publishing || !url.trim()}
                 >
                   {parsing ? (
                     <Loader2 size={15} strokeWidth={1.8} className="spin" />

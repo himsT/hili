@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -52,6 +52,7 @@ export default function PublishPost() {
   const [result, setResult] = useState<Video | null>(null);
   const [loading, setLoading] = useState(editID !== null || invalidEditID);
   const [loadError, setLoadError] = useState("");
+  const submitBusy = useRef(false);
 
   useEffect(() => {
     if (invalidEditID) {
@@ -111,6 +112,7 @@ export default function PublishPost() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (submitBusy.current) return;
     setError("");
     if (!title.trim()) {
       setError("标题还没写");
@@ -124,6 +126,7 @@ export default function PublishPost() {
       setError("图文稿需要一个封面地址");
       return;
     }
+    submitBusy.current = true;
     setBusy(true);
     try {
       const payload: Record<string, unknown> = {
@@ -147,6 +150,7 @@ export default function PublishPost() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : editID ? "保存失败，请稍后再试" : "发布失败，请稍后再试");
     } finally {
+      submitBusy.current = false;
       setBusy(false);
     }
   }
