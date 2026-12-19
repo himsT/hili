@@ -40,9 +40,10 @@ func TestAdminManageFlow(t *testing.T) {
 	}
 	adminID, adminUID := mk("adm", true)
 	targetID, targetUID := mk("tgt", false)
+	extraID, extraUID := mk("bulk", false)
 	defer func() {
 		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, targetUID)
-		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id IN ($1,$2)`, adminID, targetID)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id IN ($1,$2,$3)`, adminID, targetID, extraID)
 	}()
 	adminProfile := mustProfile(t, ctx, db, adminID)
 	targetProfile := mustProfile(t, ctx, db, targetID)
@@ -156,6 +157,39 @@ func TestAdminManageFlow(t *testing.T) {
 	}
 	if reportStatus != "open" {
 		t.Fatalf("report status = %q after rollback", reportStatus)
+	}
+
+	if _, err := a.AdminBulkSetUsersDisabled(ctx, adminID, adminProfile, []int64{targetUID, extraUID, extraUID}, true, "127.0.0.1"); err != nil {
+		t.Fatalf("bulk ban: %v", err)
+	}
+	var disabledCount int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM accounts WHERE uid = ANY($1::bigint[]) AND disabled_at IS NOT NULL`,
+		[]int64{targetUID, extraUID}).Scan(&disabledCount); err != nil {
+		t.Fatal(err)
+	}
+	if disabledCount != 2 {
+		t.Fatalf("bulk disabled count = %d", disabledCount)
+	}
+	if _, err := a.AdminBulkSetUsersDisabled(ctx, adminID, adminProfile, []int64{targetUID, adminUID}, true, "127.0.0.1"); err == nil {
+		t.Fatal("bulk ban with self succeeded")
+	}
+	if _, err := a.AdminBulkSetUsersDisabled(ctx, adminID, adminProfile, []int64{targetUID, 999999999}, false, "127.0.0.1"); err == nil {
+		t.Fatal("bulk unban with missing uid succeeded")
+	}
+	if _, err := a.AdminBulkSetUsersDisabled(ctx, adminID, adminProfile, nil, false, "127.0.0.1"); err == nil {
+		t.Fatal("empty bulk list succeeded")
+	}
+	if affected, err := a.AdminBulkSetUsersDisabled(ctx, adminID, adminProfile, []int64{targetUID, extraUID}, false, "127.0.0.1"); err != nil || affected != 2 {
+		t.Fatalf("bulk unban affected=%d err=%v", affected, err)
+	}
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM accounts WHERE uid = ANY($1::bigint[]) AND disabled_at IS NOT NULL`,
+		[]int64{targetUID, extraUID}).Scan(&disabledCount); err != nil {
+		t.Fatal(err)
+	}
+	if disabledCount != 0 {
+		t.Fatalf("bulk unban left %d disabled", disabledCount)
 	}
 
 	if err := a.AdminSetUserDisabled(ctx, adminID, adminProfile, targetUID, true, "127.0.0.1"); err != nil {

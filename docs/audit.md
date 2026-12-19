@@ -375,6 +375,8 @@
 
 - **公开 API 只有建站信息，缺少原始需求里的统计和评论读取。** 原提示词要求不需要账号的 API 能直接读取点赞量、评论等公开数据，但 `/api/v1/public` 之前只有 `/site`，文档也承认统计、排行、搜索仍留在大全量的 `/api/*` 里。现在新增公开 v1：`GET /api/v1/public/videos`（搜索/列表，支持 q/type/limit/offset，返回 next_offset）、`/videos/:id`（复用公开详情，含 local/combined/source 统计）、`/videos/:id/comments`（分页和 new/hot 排序）、`/rank`（双榜和半衰期）；全部不读登录态、走公开 IP 限流和 `Cache-Control: public`，分页/排序/类型参数非法返回中文 400，未公开稿件返回 404。e2e 扩展 `TestHTTPRoutesEndToEnd`，在临时把 `ip_rate_limit` 调到 100 后断言列表能按标题找到新稿件、详情本地点赞 1/评论 1、评论返回“e2e 持久化评论”和 page_size、排行返回正半衰期、limit/type/sort 非法 400、缺失稿件 404，并在 defer 中恢复原限流值；docs/api.md 和 usage 同步完整契约。
 
+- **后台用户列表缺少批量封禁和解封。** 规格要求后台用户支持和稿件一样的批量操作，但之前用户表只有逐行按钮，运营处理一批账号只能一个个点。现在新增 `AdminBulkSetUsersDisabled` 和 `POST /api/admin/users/bulk`：单次最多 100 个，重复 UID 去重，拒绝包含当前管理员自己，先确认所有 UID 都存在再更新，封禁递增 `token_version` 让旧令牌失效，更新与审计日志同一事务；封禁/解封只影响状态确实变化的账号并返回受影响数量。用户表增加复选框列和“全选用户”（当前管理员不可选），选中后出现批量封禁/解封条，成功后清空选择并调用 `loadRef` 刷新当前页。Go 测试覆盖重复 UID 批量封禁 2 个、自封拒绝、含不存在 UID 拒绝且不误改、空列表拒绝和批量解封后全部恢复；`Admin.test.tsx` 新增用例验证全选跳过管理员，提交 `{uids:[9,10],action:"ban"}`，刷新后显示“已封禁 2 个账号”并清空选择。
+
 ## 仍然存在的风险
 
 ### 高

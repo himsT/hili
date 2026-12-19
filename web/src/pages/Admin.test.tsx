@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "../lib/api";
@@ -117,5 +117,74 @@ describe("Admin page", () => {
       expect(afterDelete.some((call) => call.startsWith("GET /api/admin/comments?"))).toBe(false);
     });
     expect(screen.getByText(/共 90 条 · 第 1 \/ 3 页/)).toBeTruthy();
+  });
+
+  it("bulk bans selected users without selecting the current admin", async () => {
+    let bulkBody: unknown = null;
+    let userLoads = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path.startsWith("/api/admin/users?")) {
+        userLoads += 1;
+        return Promise.resolve({
+          items: [
+            {
+              uid: 1,
+              username: "admin",
+              email: null,
+              is_admin: true,
+              disabled_at: null,
+              video_count: 0,
+              profile_count: 1,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+            {
+              uid: 9,
+              username: "alice",
+              email: null,
+              is_admin: false,
+              disabled_at: null,
+              video_count: 0,
+              profile_count: 1,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+            {
+              uid: 10,
+              username: "bob",
+              email: null,
+              is_admin: false,
+              disabled_at: null,
+              video_count: 0,
+              profile_count: 1,
+              created_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 3,
+        });
+      }
+      if (path === "/api/admin/users/bulk" && opts?.method === "POST") {
+        bulkBody = opts.body;
+        return Promise.resolve({ affected: 2 });
+      }
+      return Promise.resolve({});
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin"]}>
+        <Admin />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("alice")).toBeTruthy();
+    expect((screen.getByLabelText("选择 admin") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("全选用户"));
+    expect((screen.getByLabelText("选择 alice") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("选择 bob") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("选择 admin") as HTMLInputElement).checked).toBe(false);
+
+    const bar = document.querySelector(".bulk-bar") as HTMLElement;
+    fireEvent.click(within(bar).getByRole("button", { name: "封禁" }));
+    await waitFor(() => expect(bulkBody).toEqual({ uids: [9, 10], action: "ban" }));
+    await waitFor(() => expect(userLoads).toBe(2));
+    expect(screen.getByText("已封禁 2 个账号")).toBeTruthy();
+    expect(screen.queryByText(/已选 2 个账号/)).toBeNull();
   });
 });

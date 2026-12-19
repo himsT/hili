@@ -136,6 +136,7 @@ export default function Admin() {
   }
 
   const pages = Math.max(1, Math.ceil(total / 30));
+  const selectableUsers = users.filter((u) => u.uid !== current.account.uid);
 
   function submitSearch(e: FormEvent) {
     e.preventDefault();
@@ -198,6 +199,25 @@ export default function Admin() {
       await loadRef.current();
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "批量操作失败");
+    }
+  }
+
+  async function bulkUsers(action: "ban" | "unban") {
+    if (selected.size === 0) return;
+    const label = action === "ban" ? "封禁" : "解封";
+    if (!window.confirm(`${label}选中的 ${selected.size} 个账号？`)) return;
+    try {
+      const data = await request<{ affected: number }>("/api/admin/users/bulk", {
+        method: "POST",
+        token: current!.token,
+        profileId,
+        body: { uids: [...selected], action },
+      });
+      toast.show(`已${label} ${data.affected} 个账号`);
+      setSelected(new Set());
+      await loadRef.current();
+    } catch (err) {
+      toast.showError(err instanceof ApiError ? err.message : `批量${label}失败`);
     }
   }
 
@@ -377,11 +397,43 @@ export default function Admin() {
         </div>
       )}
 
+      {tab === "users" && selected.size > 0 && (
+        <div className="bulk-bar">
+          <span>已选 {selected.size} 个账号</span>
+          <div>
+            <button className="btn btn-quiet" onClick={() => bulkUsers("ban")}>
+              封禁
+            </button>
+            <button className="btn btn-quiet" onClick={() => bulkUsers("unban")}>
+              解封
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="admin-table-wrap">
         {tab === "users" && (
           <table className="admin-table">
             <thead>
               <tr>
+                <th style={{ width: 30 }}>
+                  <input
+                    type="checkbox"
+                    aria-label="全选用户"
+                    disabled={selectableUsers.length === 0}
+                    checked={
+                      selectableUsers.length > 0 &&
+                      selectableUsers.every((u) => selected.has(u.uid))
+                    }
+                    onChange={(e) => {
+                      setSelected(
+                        e.target.checked
+                          ? new Set(selectableUsers.map((u) => u.uid))
+                          : new Set(),
+                      );
+                    }}
+                  />
+                </th>
                 <th>UID</th>
                 <th>账号</th>
                 <th>邮箱</th>
@@ -394,6 +446,22 @@ export default function Admin() {
             <tbody>
               {users.map((u) => (
                 <tr key={u.uid}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`选择 ${u.username}`}
+                      disabled={u.uid === current.account.uid}
+                      checked={selected.has(u.uid)}
+                      onChange={(e) => {
+                        setSelected((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(u.uid);
+                          else next.delete(u.uid);
+                          return next;
+                        });
+                      }}
+                    />
+                  </td>
                   <td className="num">{u.uid}</td>
                   <td>
                     <strong>{u.username}</strong>

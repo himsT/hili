@@ -122,6 +122,91 @@ func (a *App) AdminSetUserDisabled(ctx context.Context, adminAccountID int64, pr
 	return tx.Commit(ctx)
 }
 
+func cleanAdminUIDs(uids []int64) ([]int64, error) {
+	if len(uids) == 0 {
+		return nil, Invalid("没有选择账号")
+	}
+	if len(uids) > 100 {
+		return nil, Invalid("单次最多批量操作 100 个账号")
+	}
+	seen := make(map[int64]struct{}, len(uids))
+	out := make([]int64, 0, len(uids))
+	for _, uid := range uids {
+		if uid <= 0 {
+			return nil, Invalid("用户 ID 无效")
+		}
+		if _, ok := seen[uid]; ok {
+			continue
+		}
+		seen[uid] = struct{}{}
+		out = append(out, uid)
+	}
+	return out, nil
+}
+
+// AdminBulkSetUsersDisabled bans or unbans up to 100 accounts in one
+// transaction, together with the audit row.
+func (a *App) AdminBulkSetUsersDisabled(ctx context.Context, adminAccountID int64, profileID uuid.UUID,
+	uids []int64, disabled bool, ip string) (int64, error) {
+	ids, err := cleanAdminUIDs(uids)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := a.DB.Admin.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	var adminUID int64
+	if err := tx.QueryRow(ctx, `SELECT uid FROM accounts WHERE id = $1`, adminAccountID).Scan(&adminUID); err != nil {
+		return 0, err
+	}
+	for _, uid := range ids {
+		if uid == adminUID {
+			if disabled {
+				return 0, Invalid("不能封禁自己的账号")
+			}
+			return 0, Invalid("不能修改自己的账号状态")
+		}
+	}
+	var existing int
+	if err := tx.QueryRow(ctx,
+		`SELECT count(*) FROM accounts WHERE uid = ANY($1::bigint[])`, ids).Scan(&existing); err != nil {
+		return 0, err
+	}
+	if existing != len(ids) {
+		return 0, ErrNotFound
+	}
+
+	var tag pgconn.CommandTag
+	if disabled {
+		tag, err = tx.Exec(ctx,
+			`UPDATE accounts SET disabled_at = now(), token_version = token_version + 1, updated_at = now()
+			 WHERE uid = ANY($1::bigint[]) AND disabled_at IS NULL`, ids)
+	} else {
+		tag, err = tx.Exec(ctx,
+			`UPDATE accounts SET disabled_at = NULL, updated_at = now()
+			 WHERE uid = ANY($1::bigint[]) AND disabled_at IS NOT NULL`, ids)
+	}
+	if err != nil {
+		return 0, err
+	}
+	affected := tag.RowsAffected()
+	action := "admin.user_bulk_enable"
+	if disabled {
+		action = "admin.user_bulk_disable"
+	}
+	if err := a.LogTx(ctx, tx, adminAccountID, profileID, action, "user", 0,
+		map[string]any{"uids": ids, "affected": affected}, ip); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return affected, nil
+}
+
 type AdminBlocked struct {
 	VideoID        int64      `json:"video_id"`
 	Title          string     `json:"title"`

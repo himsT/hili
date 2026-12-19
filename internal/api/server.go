@@ -159,6 +159,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	admin.GET("/settings", s.adminSettings)
 	admin.PATCH("/settings", s.adminUpdateSettings)
 	admin.GET("/users", s.adminUsers)
+	admin.POST("/users/bulk", s.adminBulkUsers)
 	admin.POST("/users/:uid/ban", s.adminSetUserBan(true))
 	admin.POST("/users/:uid/unban", s.adminSetUserBan(false))
 	admin.GET("/videos", s.adminVideos)

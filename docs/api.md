@@ -1102,6 +1102,14 @@ X-Api-Key2: hk1_...
 
 封禁会同时递增 `token_version`，已登录的令牌立即失效。不能封禁自己。
 
+### `POST /api/admin/users/bulk`
+
+```json
+{ "uids": [9, 10], "action": "ban" }
+```
+
+`action` 为 `ban` 或 `unban`，单次最多 100 个账号，重复 UID 自动去重。封禁会递增令牌版本；不能包含当前管理员自己的 UID；不存在的账号返回 404。账号状态更新和 `admin.user_bulk_disable` / `admin.user_bulk_enable` 审计日志在同一事务提交，返回 `{ "affected": 2 }`。
+
 ### `GET /api/admin/videos?page=1&page_size=30&q=`
 
 返回稿件 ID、标题、作者、可见性、播放量。只列未软删除的稿件。

@@ -56,6 +56,32 @@ func (s *Server) adminSetUserBan(disabled bool) gin.HandlerFunc {
 	}
 }
 
+func (s *Server) adminBulkUsers(c *gin.Context) {
+	var body struct {
+		UIDs   []int64 `json:"uids"`
+		Action string  `json:"action"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	if body.Action != "ban" && body.Action != "unban" {
+		fail(c, http.StatusBadRequest, "invalid_action", "批量操作只能是 ban 或 unban")
+		return
+	}
+	profileID, ok := s.adminProfileID(c)
+	if !ok {
+		return
+	}
+	acc := currentAccount(c)
+	n, err := s.App.AdminBulkSetUsersDisabled(c.Request.Context(), acc.ID, profileID,
+		body.UIDs, body.Action == "ban", c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"affected": n})
+}
+
 func (s *Server) adminBlocked(c *gin.Context) {
 	items, err := s.App.AdminBlocked(c.Request.Context(), 50)
 	if err != nil {
