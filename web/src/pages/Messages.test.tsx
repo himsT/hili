@@ -139,6 +139,39 @@ describe("Messages page", () => {
     expect(await screen.findByText("new message", {}, { timeout: 3000 })).toBeTruthy();
   });
 
+  it("saves another user's message emoji to my own collection", async () => {
+    let savedBody: unknown = null;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/emojis" && opts?.method === "POST") {
+        savedBody = opts.body;
+        return Promise.resolve({
+          emoji: {
+            id: 99,
+            name: "smile",
+            url: "https://example.test/smile.png",
+            is_public: false,
+            is_mine: true,
+            created_at: "2026-12-18T10:06:00Z",
+          },
+        });
+      }
+      return defaultApi(path, opts);
+    });
+
+    renderAt("/messages/2");
+    expect(await screen.findByText(/hi back/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "添加表情 smile" }));
+    await waitFor(() =>
+      expect(savedBody).toEqual({
+        name: "smile",
+        url: "https://example.test/smile.png",
+        is_public: false,
+      }),
+    );
+    expect(await screen.findByText("已添加表情 :smile:")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "添加表情 smile" })).toBeNull());
+  });
+
   it("does not show an old thread send failure on the newly opened thread", async () => {
     const pendingSend = deferred<{ message: unknown }>();
     let postCalls = 0;

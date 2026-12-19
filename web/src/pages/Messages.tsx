@@ -26,7 +26,7 @@ import {
   type MessageThread,
 } from "../lib/api";
 import { useSession } from "../lib/session";
-import { AvatarImage, ErrorLine } from "../components/ui";
+import { AvatarImage, ErrorLine, useToast } from "../components/ui";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
 import { useDocumentTitle } from "../lib/title";
@@ -80,6 +80,7 @@ function formatClock(value: string) {
 
 export default function Messages() {
   const { current, profileId } = useSession();
+  const toast = useToast();
   const { uid } = useParams();
   const activeUID = uid ? Number(uid) : 0;
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -92,6 +93,7 @@ export default function Messages() {
   const [reloadToken, setReloadToken] = useState(0);
   const [content, setContent] = useState("");
   const [emojis, setEmojis] = useState<Emoji[]>([]);
+  const [addingEmojiId, setAddingEmojiId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -127,6 +129,10 @@ export default function Messages() {
   useEffect(() => {
     loadConversations();
   }, [loadConversations]);
+
+  useEffect(() => {
+    setAddingEmojiId(null);
+  }, [current?.account.uid, profileId]);
 
   useEffect(() => {
     if (!current) return;
@@ -231,6 +237,30 @@ export default function Messages() {
     }
   }
 
+  async function addEmojiToMine(emoji: Emoji) {
+    if (!current || emoji.is_mine || addingEmojiId === emoji.id) return;
+    const targetAccount = current.account.uid;
+    const targetProfile = profileId;
+    const sameView = () =>
+      accountUIDRef.current === targetAccount && profileRef.current === targetProfile;
+    setAddingEmojiId(emoji.id);
+    try {
+      const data = await request<{ emoji: Emoji }>("/api/emojis", {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { name: emoji.name, url: emoji.url, is_public: false },
+      });
+      if (!sameView()) return;
+      setEmojis((prev) => [data.emoji, ...prev.filter((item) => item.name !== data.emoji.name)]);
+      toast.show(`已添加表情 :${emoji.name}:`);
+    } catch (err) {
+      if (sameView()) toast.showError(err instanceof ApiError ? err.message : "添加表情失败");
+    } finally {
+      if (sameView()) setAddingEmojiId(null);
+    }
+  }
+
   function insertEmoji(name: string) {
     const token = `:${name}: `;
     setContent((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${token}`);
@@ -246,6 +276,7 @@ export default function Messages() {
 
   return (
     <div className="messages-page">
+      {toast.node}
       <div className="messages-shell" data-thread={activeUID ? "true" : "false"}>
         <aside className="conversation-pane">
           <header className="conversation-head">
@@ -391,7 +422,12 @@ export default function Messages() {
                       )}
                       <div className="message-row" data-mine={msg.mine}>
                         <div className="message-bubble">
-                          <CommentText content={msg.body} emojis={emojis} />
+                          <CommentText
+                            content={msg.body}
+                            emojis={emojis}
+                            onAddEmoji={addEmojiToMine}
+                            addingEmojiId={addingEmojiId}
+                          />
                         </div>
                         <span className="message-time">{formatClock(msg.created_at)}</span>
                       </div>

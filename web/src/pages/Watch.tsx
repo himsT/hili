@@ -34,7 +34,7 @@ import {
   type ViewerState,
 } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Avatar, ErrorLine } from "../components/ui";
+import { Avatar, ErrorLine, useToast } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
@@ -103,6 +103,7 @@ export default function Watch() {
   const returnPath = `/v/${id}${searchQuery ? `?${searchQuery}` : ""}`;
   const { current, profileId, setAccount, refresh } = useSession();
   const navigate = useNavigate();
+  const toast = useToast();
   const [detail, setDetail] = useState<VideoDetail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -123,6 +124,7 @@ export default function Watch() {
   const [danmakuBusy, setDanmakuBusy] = useState(false);
   const [danmakuListOpen, setDanmakuListOpen] = useState(false);
   const [emojis, setEmojis] = useState<Emoji[]>([]);
+  const [addingEmojiId, setAddingEmojiId] = useState<number | null>(null);
   const [playbackError, setPlaybackError] = useState(false);
   const [playerVersion, setPlayerVersion] = useState(0);
   const [theater, setTheater] = useState(() => {
@@ -143,6 +145,10 @@ export default function Watch() {
   );
   const activeVideoID = useRef<number | null>(null);
   activeVideoID.current = detail?.video.id ?? null;
+  const accountUIDRef = useRef(current?.account.uid ?? 0);
+  accountUIDRef.current = current?.account.uid ?? 0;
+  const profileRef = useRef(profileId);
+  profileRef.current = profileId;
   const routeIDRef = useRef(id ?? "");
   routeIDRef.current = id ?? "";
   const commentsRequest = useRef(0);
@@ -883,6 +889,30 @@ export default function Watch() {
     }, 350);
   }
 
+  async function addEmojiToMine(emoji: Emoji) {
+    if (!current || emoji.is_mine || addingEmojiId === emoji.id) return;
+    const uid = current.account.uid;
+    const targetProfile = profileId;
+    setAddingEmojiId(emoji.id);
+    try {
+      const data = await request<{ emoji: Emoji }>("/api/emojis", {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { name: emoji.name, url: emoji.url, is_public: false },
+      });
+      if (accountUIDRef.current !== uid || profileRef.current !== targetProfile) return;
+      setEmojis((prev) => [data.emoji, ...prev.filter((item) => item.name !== data.emoji.name)]);
+      toast.show(`已添加表情 :${emoji.name}:`);
+    } catch (err) {
+      if (accountUIDRef.current === uid && profileRef.current === targetProfile) {
+        toast.showError(err instanceof ApiError ? err.message : "添加表情失败");
+      }
+    } finally {
+      setAddingEmojiId(null);
+    }
+  }
+
   function insertEmoji(target: "comment" | "reply", name: string) {
     const token = `:${name}: `;
     if (target === "comment") {
@@ -911,7 +941,12 @@ export default function Watch() {
             </Link>
             <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
           </div>
-          <CommentText content={c.content} emojis={emojis} />
+          <CommentText
+            content={c.content}
+            emojis={emojis}
+            onAddEmoji={current ? addEmojiToMine : undefined}
+            addingEmojiId={addingEmojiId}
+          />
           <div className="comment-actions">
             <button
               type="button"
@@ -994,6 +1029,7 @@ export default function Watch() {
 
   return (
     <div className={theaterActive ? "watch watch-theater" : "watch"}>
+      {toast.node}
       {isVideo ? (
         <>
           <div className="player-frame">

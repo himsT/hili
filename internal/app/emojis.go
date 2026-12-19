@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Emoji struct {
@@ -26,12 +28,15 @@ var emojiNamePattern = regexp.MustCompile(`^[A-Za-z0-9_\-\p{Han}]{1,32}$`)
 // profile scope the policy only exposes public rows.
 func (a *App) ListEmojis(ctx context.Context) ([]Emoji, error) {
 	rows, err := a.q(ctx).Query(ctx,
-		`SELECT id, name, url, is_public,
-		        coalesce(uploader_profile_id = app_current_profile(), false),
-		        created_at
-		 FROM emojis
-		 WHERE is_public OR uploader_profile_id = app_current_profile()
-		 ORDER BY (uploader_profile_id = app_current_profile()) DESC, created_at DESC
+		`SELECT id, name, url, is_public, is_mine, created_at FROM (
+		     SELECT DISTINCT ON (name) id, name, url, is_public,
+		            coalesce(uploader_profile_id = app_current_profile(), false) AS is_mine,
+		            created_at
+		     FROM emojis
+		     WHERE is_public OR uploader_profile_id = app_current_profile()
+		     ORDER BY name, is_mine DESC, created_at DESC
+		 ) picked
+		 ORDER BY is_mine DESC, created_at DESC
 		 LIMIT 300`)
 	if err != nil {
 		return nil, err
@@ -83,6 +88,10 @@ func (a *App) CreateEmoji(ctx context.Context, accountID int64, profileID uuid.U
 		profileID, name, rawURL, isPublic).
 		Scan(&e.ID, &e.Name, &e.URL, &e.IsPublic, &e.CreatedAt)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, Invalid("已经有同名表情了")
+		}
 		return nil, err
 	}
 	e.IsMine = true

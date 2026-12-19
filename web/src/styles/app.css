@@ -4900,6 +4900,56 @@
   vertical-align: -4px;
 }
 
+.comment-emoji-add {
+  position: relative;
+  display: inline-block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  vertical-align: baseline;
+  cursor: pointer;
+  transition: background var(--fast), transform 0.16s var(--ease);
+}
+
+.comment-emoji-add .comment-emoji {
+  margin: 0;
+}
+
+.comment-emoji-add::after {
+  content: "+";
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1;
+  pointer-events: none;
+  transition: transform 0.16s var(--ease);
+}
+
+.comment-emoji-add:hover {
+  background: var(--bg-soft);
+  transform: translateY(-1px);
+}
+
+.comment-emoji-add:hover::after {
+  transform: scale(1.15);
+}
+
+.comment-emoji-add:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .emoji-manage {
   display: grid;
   gap: 0;

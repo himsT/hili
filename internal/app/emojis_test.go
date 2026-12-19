@@ -96,6 +96,34 @@ func TestEmojiPacks(t *testing.T) {
 		t.Fatalf("viewer sees a private emoji: %+v", visible)
 	}
 
+	if _, err := a.CreateEmoji(ctx, ownerID, ownerProfile, pubName, "https://example.com/dup.png", true, "127.0.0.1"); err == nil {
+		t.Fatal("duplicate emoji name accepted")
+	}
+	if _, err := a.CreateEmoji(ctx, viewerID, viewerProfile, pubName, public.URL, false, "127.0.0.1"); err != nil {
+		t.Fatalf("viewer copy public emoji: %v", err)
+	}
+	tx, err = db.BeginScoped(ctx, viewerID, viewerProfile)
+	if err != nil {
+		t.Fatalf("viewer copy list tx: %v", err)
+	}
+	copied, err := a.ListEmojis(database.WithTx(ctx, tx))
+	_ = tx.Rollback(ctx)
+	if err != nil {
+		t.Fatalf("viewer copy list: %v", err)
+	}
+	copies := 0
+	for _, e := range copied {
+		if e.Name == pubName {
+			copies++
+			if !e.IsMine {
+				t.Fatalf("viewer copy not preferred: %+v", e)
+			}
+		}
+	}
+	if copies != 1 {
+		t.Fatalf("viewer sees %d entries for copied emoji", copies)
+	}
+
 	if _, err := a.CreateEmoji(ctx, ownerID, ownerProfile, "bad name!", "https://example.com/x.png", true, "127.0.0.1"); err == nil {
 		t.Fatal("invalid emoji name accepted")
 	}
