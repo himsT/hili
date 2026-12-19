@@ -31,10 +31,14 @@ export default function Library() {
   const [groupFilter, setGroupFilter] = useState("all");
 
   useEffect(() => {
+    setGroupFilter("all");
+  }, [current?.account.uid, profileId]);
+
+  useEffect(() => {
     setPage(1);
     setItems([]);
     setTotal(0);
-  }, [kind, groupFilter]);
+  }, [kind, groupFilter, current?.account.uid, profileId]);
 
   useEffect(() => {
     if (!current || kind !== "favorite") {

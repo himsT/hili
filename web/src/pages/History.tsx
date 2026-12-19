@@ -17,6 +17,13 @@ export default function History() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    setPage(1);
+    setItems([]);
+    setTotal(0);
+    setError("");
+  }, [current?.account.uid, profileId]);
+
+  useEffect(() => {
     if (!current) return;
     let alive = true;
     if (page === 1) setLoading(true);
