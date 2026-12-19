@@ -509,10 +509,11 @@ export default function Watch() {
         try {
           if (navigator.share) {
             await navigator.share({ title: video.title, url: shareURL });
+            setActionNote("已分享");
           } else {
             await navigator.clipboard.writeText(shareURL);
+            setActionNote("链接已复制");
           }
-          setActionNote("链接已复制");
         } catch {
           setActionNote("已记录转发");
         }
