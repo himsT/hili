@@ -179,6 +179,7 @@ export default function Settings() {
   const logsRequest = useRef(0);
   const triggersRequest = useRef(0);
   const sessionsRequest = useRef(0);
+  const patchGeneration = useRef(0);
   const accountUIDRef = useRef(current?.account.uid ?? 0);
   accountUIDRef.current = current?.account.uid ?? 0;
 
@@ -227,6 +228,8 @@ export default function Settings() {
     setEmailError("");
     setPendingGlobal({});
     patchQueue.current = {};
+    patchGeneration.current += 1;
+    patchPromise.current = null;
   }, [current?.account.uid]);
 
   useEffect(() => {
@@ -336,6 +339,7 @@ export default function Settings() {
       setPendingGlobal((prev) => ({ ...prev, ...patch }));
       patchQueue.current = { ...patchQueue.current, ...patch };
       if (!patchPromise.current) {
+        const generation = ++patchGeneration.current;
         patchPromise.current = (async () => {
           try {
             while (Object.keys(patchQueue.current).length > 0) {
@@ -360,13 +364,14 @@ export default function Settings() {
             }
             return true;
           } catch (err) {
+            if (accountUIDRef.current !== uid) return false;
             patchQueue.current = {};
             setPendingGlobal({});
             toast.showError(err instanceof ApiError ? err.message : "保存失败");
             void refresh();
             return false;
           } finally {
-            patchPromise.current = null;
+            if (patchGeneration.current === generation) patchPromise.current = null;
           }
         })();
       }

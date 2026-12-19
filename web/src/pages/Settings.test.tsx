@@ -1,0 +1,143 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, request } from "../lib/api";
+import Settings from "./Settings";
+
+const session = vi.hoisted(() => ({
+  current: {
+    token: "token-a",
+    account: { uid: 1, username: "alice", global_settings: {} },
+    profiles: [],
+    default_profile_id: "p1",
+  } as Record<string, unknown>,
+  profileId: "p1",
+}));
+
+vi.mock("../lib/session", () => ({
+  useSession: () => ({
+    current: session.current,
+    profileId: session.profileId,
+    site: null,
+    sessions: [session.current],
+    logout: vi.fn(),
+    switchAccount: vi.fn(),
+    selectProfile: vi.fn(),
+    setAccount: vi.fn(),
+    setProfiles: vi.fn(),
+    setToken: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return {
+    ...actual,
+    request: vi.fn(),
+  };
+});
+
+const mockedRequest = vi.mocked(request);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+class FakeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeEach(() => {
+  vi.stubGlobal("IntersectionObserver", FakeObserver);
+  session.current = {
+    token: "token-a",
+    account: { uid: 1, username: "alice", global_settings: {} },
+    profiles: [],
+    default_profile_id: "p1",
+  };
+  mockedRequest.mockReset();
+  mockedRequest.mockImplementation((path: string) => {
+    if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+    if (path === "/api/emojis") return Promise.resolve({ items: [] });
+    if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+    if (path === "/api/me/keys") return Promise.resolve({ keys: [] });
+    if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+    if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+    if (path === "/api/me/sessions") return Promise.resolve({ items: [] });
+    return Promise.resolve({});
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/settings"]}>
+      <Settings />
+    </MemoryRouter>,
+  );
+}
+
+describe("Settings page", () => {
+  it("starts a fresh global settings queue after switching accounts", async () => {
+    const oldPatch = deferred<{ account: unknown }>();
+    const newPatch = deferred<{ account: unknown }>();
+    const patches: { token: string; body: Record<string, unknown> }[] = [];
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; token?: string; body?: unknown }) => {
+      if (path === "/api/me/settings" && opts?.method === "PATCH") {
+        const body = opts.body as Record<string, unknown>;
+        patches.push({ token: opts.token ?? "", body });
+        return opts.token === "token-a" ? oldPatch.promise : newPatch.promise;
+      }
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path === "/api/me/keys") return Promise.resolve({ keys: [] });
+      if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+      if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+      if (path === "/api/me/sessions") return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+
+    const view = renderPage();
+    fireEvent.click(screen.getByRole("switch", { name: "自动播放" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toEqual({ token: "token-a", body: { player_autoplay: false } });
+
+    session.current = {
+      token: "token-b",
+      account: { uid: 2, username: "bob", global_settings: {} },
+      profiles: [],
+      default_profile_id: "p2",
+    };
+    view.rerender(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Settings />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("switch", { name: "显示弹幕" }));
+    await waitFor(() => expect(patches).toHaveLength(2));
+    expect(patches[1]).toEqual({ token: "token-b", body: { danmaku_enabled: false } });
+
+    oldPatch.reject(new ApiError(503, "unavailable", "旧账号保存失败"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText("旧账号保存失败")).toBeNull();
+
+    newPatch.resolve({
+      account: { uid: 2, username: "bob", global_settings: { danmaku_enabled: false } },
+    });
+    await waitFor(() => expect(patches).toHaveLength(2));
+  });
+});
