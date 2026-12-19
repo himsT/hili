@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Eye,
@@ -148,6 +148,7 @@ export default function Space() {
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [frameVersion, setFrameVersion] = useState(0);
+  const postRequest = useRef(0);
   useDocumentTitle(space?.user.username ?? "");
 
   useEffect(() => {
@@ -233,6 +234,7 @@ export default function Space() {
 
   useEffect(() => {
     let alive = true;
+    postRequest.current += 1;
     setLoading(true);
     request<UserSpace>(`/api/users/${uid}`)
       .then((data) => {
@@ -378,6 +380,7 @@ export default function Space() {
 
   async function changePostSort(next: "latest" | "views") {
     if (!space) return;
+    const requestID = ++postRequest.current;
     setPostSort(next);
     setPostPage(1);
     if (next === "latest") {
@@ -388,19 +391,24 @@ export default function Space() {
       const data = await request<{ items: FeedVideo[] }>(
         `/api/users/${space.user.uid}/videos?sort=views&page=1&page_size=24`,
       );
+      if (requestID !== postRequest.current) return;
       setPostItems(data.items ?? []);
     } catch {
-      // keep the current list on failure
+      if (requestID !== postRequest.current) return;
+      setPostSort("latest");
+      setPostItems(space.videos ?? []);
     }
   }
 
   async function loadMorePosts() {
     if (!space || postMore) return;
+    const requestID = postRequest.current;
     setPostMore(true);
     try {
       const data = await request<{ items: FeedVideo[] }>(
         `/api/users/${space.user.uid}/videos?sort=${postSort}&page=${postPage + 1}&page_size=24`,
       );
+      if (requestID !== postRequest.current) return;
       setPostItems((prev) => [...prev, ...(data.items ?? [])]);
       setPostPage((v) => v + 1);
     } catch {
@@ -465,9 +473,11 @@ export default function Space() {
       });
       setAccount(data.account);
       const fresh = await request<UserSpace>(`/api/users/${uid}`);
+      postRequest.current += 1;
       setSpace(fresh);
       setPostItems(fresh.videos ?? []);
       setPostSort("latest");
+      setPostPage(1);
       setFrameVersion((v) => v + 1);
       setEditOpen(false);
     } catch (err) {
