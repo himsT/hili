@@ -143,7 +143,7 @@ export default function Home() {
           {q && (
             <span className="feed-query">
               “{q}” 的搜索结果
-              <Link to="/">清除</Link>
+              <Link to={type ? `/?type=${encodeURIComponent(type)}` : "/"}>清除</Link>
             </span>
           )}
           <span className="feed-count">{loading ? "正在读取" : `${items.length} 条`}</span>
