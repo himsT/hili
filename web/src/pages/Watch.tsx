@@ -955,6 +955,12 @@ export default function Watch() {
               {c.author_name}
             </Link>
             <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
+            {c.author_location && (
+              <span className="comment-location">{c.author_location}</span>
+            )}
+            {c.author_ip_location && (
+              <span className="comment-location">IP 属地：{c.author_ip_location}</span>
+            )}
           </div>
           <CommentText
             content={c.content}

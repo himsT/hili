@@ -234,6 +234,8 @@ export type Comment = {
   content: string;
   author_uid: number;
   author_name: string;
+  author_location: string | null;
+  author_ip_location: string | null;
   is_mine: boolean;
   likes: number;
   liked: boolean;

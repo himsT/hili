@@ -383,6 +383,8 @@
 
 - **观看页互动按钮可并发重复提交，后端点赞/投币也有竞态窗口。** 快速双击点赞/收藏会发出两次切换请求，后端两个事务都可能看到“未点赞”后同时插入，命中唯一索引返回 500 或把两次想取消的点击变成一次赞；并发投币也理论上能越过 2 枚上限。现在前端 `react` 用 ref 守卫并禁用四个互动按钮，请求期间忽略后续点击，切稿时递增请求代号避免旧 finally 解锁新稿；后端 `ToggleReaction` 事务开头对当前画像行 `FOR UPDATE`，同一画像的互动串行执行，点赞切换和投币计数都基于串行状态。Chrome 路由拦截延迟 POST 实测同步触发 like/like/favorite 三次点击只发出 1 次 `{type:"like"}`，期间四按钮 disabled，放行请求后点赞高亮并显示 7、按钮恢复；控制台无错误，`TestInteractionsFlow` 通过。
 
+- **评论区没有展示作者位置，原始规格只做到用户主页。** 账号已有手动城市和 GeoIP 的 `ip_location`，空间页会展示，但评论和回复只返回作者名与时间。现在 `Comment` 增加 `author_location`、`author_ip_location` 两个可选字段，`CommentsPage` 在拿到当页顶层评论和回复后按去重的 UID 一次查询 `accounts` 并补上位置，避免 N+1，也不改表或 definer 函数；播放页评论元信息显示手动城市和“IP 属地：...”，`comment-meta` 支持窄屏换行。Go `TestInteractionsFlow` 把作者账号设为 `location_city=杭州`、`ip_location=英国 · 英格兰 · 伦敦` 后断言评论列表返回两项位置且其它流程不变；Chrome 路由模拟评论返回位置字段后可见“杭州”和“IP 属地：英国 · 英格兰 · 伦敦”，无横向溢出或控制台错误。
+
 ## 仍然存在的风险
 
 ### 高

@@ -101,6 +101,11 @@ func TestInteractionsFlow(t *testing.T) {
 		t.Fatal("third coin accepted")
 	}
 
+	if _, err := db.Admin.Exec(ctx,
+		`UPDATE accounts SET location_city = '杭州', ip_location = '英国 · 英格兰 · 伦敦' WHERE id = $1`,
+		accountID); err != nil {
+		t.Fatalf("set comment author location: %v", err)
+	}
 	comment, err := a.AddComment(ctx, accountID, profileID, video.ID, "第一条评论", "127.0.0.1")
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +122,10 @@ func TestInteractionsFlow(t *testing.T) {
 	_ = tx.Rollback(ctx)
 	if total != 1 || len(items) != 1 || !items[0].IsMine || items[0].AuthorName == "" {
 		t.Fatalf("comments = %+v total=%d", items, total)
+	}
+	if items[0].AuthorLocation == nil || *items[0].AuthorLocation != "杭州" ||
+		items[0].AuthorIPLocation == nil || *items[0].AuthorIPLocation != "英国 · 英格兰 · 伦敦" {
+		t.Fatalf("comment locations = %+v", items[0])
 	}
 
 	if err := a.DeleteComment(ctx, accountID, profileID, comment.ID, "127.0.0.1"); err != nil {

@@ -36,15 +36,17 @@ type ViewerState struct {
 }
 
 type Comment struct {
-	ID         int64     `json:"id"`
-	ParentID   *int64    `json:"parent_id"`
-	Content    string    `json:"content"`
-	AuthorUID  int64     `json:"author_uid"`
-	AuthorName string    `json:"author_name"`
-	IsMine     bool      `json:"is_mine"`
-	Likes      int64     `json:"likes"`
-	Liked      bool      `json:"liked"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID               int64     `json:"id"`
+	ParentID         *int64    `json:"parent_id"`
+	Content          string    `json:"content"`
+	AuthorUID        int64     `json:"author_uid"`
+	AuthorName       string    `json:"author_name"`
+	AuthorLocation   *string   `json:"author_location"`
+	AuthorIPLocation *string   `json:"author_ip_location"`
+	IsMine           bool      `json:"is_mine"`
+	Likes            int64     `json:"likes"`
+	Liked            bool      `json:"liked"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 func (a *App) ensurePublicVideo(ctx context.Context, q queryer, videoID int64) error {
@@ -398,6 +400,73 @@ func (a *App) CommentsVisible(ctx context.Context, videoID int64, limit, offset 
 	return a.CommentsPage(ctx, videoID, limit, offset, "new", bl)
 }
 
+type commentLocation struct {
+	city    string
+	ip      string
+	hasCity bool
+	hasIP   bool
+}
+
+// attachCommentLocations fills the public location fields for authors in one
+// batched accounts query. The values are already shown on the user's space.
+func attachCommentLocations(ctx context.Context, q queryer, items []Comment) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(items))
+	seen := make(map[int64]struct{}, len(items))
+	for _, item := range items {
+		if _, ok := seen[item.AuthorUID]; ok {
+			continue
+		}
+		seen[item.AuthorUID] = struct{}{}
+		ids = append(ids, item.AuthorUID)
+	}
+	rows, err := q.Query(ctx,
+		`SELECT uid, NULLIF(location_city, ''), NULLIF(ip_location, '')
+		 FROM accounts WHERE uid = ANY($1::bigint[])`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	locations := make(map[int64]commentLocation, len(ids))
+	for rows.Next() {
+		var uid int64
+		var city, ip *string
+		if err := rows.Scan(&uid, &city, &ip); err != nil {
+			return err
+		}
+		var loc commentLocation
+		if city != nil && *city != "" {
+			loc.city = *city
+			loc.hasCity = true
+		}
+		if ip != nil && *ip != "" {
+			loc.ip = *ip
+			loc.hasIP = true
+		}
+		locations[uid] = loc
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range items {
+		loc, ok := locations[items[i].AuthorUID]
+		if !ok {
+			continue
+		}
+		if loc.hasCity {
+			value := loc.city
+			items[i].AuthorLocation = &value
+		}
+		if loc.hasIP {
+			value := loc.ip
+			items[i].AuthorIPLocation = &value
+		}
+	}
+	return nil
+}
+
 // CommentsPage paginates top-level comments and returns their replies with
 // each page. Sorting is "new" or "hot" (likes first, then time).
 func (a *App) CommentsPage(ctx context.Context, videoID int64, limit, offset int, sortBy string,
@@ -461,6 +530,9 @@ func (a *App) CommentsPage(ctx context.Context, videoID int64, limit, offset int
 		out = append(out, c)
 	}
 	if err := replyRows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if err := attachCommentLocations(ctx, q, out); err != nil {
 		return nil, 0, err
 	}
 	return out, int(total), nil
