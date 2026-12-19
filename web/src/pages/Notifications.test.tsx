@@ -149,43 +149,48 @@ describe("Notifications page", () => {
     expect(screen.getByRole("tab", { name: "未读" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("does not navigate to an old account notification after switching accounts", async () => {
+  it("opens the target immediately while the read receipt is still pending", async () => {
     const markRead = deferred<unknown>();
     let readID = "";
+    let readToken = "";
     mockedRequest.mockImplementation((path: string, opts?: { method?: string; token?: string }) => {
-      if (path.startsWith("/api/notifications?") && opts?.token === "token-a") {
+      if (path.startsWith("/api/notifications?")) {
         return Promise.resolve({ items: [notification(1, "bob")], unread: 1, total: 1 });
-      }
-      if (path.startsWith("/api/notifications?") && opts?.token === "token-b") {
-        return Promise.resolve({ items: [notification(2, "dave")], unread: 1, total: 1 });
       }
       if (path === "/api/notifications/1/read" && opts?.method === "POST") {
         readID = "1";
+        readToken = opts.token ?? "";
         return markRead.promise;
       }
       return Promise.resolve({});
     });
 
-    const view = renderPage();
+    renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /bob/ }));
+    expect(screen.getByTestId("location").textContent).toBe("/u/11");
     await waitFor(() => expect(readID).toBe("1"));
-
-    session.current = { token: "token-b", account: { uid: 2, username: "dave" } };
-    session.profileId = "profile-b";
-    view.rerender(
-      <MemoryRouter initialEntries={["/notifications"]}>
-        <LocationProbe />
-        <Routes>
-          <Route path="/notifications" element={<Notifications />} />
-          <Route path="/u/:uid" element={<div>space page</div>} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    expect(await screen.findByText("dave")).toBeTruthy();
+    expect(readToken).toBe("token-a");
 
     markRead.resolve(undefined);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.getByTestId("location").textContent).toBe("/notifications");
-    expect(screen.getByText("1 条未读")).toBeTruthy();
+    expect(screen.getByTestId("location").textContent).toBe("/u/11");
+  });
+
+  it("still opens the target when the read receipt fails", async () => {
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.startsWith("/api/notifications?")) {
+        return Promise.resolve({ items: [notification(1, "bob")], unread: 1, total: 1 });
+      }
+      if (path === "/api/notifications/1/read" && opts?.method === "POST") {
+        return Promise.reject(new Error("offline"));
+      }
+      return Promise.resolve({});
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /bob/ }));
+    expect(screen.getByTestId("location").textContent).toBe("/u/11");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByTestId("location").textContent).toBe("/u/11");
   });
 });

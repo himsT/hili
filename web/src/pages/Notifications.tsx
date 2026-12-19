@@ -43,6 +43,7 @@ export default function Notifications() {
   const [readingAll, setReadingAll] = useState(false);
   const [error, setError] = useState("");
   const readAllRequest = useRef(0);
+  const readingIDs = useRef(new Set<number>());
   const accountUIDRef = useRef(current?.account.uid ?? 0);
   accountUIDRef.current = current?.account.uid ?? 0;
   const profileRef = useRef(profileId);
@@ -98,28 +99,32 @@ export default function Notifications() {
     setError("");
   }
 
-  async function openItem(n: AppNotification) {
+  function openItem(n: AppNotification) {
     if (!current) return;
     const targetAccount = current.account.uid;
     const targetProfile = profileId;
-    const sameView = () =>
-      accountUIDRef.current === targetAccount && profileRef.current === targetProfile;
     if (!n.read) {
-      try {
-        await request(`/api/notifications/${n.id}/read`, {
-          method: "POST",
-          token: current.token,
-          profileId,
+      // Do not make navigation wait for the read receipt. The badge refreshes
+      // when the request resolves and a failure simply leaves it unread.
+      if (readingIDs.current.has(n.id)) return;
+      readingIDs.current.add(n.id);
+      request(`/api/notifications/${n.id}/read`, {
+        method: "POST",
+        token: current.token,
+        profileId,
+      })
+        .then(() => {
+          if (accountUIDRef.current === targetAccount && profileRef.current === targetProfile) {
+            setItems((prev) => prev.map((item) => (item.id === n.id ? { ...item, read: true } : item)));
+            setUnread((v) => Math.max(0, v - 1));
+          }
+          refreshUnreadBadges();
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          readingIDs.current.delete(n.id);
         });
-        if (!sameView()) return;
-        setItems((prev) => prev.map((item) => (item.id === n.id ? { ...item, read: true } : item)));
-        setUnread((v) => Math.max(0, v - 1));
-        refreshUnreadBadges();
-      } catch {
-        // opening the target still works
-      }
     }
-    if (!sameView()) return;
     if (n.kind === "message") {
       navigate(`/messages/${n.actor.uid}`);
     } else if (n.video) {
