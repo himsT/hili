@@ -169,6 +169,8 @@ export default function Watch() {
   const reactionBusy = useRef(false);
   const reactionRequest = useRef(0);
   const commentLikeBusy = useRef<Set<number>>(new Set());
+  const commentMoreRef = useRef(false);
+  const sourceCommentsMoreRef = useRef(false);
   const authorFollowRequest = useRef(0);
   const isActiveVideo = (targetID: number) =>
     Number(routeIDRef.current) === targetID && activeVideoID.current === targetID;
@@ -415,6 +417,8 @@ export default function Watch() {
   useEffect(() => {
     let alive = true;
     const requestID = ++commentsRequest.current;
+    commentMoreRef.current = false;
+    setCommentMoreBusy(false);
     request<{ comments: Comment[]; total: number }>(
       `/api/videos/${id}/comments?page=1&page_size=20&sort=${sortBy}`,
       current ? { token: current.token, profileId } : {},
@@ -456,6 +460,8 @@ export default function Watch() {
     setSourceCommentPage(1);
     setSourceCommentsDone(false);
     setSourceCommentsError("");
+    sourceCommentsMoreRef.current = false;
+    setSourceCommentsBusy(false);
     request<{ items: SourceDanmaku[] }>(`/api/videos/${id}/source-danmaku`)
       .then((data) => {
         if (!alive) return;
@@ -875,10 +881,11 @@ export default function Watch() {
   }
 
   async function loadMoreComments() {
-    if (commentMoreBusy) return;
+    if (commentMoreBusy || commentMoreRef.current) return;
     const targetID = video.id;
     const requestID = commentsRequest.current;
     const next = commentPage + 1;
+    commentMoreRef.current = true;
     setCommentMoreBusy(true);
     try {
       const data = await request<{ comments: Comment[]; total: number }>(
@@ -892,12 +899,17 @@ export default function Watch() {
     } catch {
       // keep the current page on failure
     } finally {
-      setCommentMoreBusy(false);
+      if (requestID === commentsRequest.current) {
+        commentMoreRef.current = false;
+        setCommentMoreBusy(false);
+      }
     }
   }
 
   async function loadMoreSourceComments() {
+    if (sourceCommentsBusy || sourceCommentsMoreRef.current) return;
     const targetID = video.id;
+    sourceCommentsMoreRef.current = true;
     setSourceCommentsBusy(true);
     try {
       const next = sourceCommentPage + 1;
@@ -913,7 +925,10 @@ export default function Watch() {
     } catch {
       if (isActiveVideo(targetID)) setSourceCommentsError("源评论暂时无法读取");
     } finally {
-      setSourceCommentsBusy(false);
+      if (isActiveVideo(targetID)) {
+        sourceCommentsMoreRef.current = false;
+        setSourceCommentsBusy(false);
+      }
     }
   }
 

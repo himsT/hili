@@ -123,6 +123,31 @@ describe("Notifications page", () => {
     expect(screen.getByRole("button", { name: /dave/ }).getAttribute("data-unread")).toBe("true");
   });
 
+  it("loads more notifications once when the button is double clicked", async () => {
+    const second = deferred<{ items: AppNotification[]; unread: number; total: number }>();
+    let page2Calls = 0;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.includes("page=2")) {
+        page2Calls += 1;
+        return second.promise;
+      }
+      if (path.startsWith("/api/notifications?")) {
+        return Promise.resolve({ items: [notification(1, "bob")], unread: 1, total: 30 });
+      }
+      return Promise.resolve({});
+    });
+
+    renderPage();
+    expect(await screen.findByText("bob")).toBeTruthy();
+    const button = screen.getByRole("button", { name: "加载更多" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(page2Calls).toBe(1));
+    second.resolve({ items: [notification(2, "dave")], unread: 1, total: 30 });
+    expect(await screen.findByText("dave")).toBeTruthy();
+    expect(page2Calls).toBe(1);
+  });
+
   it("filters unread notifications through the API", async () => {
     let unreadRequests = 0;
     mockedRequest.mockImplementation((path: string) => {

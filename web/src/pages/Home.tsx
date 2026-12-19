@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Play } from "lucide-react";
 import { ApiError, request, type ContinueItem, type FeedVideo } from "../lib/api";
@@ -24,8 +24,11 @@ export default function Home() {
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreRef = useRef(false);
 
   useEffect(() => {
+    loadMoreRef.current = false;
+    setLoadingMore(false);
     setOffset(0);
     setItems([]);
     setHasMore(false);
@@ -34,8 +37,13 @@ export default function Home() {
   useEffect(() => {
     let alive = true;
     const first = offset === 0;
-    if (first) setLoading(true);
-    else setLoadingMore(true);
+    if (first) {
+      loadMoreRef.current = false;
+      setLoading(true);
+    } else {
+      loadMoreRef.current = true;
+      setLoadingMore(true);
+    }
     const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}${type ? `&type=${type}` : ""}`;
     request<{ items: FeedVideo[] }>(url, current ? { token: current.token, profileId } : {})
       .then((data) => {
@@ -53,7 +61,10 @@ export default function Home() {
       .finally(() => {
         if (!alive) return;
         if (first) setLoading(false);
-        else setLoadingMore(false);
+        else {
+          loadMoreRef.current = false;
+          setLoadingMore(false);
+        }
       });
     return () => {
       alive = false;
@@ -75,6 +86,13 @@ export default function Home() {
       alive = false;
     };
   }, [current, profileId]);
+
+  function loadMore() {
+    if (loading || loadingMore || loadMoreRef.current) return;
+    loadMoreRef.current = true;
+    setLoadingMore(true);
+    setOffset((v) => v + 24);
+  }
 
   return (
     <div className="feed-page">
@@ -191,7 +209,7 @@ export default function Home() {
               <button
                 className="btn"
                 disabled={loadingMore}
-                onClick={() => setOffset((v) => v + 24)}
+                onClick={loadMore}
               >
                 {loadingMore ? "正在读取" : "加载更多"}
               </button>

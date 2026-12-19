@@ -58,6 +58,14 @@ const items = [
   },
 ];
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   mockedRequest.mockReset();
   mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
@@ -81,6 +89,35 @@ afterEach(() => {
 });
 
 describe("History page", () => {
+  it("requests the next history page once when load more is double clicked", async () => {
+    const second = deferred<{ items: typeof items; total: number }>();
+    let page2Calls = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.includes("page=2")) {
+        page2Calls += 1;
+        return second.promise;
+      }
+      if (path.startsWith("/api/me/history?") && !opts?.method) {
+        return Promise.resolve({ items: [items[0]], total: 30 });
+      }
+      return Promise.resolve({});
+    });
+
+    render(
+      <MemoryRouter>
+        <History />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("第一条历史")).toBeTruthy();
+    const button = screen.getByRole("button", { name: "加载更多" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(page2Calls).toBe(1));
+    second.resolve({ items: [{ ...items[0], id: 9, title: "第二页历史" }], total: 30 });
+    expect(await screen.findByText("第二页历史")).toBeTruthy();
+    expect(page2Calls).toBe(1);
+  });
+
   it("removes one entry and clears the rest", async () => {
     render(
       <MemoryRouter>

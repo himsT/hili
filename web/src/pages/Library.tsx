@@ -34,6 +34,7 @@ export default function Library() {
   const [appliedQuery, setAppliedQuery] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
   const groupsRequest = useRef(0);
+  const moreRef = useRef(false);
   const assignSeq = useRef(new Map<number, number>());
   const token = current?.token;
   const viewKey = current
@@ -56,6 +57,8 @@ export default function Library() {
   }, [current?.account.uid, profileId]);
 
   useEffect(() => {
+    moreRef.current = false;
+    setMore(false);
     setPage(1);
     setItems([]);
     setTotal(0);
@@ -89,8 +92,12 @@ export default function Library() {
   useEffect(() => {
     if (!token) return;
     let alive = true;
-    if (page === 1) setLoading(true);
-    else setMore(true);
+    if (page === 1) {
+      setLoading(true);
+    } else {
+      moreRef.current = true;
+      setMore(true);
+    }
     const search = appliedQuery ? `&q=${encodeURIComponent(appliedQuery)}` : "";
     request<{ items: LibraryItem[]; total: number }>(
       `/api/me/library?kind=${kind}&group=${kind === "favorite" ? groupFilter : "all"}&page=${page}&page_size=24${search}`,
@@ -109,7 +116,10 @@ export default function Library() {
       .finally(() => {
         if (!alive) return;
         setLoading(false);
-        setMore(false);
+        if (page > 1) {
+          moreRef.current = false;
+          setMore(false);
+        }
       });
     return () => {
       alive = false;
@@ -119,6 +129,13 @@ export default function Library() {
   function clearSearch() {
     setQuery("");
     setAppliedQuery("");
+  }
+
+  function loadMore() {
+    if (loading || moreRef.current) return;
+    moreRef.current = true;
+    setMore(true);
+    setPage((v) => v + 1);
   }
 
   async function assignGroup(item: LibraryItem, value: string) {
@@ -312,7 +329,7 @@ export default function Library() {
 
       {items.length < total && (
         <div className="feed-more">
-          <button className="btn" disabled={more} onClick={() => setPage((v) => v + 1)}>
+          <button className="btn" disabled={more || loading} onClick={loadMore}>
             {more ? "正在读取" : "加载更多"}
           </button>
         </div>

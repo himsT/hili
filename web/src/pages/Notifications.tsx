@@ -44,6 +44,7 @@ export default function Notifications() {
   const [error, setError] = useState("");
   const readAllRequest = useRef(0);
   const readingIDs = useRef(new Set<number>());
+  const moreRef = useRef(false);
   const accountUIDRef = useRef(current?.account.uid ?? 0);
   accountUIDRef.current = current?.account.uid ?? 0;
   const profileRef = useRef(profileId);
@@ -57,14 +58,20 @@ export default function Notifications() {
     setTotal(0);
     setUnread(0);
     readAllRequest.current += 1;
+    moreRef.current = false;
+    setMore(false);
     setReadingAll(false);
   }, [accountUID, profileId]);
 
   useEffect(() => {
     if (!token) return;
     let alive = true;
-    if (page === 1) setLoading(true);
-    else setMore(true);
+    if (page === 1) {
+      setLoading(true);
+    } else {
+      moreRef.current = true;
+      setMore(true);
+    }
     request<{ items: AppNotification[]; unread: number; total: number }>(
       `/api/notifications?page=${page}&page_size=20${filter === "unread" ? "&unread=1" : ""}`,
       { token, profileId },
@@ -83,7 +90,10 @@ export default function Notifications() {
       .finally(() => {
         if (!alive) return;
         setLoading(false);
-        setMore(false);
+        if (page > 1) {
+          moreRef.current = false;
+          setMore(false);
+        }
       });
     return () => {
       alive = false;
@@ -92,11 +102,20 @@ export default function Notifications() {
 
   function changeFilter(next: "all" | "unread") {
     if (next === filter) return;
+    moreRef.current = false;
+    setMore(false);
     setFilter(next);
     setPage(1);
     setItems([]);
     setTotal(0);
     setError("");
+  }
+
+  function loadMore() {
+    if (loading || moreRef.current) return;
+    moreRef.current = true;
+    setMore(true);
+    setPage((v) => v + 1);
   }
 
   function openItem(n: AppNotification) {
@@ -238,7 +257,7 @@ export default function Notifications() {
       </div>
       {items.length < total && (
         <div className="feed-more">
-          <button className="btn" disabled={more} onClick={() => setPage((v) => v + 1)}>
+          <button className="btn" disabled={more || loading} onClick={loadMore}>
             {more ? "正在读取" : "加载更多"}
           </button>
         </div>

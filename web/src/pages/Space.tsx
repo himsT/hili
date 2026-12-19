@@ -171,6 +171,8 @@ export default function Space() {
   const [frameVersion, setFrameVersion] = useState(0);
   const postRequest = useRef(0);
   const followRequest = useRef(0);
+  const postMoreRef = useRef(false);
+  const followBusyRef = useRef(false);
   const editSaveBusy = useRef(false);
   const editDirty =
     editAvatar !== editBaseline.avatar ||
@@ -239,6 +241,7 @@ export default function Space() {
 
   useEffect(() => {
     const requestID = ++followRequest.current;
+    followBusyRef.current = false;
     if (tab === "posts") {
       setListLoading(false);
       return;
@@ -269,6 +272,8 @@ export default function Space() {
   useEffect(() => {
     let alive = true;
     postRequest.current += 1;
+    postMoreRef.current = false;
+    setPostMore(false);
     setLoading(true);
     request<UserSpace>(
       `/api/users/${uid}`,
@@ -437,6 +442,8 @@ export default function Space() {
     if (!space || next === postSort) return;
     const requestID = ++postRequest.current;
     const previousPage = postPage;
+    postMoreRef.current = false;
+    setPostMore(false);
     setPostSort(next);
     setPostPage(1);
     if (next === "latest") {
@@ -457,8 +464,9 @@ export default function Space() {
   }
 
   async function loadMorePosts() {
-    if (!space || postMore) return;
+    if (!space || postMore || postMoreRef.current) return;
     const requestID = postRequest.current;
+    postMoreRef.current = true;
     setPostMore(true);
     try {
       const data = await request<{ items: FeedVideo[] }>(
@@ -470,14 +478,18 @@ export default function Space() {
     } catch {
       // keep the current page
     } finally {
-      setPostMore(false);
+      if (requestID === postRequest.current) {
+        postMoreRef.current = false;
+        setPostMore(false);
+      }
     }
   }
 
   async function loadMoreFollows() {
-    if (listLoading) return;
+    if (listLoading || followBusyRef.current) return;
     const requestID = followRequest.current;
     const next = followPage + 1;
+    followBusyRef.current = true;
     setListLoading(true);
     try {
       const data = await request<{ items: FollowUser[]; total: number }>(
@@ -491,7 +503,10 @@ export default function Space() {
     } catch {
       // keep the current page on failure
     } finally {
-      if (requestID === followRequest.current) setListLoading(false);
+      if (requestID === followRequest.current) {
+        followBusyRef.current = false;
+        setListLoading(false);
+      }
     }
   }
 
@@ -779,7 +794,7 @@ export default function Space() {
                       </div>
                       {postItems.length < video_count && (
                         <div className="feed-more">
-                          <button className="btn" disabled={postMore} onClick={loadMorePosts}>
+                          <button className="btn" disabled={postMore || loading} onClick={loadMorePosts}>
                             {postMore ? "正在读取" : "加载更多"}
                           </button>
                         </div>

@@ -46,6 +46,14 @@ function defaultApi(path: string) {
   return Promise.resolve({});
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   mockedRequest.mockReset();
   mockedRequest.mockImplementation(defaultApi);
@@ -171,6 +179,35 @@ describe("Library page", () => {
     fireEvent.keyDown(search, { key: "Escape" });
     expect(search.value).toBe("");
     await waitFor(() => expect(screen.getByText("待分组收藏")).toBeTruthy());
+  });
+
+  it("loads the next page only once when load more is clicked twice", async () => {
+    const second = deferred<{ items: LibraryItem[]; total: number }>();
+    let page2Calls = 0;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/api/me/library?")) {
+        if (path.includes("page=2")) {
+          page2Calls += 1;
+          return second.promise;
+        }
+        return Promise.resolve({ items: [item], total: 30 });
+      }
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+
+    renderAt("/library");
+    expect(await screen.findByText("待分组收藏")).toBeTruthy();
+    const button = screen.getByRole("button", { name: "加载更多" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(page2Calls).toBe(1));
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+
+    second.resolve({ items: [{ ...item, id: 2, title: "第二页收藏" }], total: 30 });
+    expect(await screen.findByText("第二页收藏")).toBeTruthy();
+    expect(page2Calls).toBe(1);
+    await waitFor(() => expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy());
   });
 
   it("shows an error and restores the select when moving a favorite fails", async () => {

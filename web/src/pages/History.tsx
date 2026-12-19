@@ -28,6 +28,7 @@ export default function History() {
   profileRef.current = profileId;
   const removingRef = useRef<number | null>(null);
   const clearingRef = useRef(false);
+  const moreRef = useRef(false);
   const sameView = (uid: number, profile: string) =>
     accountUIDRef.current === uid && profileRef.current === profile;
 
@@ -38,6 +39,8 @@ export default function History() {
     setError("");
     removingRef.current = null;
     clearingRef.current = false;
+    moreRef.current = false;
+    setMore(false);
     setRemovingId(null);
     setClearing(false);
   }, [accountUID, profileId]);
@@ -45,8 +48,12 @@ export default function History() {
   useEffect(() => {
     if (!token || !accountUID) return;
     let alive = true;
-    if (page === 1) setLoading(true);
-    else setMore(true);
+    if (page === 1) {
+      setLoading(true);
+    } else {
+      moreRef.current = true;
+      setMore(true);
+    }
     request<{ items: ContinueItem[]; total: number }>(
       `/api/me/history?page=${page}&page_size=24`,
       { token, profileId },
@@ -64,12 +71,22 @@ export default function History() {
       .finally(() => {
         if (!alive) return;
         setLoading(false);
-        setMore(false);
+        if (page > 1) {
+          moreRef.current = false;
+          setMore(false);
+        }
       });
     return () => {
       alive = false;
     };
   }, [token, accountUID, profileId, page]);
+
+  function loadMore() {
+    if (loading || moreRef.current) return;
+    moreRef.current = true;
+    setMore(true);
+    setPage((v) => v + 1);
+  }
 
   async function removeOne(item: ContinueItem) {
     if (!current || removingRef.current !== null) return;
@@ -212,7 +229,7 @@ export default function History() {
 
       {items.length < total && (
         <div className="feed-more">
-          <button className="btn" disabled={more} onClick={() => setPage((v) => v + 1)}>
+          <button className="btn" disabled={more || loading} onClick={loadMore}>
             {more ? "正在读取" : "加载更多"}
           </button>
         </div>
