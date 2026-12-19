@@ -329,6 +329,8 @@
 
 - **封禁用户的私信列表与打开行为不一致。** `OpenThread` 通过 `otherAccountTx` 拒绝禁用账号，但 `ListConversations` 仍列出该会话，`MessageUnread` 也把其未读消息算进角标，导致点开会话 404 且未读无法清零。现在会话列表 `JOIN accounts` 加 `disabled_at IS NULL`，未读计数按会话对方账号状态过滤；解封后恢复。Go 测试在 `messages_test.go` 覆盖发送方禁用后列表为空、未读 0、打开对话失败、解封后恢复原未读数。
 
+- **关注数/粉丝数仍统计被禁用账号。** `user_following_public`/`user_followers_public` 已排除禁用账号，但 `user_follow_stats` 没有，导致空间和页签显示“1 粉丝”但列表为空。新增迁移 `0032_follow_stats_active` 让粉丝计数排除禁用关注者、关注计数排除禁用目标账号，并保留原函数签名/授权；down 迁移恢复旧定义。Go 测试覆盖禁用关注者/禁用目标账号时 `FollowList` 和 `UserSpace` 计数都为 0，恢复后回到 1。本地 PGlite 预览库手动执行了 up SQL，CI 从零跑迁移验证。
+
 ## 仍然存在的风险
 
 ### 高

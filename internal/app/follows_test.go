@@ -86,6 +86,47 @@ func TestFollowFlow(t *testing.T) {
 		t.Fatalf("followers list=%+v total=%d err=%v", followers, total, err)
 	}
 
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = now() WHERE id = $1`, accA); err != nil {
+		t.Fatalf("disable follower: %v", err)
+	}
+	tx, err = db.BeginScoped(ctx, accA, profileA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	followers, total, err = a.FollowList(database.WithTx(ctx, tx), uidB, "followers", 30, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || total != 0 || len(followers) != 0 {
+		t.Fatalf("followers with disabled account=%+v total=%d err=%v", followers, total, err)
+	}
+	tx, err = db.BeginScoped(ctx, accA, profileA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, err = a.UserSpace(database.WithTx(ctx, tx), uidB)
+	_ = tx.Rollback(ctx)
+	if err != nil || space.Followers != 0 {
+		t.Fatalf("space followers with disabled follower=%+v err=%v", space, err)
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = NULL WHERE id = $1`, accA); err != nil {
+		t.Fatalf("enable follower: %v", err)
+	}
+
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = now() WHERE id = $1`, accB); err != nil {
+		t.Fatalf("disable target: %v", err)
+	}
+	tx, err = db.BeginScoped(ctx, accA, profileA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, total, err = a.FollowList(database.WithTx(ctx, tx), uidA, "following", 30, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || total != 0 || len(list) != 0 {
+		t.Fatalf("following with disabled target=%+v total=%d err=%v", list, total, err)
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = NULL WHERE id = $1`, accB); err != nil {
+		t.Fatalf("enable target: %v", err)
+	}
+
 	state, err = a.ToggleFollow(ctx, accA, uidA, uidB, profileA, "127.0.0.1")
 	if err != nil {
 		t.Fatalf("unfollow: %v", err)
