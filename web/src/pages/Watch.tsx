@@ -134,7 +134,12 @@ export default function Watch() {
   );
   const activeVideoID = useRef<number | null>(null);
   activeVideoID.current = detail?.video.id ?? null;
+  const routeIDRef = useRef(id ?? "");
+  routeIDRef.current = id ?? "";
   const commentsRequest = useRef(0);
+  const danmakuRequest = useRef(0);
+  const isActiveVideo = (targetID: number) =>
+    Number(routeIDRef.current) === targetID && activeVideoID.current === targetID;
   useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
 
   const [comments, setComments] = useState<Comment[]>([]);
@@ -237,6 +242,12 @@ export default function Watch() {
   useEffect(() => {
     lastSaved.current = 0;
     commentsRequest.current += 1;
+    danmakuRequest.current += 1;
+    setDanmakuBusy(false);
+    setDanmakuText("");
+    setAltURL("");
+    setAltError("");
+    setReportTarget(null);
     setSortBy("new");
     setComments([]);
     setCommentTotal(0);
@@ -495,7 +506,7 @@ export default function Watch() {
         `/api/videos/${targetID}/reactions`,
         { method: "POST", token: current.token, profileId, body: { type } },
       );
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       setDetail((prev) =>
         prev && prev.video.id === targetID
           ? { ...prev, local: data.local, combined: combine(data.local, prev.source.stats) }
@@ -514,17 +525,19 @@ export default function Watch() {
         try {
           if (navigator.share) {
             await navigator.share({ title: video.title, url: shareURL });
-            setActionNote("已分享");
+            if (isActiveVideo(targetID)) setActionNote("已分享");
           } else {
             await navigator.clipboard.writeText(shareURL);
-            setActionNote("链接已复制");
+            if (isActiveVideo(targetID)) setActionNote("链接已复制");
           }
         } catch {
-          setActionNote("已记录转发");
+          if (isActiveVideo(targetID)) setActionNote("已记录转发");
         }
       }
     } catch (err) {
-      setActionNote(err instanceof ApiError ? err.message : "操作失败");
+      if (isActiveVideo(targetID)) {
+        setActionNote(err instanceof ApiError ? err.message : "操作失败");
+      }
     }
   }
 
@@ -540,10 +553,12 @@ export default function Watch() {
         token: current.token,
         profileId,
       });
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       setActionNote("已减少这类内容");
     } catch (err) {
-      setActionNote(err instanceof ApiError ? err.message : "操作失败");
+      if (isActiveVideo(targetID)) {
+        setActionNote(err instanceof ApiError ? err.message : "操作失败");
+      }
     }
   }
 
@@ -559,13 +574,13 @@ export default function Watch() {
   }
 
   async function reloadThread(targetID = video.id) {
-    if (activeVideoID.current !== targetID) return;
+    if (!isActiveVideo(targetID)) return;
     const requestID = ++commentsRequest.current;
     const data = await request<{ comments: Comment[]; total: number }>(
       `/api/videos/${targetID}/comments?page=1&page_size=20&sort=${sortBy}`,
       current ? { token: current.token, profileId } : {},
     );
-    if (activeVideoID.current !== targetID || requestID !== commentsRequest.current) return;
+    if (!isActiveVideo(targetID) || requestID !== commentsRequest.current) return;
     setComments(data.comments ?? []);
     setCommentTotal(data.total ?? 0);
     setCommentPage(1);
@@ -584,14 +599,16 @@ export default function Watch() {
         profileId,
         body: { content: commentText.trim() },
       });
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       setCommentText("");
       if (id) saveDraft(id, "");
       await reloadThread(targetID);
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       updateLocalCommentCount(targetID, 1);
     } catch (err) {
-      setCommentError(err instanceof ApiError ? err.message : "评论失败");
+      if (isActiveVideo(targetID)) {
+        setCommentError(err instanceof ApiError ? err.message : "评论失败");
+      }
     } finally {
       setCommentBusy(false);
     }
@@ -610,14 +627,16 @@ export default function Watch() {
         profileId,
         body: { content: replyText.trim(), parent_id: parent.id },
       });
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       setReplyText("");
       setReplyTo(null);
       await reloadThread(targetID);
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       updateLocalCommentCount(targetID, 1);
     } catch (err) {
-      setCommentError(err instanceof ApiError ? err.message : "回复失败");
+      if (isActiveVideo(targetID)) {
+        setCommentError(err instanceof ApiError ? err.message : "回复失败");
+      }
     } finally {
       setReplyBusy(false);
     }
@@ -634,12 +653,14 @@ export default function Watch() {
         `/api/comments/${comment.id}/like`,
         { method: "POST", token: current.token, profileId },
       );
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       setComments((prev) =>
         prev.map((c) => (c.id === comment.id ? { ...c, liked: data.liked, likes: data.likes } : c)),
       );
     } catch (err) {
-      setCommentError(err instanceof ApiError ? err.message : "点赞失败");
+      if (isActiveVideo(targetID)) {
+        setCommentError(err instanceof ApiError ? err.message : "点赞失败");
+      }
     }
   }
 
@@ -653,13 +674,13 @@ export default function Watch() {
         token: current.token,
         profileId,
       });
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       await reloadThread(targetID);
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       const fresh = await request<VideoDetail>(`/api/videos/${targetID}`, {
         cache: "no-store",
       }).catch(() => null);
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       if (fresh) {
         setDetail((prev) =>
           prev && prev.video.id === targetID
@@ -670,7 +691,9 @@ export default function Watch() {
         updateLocalCommentCount(targetID, -removedCount);
       }
     } catch (err) {
-      setCommentError(err instanceof ApiError ? err.message : "删除失败");
+      if (isActiveVideo(targetID)) {
+        setCommentError(err instanceof ApiError ? err.message : "删除失败");
+      }
     }
   }
 
@@ -685,7 +708,7 @@ export default function Watch() {
         `/api/videos/${targetID}/comments?page=${next}&page_size=20&sort=${sortBy}`,
         current ? { token: current.token, profileId } : {},
       );
-      if (activeVideoID.current !== targetID || requestID !== commentsRequest.current) return;
+      if (!isActiveVideo(targetID) || requestID !== commentsRequest.current) return;
       setComments((prev) => [...prev, ...(data.comments ?? [])]);
       setCommentTotal(data.total ?? commentTotal);
       setCommentPage(next);
@@ -704,14 +727,14 @@ export default function Watch() {
       const data = await request<{ items: SourceComment[] }>(
         `/api/videos/${targetID}/source-comments?page=${next}`,
       );
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       const batch = data.items ?? [];
       setSourceComments((prev) => [...prev, ...batch]);
       setSourceCommentPage(next);
       setSourceCommentsDone(batch.length < 20);
       setSourceCommentsError("");
     } catch {
-      if (activeVideoID.current === targetID) setSourceCommentsError("源评论暂时无法读取");
+      if (isActiveVideo(targetID)) setSourceCommentsError("源评论暂时无法读取");
     } finally {
       setSourceCommentsBusy(false);
     }
@@ -722,13 +745,13 @@ export default function Watch() {
     if (!current || !altURL.trim()) return;
     setAltBusy(true);
     setAltError("");
+    const targetID = video.id;
     try {
-      const targetID = video.id;
       const data = await request<{ source: { id: number; platform: string; video_id: string; source_url: string } }>(
         `/api/videos/${targetID}/sources`,
         { method: "POST", token: current.token, profileId, body: { url: altURL.trim() } },
       );
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       setDetail((prev) =>
         prev && prev.video.id === targetID
           ? { ...prev, alternate_sources: [...(prev.alternate_sources ?? []), data.source] }
@@ -737,7 +760,9 @@ export default function Watch() {
       setAltURL("");
       setActionNote("已添加备用源");
     } catch (err) {
-      setAltError(err instanceof ApiError ? err.message : "添加失败");
+      if (isActiveVideo(targetID)) {
+        setAltError(err instanceof ApiError ? err.message : "添加失败");
+      }
     } finally {
       setAltBusy(false);
     }
@@ -752,7 +777,7 @@ export default function Watch() {
         token: current.token,
         profileId,
       });
-      if (activeVideoID.current !== targetID) return;
+      if (!isActiveVideo(targetID)) return;
       setDetail((prev) =>
         prev && prev.video.id === targetID
           ? {
@@ -763,7 +788,9 @@ export default function Watch() {
       );
       setActionNote("已移除备用源");
     } catch (err) {
-      setAltError(err instanceof ApiError ? err.message : "移除失败");
+      if (isActiveVideo(targetID)) {
+        setAltError(err instanceof ApiError ? err.message : "移除失败");
+      }
     }
   }
 
@@ -1009,10 +1036,12 @@ export default function Watch() {
                 }
                 const content = danmakuText.trim();
                 if (!content) return;
+                const targetID = video.id;
+                const requestID = ++danmakuRequest.current;
                 setDanmakuBusy(true);
                 try {
                   const data = await request<{ danmaku: Danmaku }>(
-                    `/api/videos/${video.id}/danmaku`,
+                    `/api/videos/${targetID}/danmaku`,
                     {
                       method: "POST",
                       token: current.token,
@@ -1025,12 +1054,15 @@ export default function Watch() {
                       },
                     },
                   );
+                  if (requestID !== danmakuRequest.current || !isActiveVideo(targetID)) return;
                   setDanmaku((prev) => [...prev, data.danmaku].sort((a, b) => a.time_seconds - b.time_seconds));
                   setDanmakuText("");
                 } catch (err) {
-                  setActionNote(err instanceof ApiError ? err.message : "弹幕发送失败");
+                  if (requestID === danmakuRequest.current && isActiveVideo(targetID)) {
+                    setActionNote(err instanceof ApiError ? err.message : "弹幕发送失败");
+                  }
                 } finally {
-                  setDanmakuBusy(false);
+                  if (requestID === danmakuRequest.current) setDanmakuBusy(false);
                 }
               }}
             >
