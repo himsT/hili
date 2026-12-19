@@ -77,9 +77,15 @@ func (a *App) AdminUsers(ctx context.Context, query string, limit, offset int) (
 }
 
 func (a *App) AdminSetUserDisabled(ctx context.Context, adminAccountID int64, profileID uuid.UUID, targetUID int64, disabled bool, ip string) error {
+	tx, err := a.DB.Admin.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
 	var targetID int64
 	var targetUsername string
-	if err := a.DB.Admin.QueryRow(ctx,
+	if err := tx.QueryRow(ctx,
 		`SELECT id, username FROM accounts WHERE uid = $1`, targetUID).Scan(&targetID, &targetUsername); err != nil {
 		if isNoRows(err) {
 			return ErrNotFound
@@ -87,7 +93,7 @@ func (a *App) AdminSetUserDisabled(ctx context.Context, adminAccountID int64, pr
 		return err
 	}
 	var adminUID int64
-	if err := a.DB.Admin.QueryRow(ctx, `SELECT uid FROM accounts WHERE id = $1`, adminAccountID).Scan(&adminUID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT uid FROM accounts WHERE id = $1`, adminAccountID).Scan(&adminUID); err != nil {
 		return err
 	}
 	if adminUID == targetUID {
@@ -95,25 +101,25 @@ func (a *App) AdminSetUserDisabled(ctx context.Context, adminAccountID int64, pr
 	}
 
 	if disabled {
-		_, err := a.DB.Admin.Exec(ctx,
+		_, err = tx.Exec(ctx,
 			`UPDATE accounts SET disabled_at = now(), token_version = token_version + 1, updated_at = now()
 			 WHERE uid = $1`, targetUID)
-		if err != nil {
-			return err
-		}
 	} else {
-		_, err := a.DB.Admin.Exec(ctx,
+		_, err = tx.Exec(ctx,
 			`UPDATE accounts SET disabled_at = NULL, updated_at = now() WHERE uid = $1`, targetUID)
-		if err != nil {
-			return err
-		}
+	}
+	if err != nil {
+		return err
 	}
 	action := "admin.user_disable"
 	if !disabled {
 		action = "admin.user_enable"
 	}
-	return a.LogAdmin(ctx, adminAccountID, profileID, action, "user", targetID,
-		map[string]any{"uid": targetUID, "username": targetUsername}, ip)
+	if err := a.LogTx(ctx, tx, adminAccountID, profileID, action, "user", targetID,
+		map[string]any{"uid": targetUID, "username": targetUsername}, ip); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 type AdminBlocked struct {
@@ -201,7 +207,12 @@ func (a *App) AdminSetVideoVisibility(ctx context.Context, adminAccountID int64,
 	if visibility != "public" && visibility != "unlisted" && visibility != "private" {
 		return Invalid("不支持的可见性")
 	}
-	tag, err := a.DB.Admin.Exec(ctx,
+	tx, err := a.DB.Admin.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx,
 		`UPDATE videos SET visibility = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL`,
 		videoID, visibility)
 	if err != nil {
@@ -210,8 +221,11 @@ func (a *App) AdminSetVideoVisibility(ctx context.Context, adminAccountID int64,
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return a.LogAdmin(ctx, adminAccountID, profileID, "admin.video_visibility", "video", videoID,
-		map[string]any{"visibility": visibility}, ip)
+	if err := a.LogTx(ctx, tx, adminAccountID, profileID, "admin.video_visibility", "video", videoID,
+		map[string]any{"visibility": visibility}, ip); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (a *App) AdminBulkVideos(ctx context.Context, adminAccountID int64, profileID uuid.UUID, ids []int64, action, ip string) (int64, error) {
@@ -221,23 +235,29 @@ func (a *App) AdminBulkVideos(ctx context.Context, adminAccountID int64, profile
 	if len(ids) > 100 {
 		return 0, Invalid("单次最多批量操作 100 条稿件")
 	}
+	if action != "hide" && action != "restore" && action != "delete" {
+		return 0, Invalid("不支持的批量操作")
+	}
+	tx, err := a.DB.Admin.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
 	var tag pgconn.CommandTag
-	var err error
 	switch action {
 	case "hide":
-		tag, err = a.DB.Admin.Exec(ctx,
+		tag, err = tx.Exec(ctx,
 			`UPDATE videos SET visibility = 'private', updated_at = now()
 			 WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL`, ids)
 	case "restore":
-		tag, err = a.DB.Admin.Exec(ctx,
+		tag, err = tx.Exec(ctx,
 			`UPDATE videos SET visibility = 'public', updated_at = now()
 			 WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL`, ids)
 	case "delete":
-		tag, err = a.DB.Admin.Exec(ctx,
+		tag, err = tx.Exec(ctx,
 			`UPDATE videos SET deleted_at = now(), visibility = 'private', updated_at = now()
 			 WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL`, ids)
-	default:
-		return 0, Invalid("不支持的批量操作")
 	}
 	if err != nil {
 		return 0, err
@@ -245,8 +265,11 @@ func (a *App) AdminBulkVideos(ctx context.Context, adminAccountID int64, profile
 	if tag.RowsAffected() == 0 {
 		return 0, ErrNotFound
 	}
-	if err := a.LogAdmin(ctx, adminAccountID, profileID, "admin.video_bulk", "video", 0,
+	if err := a.LogTx(ctx, tx, adminAccountID, profileID, "admin.video_bulk", "video", 0,
 		map[string]any{"action": action, "count": tag.RowsAffected()}, ip); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return 0, err
 	}
 	return tag.RowsAffected(), nil
@@ -289,8 +312,13 @@ func (a *App) AdminComments(ctx context.Context, query string, limit, offset int
 }
 
 func (a *App) AdminDeleteComment(ctx context.Context, adminAccountID int64, profileID uuid.UUID, commentID int64, ip string) error {
+	tx, err := a.DB.Admin.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
 	var parentID *int64
-	err := a.DB.Admin.QueryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`UPDATE profile_comments SET deleted_at = now()
 		 WHERE id = $1 AND deleted_at IS NULL RETURNING parent_id`, commentID).Scan(&parentID)
 	if isNoRows(err) {
@@ -300,11 +328,14 @@ func (a *App) AdminDeleteComment(ctx context.Context, adminAccountID int64, prof
 		return err
 	}
 	if parentID == nil {
-		if _, err := a.DB.Admin.Exec(ctx,
+		if _, err := tx.Exec(ctx,
 			`UPDATE profile_comments SET deleted_at = now()
 			 WHERE parent_id = $1 AND deleted_at IS NULL`, commentID); err != nil {
 			return err
 		}
 	}
-	return a.LogAdmin(ctx, adminAccountID, profileID, "admin.comment_delete", "comment", commentID, nil, ip)
+	if err := a.LogTx(ctx, tx, adminAccountID, profileID, "admin.comment_delete", "comment", commentID, nil, ip); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

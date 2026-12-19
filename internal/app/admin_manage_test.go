@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hili/internal/config"
 	"hili/internal/database"
 	"hili/internal/source"
@@ -101,6 +103,59 @@ func TestAdminManageFlow(t *testing.T) {
 	comments, total, err := a.AdminComments(ctx, "后台要删", 30, 0)
 	if err != nil || total != 0 || len(comments) != 0 {
 		t.Fatalf("comments=%+v total=%d err=%v", comments, total, err)
+	}
+
+	// Every admin mutation must write its audit row in the same transaction.
+	// A missing audit profile makes the log insert fail, so the action itself
+	// has to roll back as well.
+	rollbackProfile := uuid.Nil
+	comment2, err := a.AddComment(ctx, targetID, targetProfile, video.ID, "回滚检查评论", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.AdminDeleteComment(ctx, adminID, rollbackProfile, comment2.ID, "127.0.0.1"); err == nil {
+		t.Fatal("delete comment without audit profile succeeded")
+	}
+	if err := a.AdminDeleteComment(ctx, adminID, adminProfile, comment2.ID, "127.0.0.1"); err != nil {
+		t.Fatalf("cleanup rollback comment: %v", err)
+	}
+	if err := a.AdminSetVideoVisibility(ctx, adminID, rollbackProfile, video.ID, "private", "127.0.0.1"); err == nil {
+		t.Fatal("video visibility without audit profile succeeded")
+	}
+	if _, err := a.PublicVideo(ctx, video.ID); err != nil {
+		t.Fatalf("video visibility did not roll back: %v", err)
+	}
+	if _, err := a.AdminBulkVideos(ctx, adminID, rollbackProfile, []int64{video.ID}, "hide", "127.0.0.1"); err == nil {
+		t.Fatal("bulk hide without audit profile succeeded")
+	}
+	if _, err := a.PublicVideo(ctx, video.ID); err != nil {
+		t.Fatalf("bulk hide did not roll back: %v", err)
+	}
+	if err := a.AdminSetUserDisabled(ctx, adminID, rollbackProfile, targetUID, true, "127.0.0.1"); err == nil {
+		t.Fatal("ban without audit profile succeeded")
+	}
+	var stillDisabled *time.Time
+	if err := db.Admin.QueryRow(ctx, `SELECT disabled_at FROM accounts WHERE uid = $1`, targetUID).Scan(&stillDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if stillDisabled != nil {
+		t.Fatal("ban did not roll back")
+	}
+	var reportID int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO reports (reporter_account_id, target_type, target_id, reason)
+		 VALUES ($1, 'video', $2, '回滚检查') RETURNING id`, targetID, video.ID).Scan(&reportID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.AdminResolveReport(ctx, adminID, rollbackProfile, reportID, "resolved", "127.0.0.1"); err == nil {
+		t.Fatal("resolve report without audit profile succeeded")
+	}
+	var reportStatus string
+	if err := db.Admin.QueryRow(ctx, `SELECT status FROM reports WHERE id = $1`, reportID).Scan(&reportStatus); err != nil {
+		t.Fatal(err)
+	}
+	if reportStatus != "open" {
+		t.Fatalf("report status = %q after rollback", reportStatus)
 	}
 
 	if err := a.AdminSetUserDisabled(ctx, adminID, adminProfile, targetUID, true, "127.0.0.1"); err != nil {

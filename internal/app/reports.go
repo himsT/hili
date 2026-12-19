@@ -136,7 +136,12 @@ func (a *App) AdminResolveReport(ctx context.Context, adminAccountID int64, prof
 	if status != "resolved" && status != "dismissed" {
 		return Invalid("处理状态只能是已处理或已忽略")
 	}
-	tag, err := a.DB.Admin.Exec(ctx,
+	tx, err := a.DB.Admin.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx,
 		`UPDATE reports SET status = $2, handled_at = now(), handled_by = $3
 		 WHERE id = $1 AND status = 'open'`, reportID, status, adminAccountID)
 	if err != nil {
@@ -145,5 +150,8 @@ func (a *App) AdminResolveReport(ctx context.Context, adminAccountID int64, prof
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return a.LogAdmin(ctx, adminAccountID, profileID, "report."+status, "report", reportID, nil, ip)
+	if err := a.LogTx(ctx, tx, adminAccountID, profileID, "report."+status, "report", reportID, nil, ip); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
