@@ -175,6 +175,10 @@ export default function Settings() {
   const [pendingGlobal, setPendingGlobal] = useState<Record<string, unknown>>({});
   const patchQueue = useRef<Record<string, unknown>>({});
   const patchPromise = useRef<Promise<boolean> | null>(null);
+  const keysRequest = useRef(0);
+  const logsRequest = useRef(0);
+  const triggersRequest = useRef(0);
+  const sessionsRequest = useRef(0);
   const accountUIDRef = useRef(current?.account.uid ?? 0);
   accountUIDRef.current = current?.account.uid ?? 0;
 
@@ -373,11 +377,13 @@ export default function Settings() {
 
   const loadKeys = useCallback(async () => {
     if (!current) return;
+    const requestID = ++keysRequest.current;
     try {
       const data = await request<{ keys: APIKeyInfo[] }>("/api/me/keys", {
         token: current.token,
         profileId,
       });
+      if (requestID !== keysRequest.current) return;
       setKeys(data.keys);
       const next: Record<number, string> = {};
       data.keys.forEach((k) => {
@@ -385,7 +391,9 @@ export default function Settings() {
       });
       setNotes(next);
     } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "读取密钥失败");
+      if (requestID === keysRequest.current) {
+        toast.showError(err instanceof ApiError ? err.message : "读取密钥失败");
+      }
     }
   }, [current, profileId, toast]);
 
@@ -396,6 +404,7 @@ export default function Settings() {
   const loadLogs = useCallback(
     async (page = 1, action = "") => {
       if (!current) return;
+      const requestID = ++logsRequest.current;
       setLogsBusy(true);
       try {
         const query = new URLSearchParams({
@@ -407,13 +416,16 @@ export default function Settings() {
           `/api/logs?${query}`,
           { token: current.token, profileId },
         );
+        if (requestID !== logsRequest.current) return;
         setLogs(data.logs);
         setLogTotal(data.total);
         setLogPage(page);
       } catch (err) {
-        toast.showError(err instanceof ApiError ? err.message : "读取日志失败");
+        if (requestID === logsRequest.current) {
+          toast.showError(err instanceof ApiError ? err.message : "读取日志失败");
+        }
       } finally {
-        setLogsBusy(false);
+        if (requestID === logsRequest.current) setLogsBusy(false);
       }
     },
     [current, profileId, toast],
@@ -425,11 +437,13 @@ export default function Settings() {
 
   const loadTriggers = useCallback(async () => {
     if (!current) return;
+    const requestID = ++triggersRequest.current;
     try {
       const data = await request<{ items: TriggerRule[] }>("/api/me/triggers", {
         token: current.token,
         profileId,
       });
+      if (requestID !== triggersRequest.current) return;
       setTriggers(data.items ?? []);
     } catch {
       // leave the previous list in place
@@ -442,15 +456,19 @@ export default function Settings() {
 
   const loadLoginSessions = useCallback(async () => {
     if (!current) return;
+    const requestID = ++sessionsRequest.current;
     try {
       const data = await request<{ items: LoginSession[] }>("/api/me/sessions", {
         token: current.token,
         profileId,
       });
+      if (requestID !== sessionsRequest.current) return;
       setLoginSessions(data.items ?? []);
       setSessionsError("");
     } catch (err) {
-      setSessionsError(err instanceof ApiError ? err.message : "读取登录设备失败");
+      if (requestID === sessionsRequest.current) {
+        setSessionsError(err instanceof ApiError ? err.message : "读取登录设备失败");
+      }
     }
   }, [current, profileId]);
 
