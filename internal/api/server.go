@@ -120,6 +120,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.PATCH("/me/space", s.updateSpace)
 	me.GET("/me/library", s.library)
 	me.GET("/me/history", s.watchHistory)
+	me.DELETE("/me/history", s.clearHistory)
+	me.DELETE("/me/history/:id", s.removeHistory)
 	me.POST("/reports", s.requireVerifiedEmail(), s.createReport)
 	me.GET("/me/groups", s.groups)
 	me.POST("/me/groups", s.requireVerifiedEmail(), s.createGroup)

@@ -526,6 +526,30 @@ func (s *Server) watchHistory(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page})
 }
 
+func (s *Server) clearHistory(c *gin.Context) {
+	acc := currentAccount(c)
+	cleared, err := s.App.ClearWatchHistory(c.Request.Context(), acc.ID, currentProfile(c), c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"cleared": cleared})
+}
+
+func (s *Server) removeHistory(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		fail(c, http.StatusBadRequest, "invalid_id", "稿件 ID 无效")
+		return
+	}
+	acc := currentAccount(c)
+	if err := s.App.RemoveWatchHistory(c.Request.Context(), acc.ID, currentProfile(c), id, c.ClientIP()); err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func (s *Server) videoStats(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

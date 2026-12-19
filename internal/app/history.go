@@ -63,3 +63,49 @@ func (a *App) WatchHistory(ctx context.Context, profileID uuid.UUID, limit, offs
 	}
 	return out, total, nil
 }
+
+// RemoveWatchHistory forgets one video's saved position for the current
+// profile. Profile events remain so aggregate view statistics stay accurate.
+func (a *App) RemoveWatchHistory(ctx context.Context, accountID int64, profileID uuid.UUID, videoID int64, ip string) error {
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx,
+		`DELETE FROM watch_progress WHERE profile_id = $1 AND video_id = $2`,
+		profileID, videoID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "watch.remove", "video", videoID, nil, ip); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ClearWatchHistory removes every saved position for the current profile.
+func (a *App) ClearWatchHistory(ctx context.Context, accountID int64, profileID uuid.UUID, ip string) (int64, error) {
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx,
+		`DELETE FROM watch_progress WHERE profile_id = $1`, profileID)
+	if err != nil {
+		return 0, err
+	}
+	cleared := tag.RowsAffected()
+	if err := a.LogTx(ctx, tx, accountID, profileID, "watch.clear", "profile", 0,
+		map[string]any{"cleared": cleared}, ip); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return cleared, nil
+}

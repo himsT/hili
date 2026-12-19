@@ -5773,6 +5773,41 @@
   color: #fff;
 }
 
+.history-item {
+  position: relative;
+  min-width: 0;
+}
+
+.history-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-2);
+  box-shadow: 0 2px 8px rgba(15, 15, 16, 0.1);
+  transition: background var(--fast), border-color var(--fast), color var(--fast),
+    transform 0.16s var(--ease);
+}
+
+.history-remove:hover {
+  border-color: #f0c9ca;
+  background: #fff5f5;
+  color: var(--danger);
+  transform: scale(1.06);
+}
+
+.history-remove:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
 .history-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

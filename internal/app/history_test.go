@@ -70,4 +70,37 @@ func TestWatchHistory(t *testing.T) {
 	if items[0].ID != post.ID || items[0].PositionSeconds != 99 {
 		t.Fatalf("history item = %+v", items[0])
 	}
+
+	if err := a.RemoveWatchHistory(ctx, accountID, profileID, post.ID, "127.0.0.1"); err != nil {
+		t.Fatalf("remove history: %v", err)
+	}
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("scope after remove: %v", err)
+	}
+	items, total, err = a.WatchHistory(database.WithTx(ctx, tx), profileID, 24, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || total != 0 || len(items) != 0 {
+		t.Fatalf("history after remove = %+v total=%d err=%v", items, total, err)
+	}
+	if err := a.RemoveWatchHistory(ctx, accountID, profileID, post.ID, "127.0.0.1"); err == nil {
+		t.Fatal("removing missing history succeeded")
+	}
+
+	if err := a.SaveWatchProgress(ctx, accountID, profileID, post.ID, 25, 100); err != nil {
+		t.Fatalf("save before clear: %v", err)
+	}
+	cleared, err := a.ClearWatchHistory(ctx, accountID, profileID, "127.0.0.1")
+	if err != nil || cleared != 1 {
+		t.Fatalf("clear history cleared=%d err=%v", cleared, err)
+	}
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("scope after clear: %v", err)
+	}
+	items, total, err = a.WatchHistory(database.WithTx(ctx, tx), profileID, 24, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || total != 0 || len(items) != 0 {
+		t.Fatalf("history after clear = %+v total=%d err=%v", items, total, err)
+	}
 }

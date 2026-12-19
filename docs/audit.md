@@ -393,6 +393,8 @@
 
 - **搜索和后台筛选把 `%`、`_` 当通配符。** PostgreSQL `ILIKE` 中用户输入的 `%` 会匹配任意内容、`_` 会匹配任意单字符，搜索“100%”可能把无关稿件全带出来；后台用户、稿件和评论筛选也有同样问题。现在统一用 `escapeLike` 转义反斜杠、百分号和下划线，并在首页/搜索、搜索建议、后台用户/稿件/评论查询里加 `ESCAPE '\'`；首页流、搜索建议、后台列表排序补 `id DESC` 兜底。Go `TestSearchOrderAndPaging` 新增“百分%号_后缀”和“百分X号Y后缀”两份稿件，确认搜索和搜索建议只返回字面匹配的那一份，原有排序和分页测试继续通过。
 
+- **观看历史只能看不能管理。** 用户看过的视频只能一直留在 `/history` 和首页继续观看里，不能移除单条或一键清空。现在后端新增 `RemoveWatchHistory` 和 `ClearWatchHistory`，在同一画像事务里删除 `watch_progress` 并分别写 `watch.remove` / `watch.clear` 审计，保留 `profile_events` 里的播放统计；API 增加 `DELETE /api/me/history/:id` 和 `DELETE /api/me/history`。前端历史页头部增加“清空历史”确认按钮，卡片右上角增加可访问名称的移除按钮，操作成功更新本地计数并弹出提示，账号切换后旧响应不会改动新账号；Go `TestWatchHistory` 覆盖移除、重复移除返回错误、清空计数和列表归零，新增 `History.test.tsx` 覆盖单条移除、清空和提示，前端测试共 19 文件 39 项。
+
 ## 仍然存在的风险
 
 ### 高
