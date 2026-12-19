@@ -4758,6 +4758,43 @@
   grid-template-columns: minmax(0, 820px);
 }
 
+.post-editor-tabs {
+  flex: none;
+}
+
+.post-editor-tabs button {
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+
+.post-preview {
+  position: relative;
+  min-height: 220px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.post-preview .prose {
+  margin-top: 0;
+  max-width: none;
+}
+
+.post-preview .prose > :first-child {
+  margin-top: 0;
+}
+
+.post-preview .prose > :last-child {
+  margin-bottom: 0;
+}
+
+.post-preview-status {
+  display: block;
+  margin-bottom: 8px;
+  text-align: right;
+}
+
 .publish-draft-note {
   display: flex;
   align-items: center;

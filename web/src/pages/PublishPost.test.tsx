@@ -78,6 +78,42 @@ describe("PublishPost page", () => {
     expect(localStorage.getItem("hili.post_draft.v1.1")).toBeNull();
   });
 
+  it("previews markdown through the server sanitizer and returns to editing", async () => {
+    const pending = deferred<{ html: string; image_count: number }>();
+    let previewBody: unknown = null;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/posts/preview" && opts?.method === "POST") {
+        previewBody = opts.body;
+        return pending.promise;
+      }
+      return Promise.resolve({});
+    });
+    render(
+      <MemoryRouter initialEntries={["/publish/post"]}>
+        <Routes>
+          <Route path="/publish/post" element={<PublishPost />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const body = screen.getByLabelText("正文") as HTMLTextAreaElement;
+    fireEvent.change(body, { target: { value: "# 标题\n\n**加粗**" } });
+    fireEvent.click(screen.getByRole("tab", { name: "预览" }));
+    await waitFor(() => expect(previewBody).toEqual({ body_md: "# 标题\n\n**加粗**" }), { timeout: 2000 });
+    expect(screen.getByText("正在更新预览…")).toBeTruthy();
+    expect(body.hidden).toBe(true);
+
+    pending.resolve({ html: "<h1>标题</h1><p><strong>加粗</strong></p>", image_count: 0 });
+    await waitFor(() =>
+      expect(document.querySelector(".post-preview .prose h1")?.textContent).toBe("标题"),
+    );
+    expect(document.querySelector(".post-preview .prose strong")?.textContent).toBe("加粗");
+    expect(screen.queryByText("正在更新预览…")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "编辑" }));
+    expect(body.hidden).toBe(false);
+    expect(document.querySelector(".post-preview")).toBeNull();
+  });
+
   it("restores, updates and discards a locally saved post draft", async () => {
     localStorage.setItem(
       "hili.post_draft.v1.1",

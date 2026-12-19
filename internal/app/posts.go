@@ -6,6 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"hili/internal/markdown"
+
 	"github.com/google/uuid"
 )
 
@@ -77,6 +79,23 @@ func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID u
 	video.AuthorName = &username
 	video.PublishAt = in.PublishAt
 	return &video, nil
+}
+
+// PostPreview is the sanitized HTML rendered for the Markdown editor preview.
+type PostPreview struct {
+	HTML       string `json:"html"`
+	ImageCount int    `json:"image_count"`
+}
+
+// PreviewPostMarkdown renders a draft through the same sanitizer used when a
+// post is saved, so the editor preview cannot show markup that publishing would
+// strip. Nothing is persisted.
+func PreviewPostMarkdown(bodyMD string) (*PostPreview, error) {
+	if len(bodyMD) > maxPostBody {
+		return nil, Invalid("正文不能超过 100KB")
+	}
+	html := markdown.Render(bodyMD)
+	return &PostPreview{HTML: html, ImageCount: markdown.CountImages(html)}, nil
 }
 
 // normalizePostInput trims and validates the user supplied fields. It is

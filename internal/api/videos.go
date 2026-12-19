@@ -163,6 +163,21 @@ func (s *Server) publishPost(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"video": video})
 }
 
+func (s *Server) previewPost(c *gin.Context) {
+	var body struct {
+		BodyMD string `json:"body_md"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	preview, err := app.PreviewPostMarkdown(body.BodyMD)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, preview)
+}
+
 func (s *Server) postDraft(c *gin.Context) {
 	id, ok := parseVideoID(c)
 	if !ok {

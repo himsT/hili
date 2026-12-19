@@ -80,6 +80,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	posts := r.Group("/api/posts", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
 	posts.POST("", s.publishPost)
+	posts.POST("/preview", s.previewPost)
 	posts.GET("/:id", s.postDraft)
 	posts.PATCH("/:id", s.updatePost)
 

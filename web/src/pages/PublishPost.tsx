@@ -11,6 +11,7 @@ import { ApiError, request, type Video } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorLine } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
+import { handleTabListKeys } from "../lib/tabs";
 
 type PostType = "text" | "image_text";
 
@@ -95,8 +96,13 @@ export default function PublishPost() {
   const [loadError, setLoadError] = useState("");
   const [draftReady, setDraftReady] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [editorTab, setEditorTab] = useState<"edit" | "preview">("edit");
+  const [previewHTML, setPreviewHTML] = useState("");
+  const [previewError, setPreviewError] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
   const submitBusy = useRef(false);
   const draftOwnerRef = useRef(0);
+  const previewSeq = useRef(0);
 
   useEffect(() => {
     if (editID !== null || invalidEditID || !current) return;
@@ -145,6 +151,50 @@ export default function PublishPost() {
       // quota or private mode; publishing still works without local draft
     }
   }, [editID, invalidEditID, current, draftReady, result, type, title, cover, description, body, publishAt]);
+
+  useEffect(() => {
+    if (editorTab !== "preview" || !current) {
+      previewSeq.current += 1;
+      return;
+    }
+    const bodyText = body;
+    if (!bodyText.trim()) {
+      previewSeq.current += 1;
+      setPreviewHTML("");
+      setPreviewError("");
+      setPreviewLoading(false);
+      return;
+    }
+    let alive = true;
+    const requestID = ++previewSeq.current;
+    setPreviewLoading(true);
+    setPreviewError("");
+    const timer = window.setTimeout(() => {
+      request<{ html: string; image_count: number }>("/api/posts/preview", {
+        method: "POST",
+        token: current.token,
+        profileId,
+        body: { body_md: bodyText },
+      })
+        .then((data) => {
+          if (!alive || requestID !== previewSeq.current) return;
+          setPreviewHTML(data.html ?? "");
+          setPreviewError("");
+        })
+        .catch((err) => {
+          if (!alive || requestID !== previewSeq.current) return;
+          setPreviewHTML("");
+          setPreviewError(err instanceof ApiError ? err.message : "预览生成失败");
+        })
+        .finally(() => {
+          if (alive && requestID === previewSeq.current) setPreviewLoading(false);
+        });
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [editorTab, body, current, profileId]);
 
   useEffect(() => {
     if (invalidEditID) {
@@ -406,7 +456,37 @@ export default function PublishPost() {
                 />
               </div>
               <div className="field">
-                <label htmlFor="post-body">正文</label>
+                <div className="auth-label-row">
+                  <label htmlFor="post-body">正文</label>
+                  <div
+                    className="rank-switch post-editor-tabs"
+                    role="tablist"
+                    aria-label="正文视图"
+                    onKeyDown={handleTabListKeys}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={editorTab === "edit"}
+                      data-active={editorTab === "edit"}
+                      onClick={() => {
+                        setEditorTab("edit");
+                        setPreviewLoading(false);
+                      }}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={editorTab === "preview"}
+                      data-active={editorTab === "preview"}
+                      onClick={() => setEditorTab("preview")}
+                    >
+                      预览
+                    </button>
+                  </div>
+                </div>
                 <textarea
                   id="post-body"
                   className="textarea textarea-mono"
@@ -414,8 +494,21 @@ export default function PublishPost() {
                   onChange={(e) => setBody(e.target.value)}
                   placeholder={"## 小标题\n\n正文段落。\n\n- 列表项\n- 列表项\n\n> 引用\n\n```\n代码块\n```"}
                   rows={16}
+                  hidden={editorTab === "preview"}
                 />
-                <span className="hint">支持 Markdown 和外部图片。</span>
+                {editorTab === "preview" && (
+                  <div className="post-preview" aria-busy={previewLoading}>
+                    {previewLoading && <span className="hint post-preview-status">正在更新预览…</span>}
+                    {previewError ? (
+                      <ErrorLine>{previewError}</ErrorLine>
+                    ) : previewHTML ? (
+                      <div className="prose" dangerouslySetInnerHTML={{ __html: previewHTML }} />
+                    ) : !previewLoading ? (
+                      <p className="hint">正文还是空的，切回编辑写点内容。</p>
+                    ) : null}
+                  </div>
+                )}
+                <span className="hint">支持 Markdown 和外部图片，切到预览查看排版。</span>
               </div>
             </div>
           </section>

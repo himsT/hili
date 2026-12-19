@@ -896,6 +896,20 @@ X-Api-Key2: hk1_...
 
 把已关注的用户移到关注分组，同样接受 `null`。
 
+### `POST /api/posts/preview`
+
+需要 Bearer 令牌、画像和已验证邮箱。把文字/图文正文 Markdown 渲染为经过 sanitize 的 HTML 片段，不落库，用于编辑页预览。请求体正文最多 100KB：
+
+```json
+{ "body_md": "# 标题\n\n**加粗**" }
+```
+
+返回：
+
+```json
+{ "html": "<h1>标题</h1><p><strong>加粗</strong></p>", "image_count": 0 }
+```
+
 ### `GET /api/videos/:id/manage`
 
 需要 Bearer 令牌、画像和已验证邮箱。仅稿件上传者可以读取自己视频稿件的可编辑信息和源平台快照字段，用于编辑页回显：
