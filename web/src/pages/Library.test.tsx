@@ -181,6 +181,46 @@ describe("Library page", () => {
     await waitFor(() => expect(screen.getByText("待分组收藏")).toBeTruthy());
   });
 
+  it("syncs search keywords and group filters with the URL", async () => {
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/api/me/library?")) return Promise.resolve({ items: [], total: 0 });
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items: [{ id: 5, group_type: "favorite", name: "新分组", count: 2 }],
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    renderAt("/library?q=" + encodeURIComponent("旧词") + "&group=none");
+    const search = screen.getByRole("searchbox", { name: "搜索收藏" }) as HTMLInputElement;
+    expect(search.value).toBe("旧词");
+    await waitFor(() =>
+      expect(
+        mockedRequest.mock.calls.some(
+          ([path]) =>
+            String(path).includes("group=none") &&
+            String(path).includes(`q=${encodeURIComponent("旧词")}`),
+        ),
+      ).toBe(true),
+    );
+
+    fireEvent.change(search, { target: { value: "新词" } });
+    await waitFor(() =>
+      expect(decodeURIComponent(screen.getByTestId("location").textContent ?? "")).toContain("q=新词"),
+    );
+    expect(decodeURIComponent(screen.getByTestId("location").textContent ?? "")).toContain("group=none");
+
+    fireEvent.click(screen.getByRole("button", { name: "全部" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).not.toContain("group="),
+    );
+    expect(decodeURIComponent(screen.getByTestId("location").textContent ?? "")).toContain("q=新词");
+
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    await waitFor(() => expect(screen.getByTestId("location").textContent).not.toContain("q="));
+  });
+
   it("loads the next page only once when load more is clicked twice", async () => {
     const second = deferred<{ items: LibraryItem[]; total: number }>();
     let page2Calls = 0;

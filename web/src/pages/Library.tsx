@@ -13,14 +13,10 @@ export default function Library() {
   const { current, profileId } = useSession();
   const [params, setParams] = useSearchParams();
   const kind: Kind = params.get("kind") === "like" ? "like" : "favorite";
+  const rawGroup = params.get("group") ?? "all";
+  const urlGroup = rawGroup === "none" || /^\d+$/.test(rawGroup) ? rawGroup : "all";
+  const urlQ = (params.get("q") ?? "").trim();
   useDocumentTitle(kind === "favorite" ? "收藏" : "点赞");
-
-  function setKind(next: Kind) {
-    const nextParams = new URLSearchParams(params);
-    if (next === "like") nextParams.set("kind", "like");
-    else nextParams.delete("kind");
-    setParams(nextParams);
-  }
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -29,9 +25,9 @@ export default function Library() {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
-  const [groupFilter, setGroupFilter] = useState("all");
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
+  const [groupFilter, setGroupFilter] = useState(urlGroup);
+  const [query, setQuery] = useState(urlQ);
+  const [appliedQuery, setAppliedQuery] = useState(urlQ);
   const [reloadTick, setReloadTick] = useState(0);
   const groupsRequest = useRef(0);
   const moreRef = useRef(false);
@@ -42,18 +38,64 @@ export default function Library() {
     : "";
   const viewRef = useRef(viewKey);
   viewRef.current = viewKey;
+  const accountKeyRef = useRef(`${current?.account.uid ?? 0}:${profileId}`);
+
+  function updateParams(mutate: (next: URLSearchParams) => void, replace = true) {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      mutate(next);
+      return next;
+    }, { replace });
+  }
+
+  function setKind(next: Kind) {
+    updateParams((nextParams) => {
+      if (next === "like") nextParams.set("kind", "like");
+      else nextParams.delete("kind");
+    }, false);
+  }
+
+  function selectGroup(next: string) {
+    setGroupFilter(next);
+    updateParams((nextParams) => {
+      if (next === "all") nextParams.delete("group");
+      else nextParams.set("group", next);
+    });
+  }
+
+  useEffect(() => {
+    setAppliedQuery(urlQ);
+    setQuery((prev) => (prev.trim() === urlQ ? prev : urlQ));
+  }, [urlQ]);
+
+  useEffect(() => {
+    setGroupFilter(urlGroup);
+  }, [urlGroup]);
 
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed === appliedQuery) return;
-    const timer = window.setTimeout(() => setAppliedQuery(trimmed), 220);
+    const timer = window.setTimeout(() => {
+      setAppliedQuery(trimmed);
+      updateParams((next) => {
+        if (trimmed) next.set("q", trimmed);
+        else next.delete("q");
+      });
+    }, 220);
     return () => window.clearTimeout(timer);
   }, [query, appliedQuery]);
 
   useEffect(() => {
+    const key = `${current?.account.uid ?? 0}:${profileId}`;
+    if (accountKeyRef.current === key) return;
+    accountKeyRef.current = key;
     setGroupFilter("all");
     setQuery("");
     setAppliedQuery("");
+    updateParams((next) => {
+      next.delete("q");
+      next.delete("group");
+    });
   }, [current?.account.uid, profileId]);
 
   useEffect(() => {
@@ -129,6 +171,7 @@ export default function Library() {
   function clearSearch() {
     setQuery("");
     setAppliedQuery("");
+    updateParams((next) => next.delete("q"));
   }
 
   function loadMore() {
@@ -244,17 +287,17 @@ export default function Library() {
 
       {kind === "favorite" && (
         <div className="group-bar">
-          <button data-active={groupFilter === "all"} onClick={() => setGroupFilter("all")}>
+          <button data-active={groupFilter === "all"} onClick={() => selectGroup("all")}>
             全部
           </button>
-          <button data-active={groupFilter === "none"} onClick={() => setGroupFilter("none")}>
+          <button data-active={groupFilter === "none"} onClick={() => selectGroup("none")}>
             未分组
           </button>
           {groups.map((group) => (
             <button
               key={group.id}
               data-active={groupFilter === String(group.id)}
-              onClick={() => setGroupFilter(String(group.id))}
+              onClick={() => selectGroup(String(group.id))}
             >
               {group.name}
               <span>{group.count}</span>
