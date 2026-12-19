@@ -1,11 +1,16 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "../lib/api";
 import { ReportDialog } from "./ReportDialog";
 
+const session = vi.hoisted(() => ({
+  current: { token: "token", account: { uid: 1 } } as { token: string; account: { uid: number } } | null,
+}));
+
 vi.mock("../lib/session", () => ({
   useSession: () => ({
-    current: { token: "token", account: { uid: 1 } },
+    current: session.current,
     profileId: "profile-1",
   }),
 }));
@@ -29,6 +34,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  session.current = { token: "token", account: { uid: 1 } };
   mockedRequest.mockReset();
 });
 
@@ -47,7 +53,9 @@ describe("ReportDialog", () => {
     });
     const onClose = vi.fn();
     render(
-      <ReportDialog targetType="video" targetId={7} onClose={onClose} />,
+      <MemoryRouter>
+        <ReportDialog targetType="video" targetId={7} onClose={onClose} />
+      </MemoryRouter>,
     );
     const reason = screen.getByLabelText("举报原因");
     fireEvent.change(reason, { target: { value: "测试举报原因" } });
@@ -66,6 +74,22 @@ describe("ReportDialog", () => {
     expect(await screen.findByText("已提交，管理员会处理。")).toBeTruthy();
     const done = document.querySelector(".report-done") as HTMLElement;
     fireEvent.click(within(done).getByRole("button", { name: "关闭" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks guests to log in and preserves the current page", () => {
+    session.current = null;
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/v/4?comment=2"]}>
+        <ReportDialog targetType="video" targetId={4} onClose={onClose} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("登录后才能提交举报。")).toBeTruthy();
+    expect(screen.queryByLabelText("举报原因")).toBeNull();
+    const link = screen.getByRole("link", { name: "去登录" }) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("/login?next=%2Fv%2F4%3Fcomment%3D2");
+    fireEvent.click(link);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

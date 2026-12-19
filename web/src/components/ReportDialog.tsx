@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Flag } from "lucide-react";
 import { ApiError, request } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -14,6 +15,7 @@ export function ReportDialog({
   onClose: () => void;
 }) {
   const { current, profileId } = useSession();
+  const location = useLocation();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,6 +42,30 @@ export function ReportDialog({
       submitBusy.current = false;
       setBusy(false);
     }
+  }
+
+  if (!current) {
+    const next = `${location.pathname}${location.search}`;
+    return (
+      <Modal title="举报" onClose={onClose}>
+        <div className="report-done">
+          <Flag size={20} strokeWidth={1.6} />
+          <p>登录后才能提交举报。</p>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="btn btn-quiet" onClick={onClose}>
+              取消
+            </button>
+            <Link
+              className="btn btn-primary"
+              to={`/login?next=${encodeURIComponent(next)}`}
+              onClick={onClose}
+            >
+              去登录
+            </Link>
+          </div>
+        </div>
+      </Modal>
+    );
   }
 
   return (
