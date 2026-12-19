@@ -329,6 +329,7 @@ export default function Space() {
   async function toggleRow(item: FollowUser) {
     if (!current || item.uid === user.uid) return;
     const targetUID = user.uid;
+    const wasOwner = current.account.uid === user.uid;
     setRowBusy(item.uid);
     try {
       const data = await request<{ following: boolean; followers: number }>(
@@ -336,9 +337,21 @@ export default function Space() {
         { method: "POST", token: current.token, profileId },
       );
       if (activeSpaceUID.current !== targetUID) return;
-      setFollowList((prev) =>
-        prev.map((u) => (u.uid === item.uid ? { ...u, is_following: data.following } : u)),
-      );
+      if (wasOwner && tab === "following" && !data.following) {
+        setFollowList((prev) => prev.filter((u) => u.uid !== item.uid));
+        setFollowTotal((v) => Math.max(0, v - 1));
+      } else {
+        setFollowList((prev) =>
+          prev.map((u) => (u.uid === item.uid ? { ...u, is_following: data.following } : u)),
+        );
+      }
+      if (wasOwner && data.following !== item.is_following) {
+        setSpace((prev) =>
+          prev
+            ? { ...prev, following: Math.max(0, prev.following + (data.following ? 1 : -1)) }
+            : prev,
+        );
+      }
     } catch {
       // keep the previous state
     } finally {
