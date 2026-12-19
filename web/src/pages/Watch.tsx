@@ -39,6 +39,7 @@ import {
 import { useSession } from "../lib/session";
 import { Avatar, AvatarImage, ErrorLine, useToast } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
+import { shouldLoadAnchorPage } from "../lib/commentAnchor";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
 import { ReportDialog } from "../components/ReportDialog";
@@ -321,6 +322,21 @@ export default function Watch() {
     }, 2200);
     return () => window.clearTimeout(timer);
   }, [targetComment, comments]);
+
+  useEffect(() => {
+    if (!id || !targetComment) return;
+    if (!shouldLoadAnchorPage({
+      target: targetComment,
+      loadedIDs: comments.map((c) => c.id),
+      loadedCount: comments.length,
+      total: commentTotal,
+      page: commentPage,
+      busy: commentMoreBusy,
+    })) {
+      return;
+    }
+    loadMoreComments();
+  }, [id, targetComment, comments, commentTotal, commentPage, commentMoreBusy, sortBy, current?.token, profileId]);
 
   useEffect(() => {
     if (id) setCommentText(readDraft(id));
