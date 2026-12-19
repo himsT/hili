@@ -6040,6 +6040,28 @@
   opacity: 0.5;
 }
 
+.history-days {
+  display: grid;
+  gap: 26px;
+}
+
+.history-day-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.history-day-head i {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
 .history-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -6,6 +6,7 @@ import { useSession } from "../lib/session";
 import { formatDuration } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { useToast } from "../components/ui";
+import { groupHistoryByDay } from "../lib/history";
 
 export default function History() {
   useDocumentTitle("观看历史");
@@ -161,40 +162,50 @@ export default function History() {
       )}
 
       {items.length > 0 && (
-        <div className="history-grid">
-          {items.map((item) => (
-            <div className="history-item" key={item.id}>
-              <Link
-                to={`/v/${item.id}?t=${Math.floor(item.position_seconds)}`}
-                className="history-card"
-              >
-                <div className="history-thumb">
-                  {item.cover_url ? (
-                    <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-                  ) : (
-                    <Play size={18} strokeWidth={1.4} />
-                  )}
-                  <span className="history-progress">
-                    <i style={{ width: `${Math.min(100, Math.max(0, item.progress * 100))}%` }} />
-                  </span>
-                </div>
-                <strong>{item.title}</strong>
-                <span>
-                  看到 {formatDuration(item.position_seconds)}
-                  {item.author_name ? ` · ${item.author_name}` : ""}
-                </span>
-              </Link>
-              <button
-                type="button"
-                className="history-remove"
-                aria-label={`移除 ${item.title}`}
-                title="从历史移除"
-                disabled={removingId === item.id}
-                onClick={() => removeOne(item)}
-              >
-                <X size={13} strokeWidth={1.8} />
-              </button>
-            </div>
+        <div className="history-days">
+          {groupHistoryByDay(items).map((group) => (
+            <section className="history-day" key={group.key}>
+              <div className="history-day-head">
+                <span>{group.label}</span>
+                <i aria-hidden="true" />
+              </div>
+              <div className="history-grid">
+                {group.items.map((item) => (
+                  <div className="history-item" key={item.id}>
+                    <Link
+                      to={`/v/${item.id}?t=${Math.floor(item.position_seconds)}`}
+                      className="history-card"
+                    >
+                      <div className="history-thumb">
+                        {item.cover_url ? (
+                          <img src={item.cover_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                        ) : (
+                          <Play size={18} strokeWidth={1.4} />
+                        )}
+                        <span className="history-progress">
+                          <i style={{ width: `${Math.min(100, Math.max(0, item.progress * 100))}%` }} />
+                        </span>
+                      </div>
+                      <strong>{item.title}</strong>
+                      <span>
+                        看到 {formatDuration(item.position_seconds)}
+                        {item.author_name ? ` · ${item.author_name}` : ""}
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      className="history-remove"
+                      aria-label={`移除 ${item.title}`}
+                      title="从历史移除"
+                      disabled={removingId === item.id}
+                      onClick={() => removeOne(item)}
+                    >
+                      <X size={13} strokeWidth={1.8} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
