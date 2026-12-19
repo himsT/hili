@@ -24,6 +24,47 @@ type PostDraft = {
   publish_at: string | null;
 };
 
+type SavedPostDraft = {
+  type: PostType;
+  title: string;
+  cover: string;
+  description: string;
+  body: string;
+  publishAt: string;
+};
+
+function draftKey(uid: number) {
+  return `hili.post_draft.v1.${uid}`;
+}
+
+function loadPostDraft(uid: number): SavedPostDraft | null {
+  try {
+    const raw = localStorage.getItem(draftKey(uid));
+    if (!raw) return null;
+    const data = JSON.parse(raw) as Partial<SavedPostDraft> | null;
+    if (!data || typeof data !== "object") return null;
+    const type: PostType = data.type === "image_text" ? "image_text" : "text";
+    return {
+      type,
+      title: typeof data.title === "string" ? data.title : "",
+      cover: typeof data.cover === "string" ? data.cover : "",
+      description: typeof data.description === "string" ? data.description : "",
+      body: typeof data.body === "string" ? data.body : "",
+      publishAt: typeof data.publishAt === "string" ? data.publishAt : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearPostDraft(uid: number) {
+  try {
+    localStorage.removeItem(draftKey(uid));
+  } catch {
+    // private mode may block storage
+  }
+}
+
 function toLocalInput(value: string) {
   const d = new Date(value);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -52,7 +93,58 @@ export default function PublishPost() {
   const [result, setResult] = useState<Video | null>(null);
   const [loading, setLoading] = useState(editID !== null || invalidEditID);
   const [loadError, setLoadError] = useState("");
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
   const submitBusy = useRef(false);
+  const draftOwnerRef = useRef(0);
+
+  useEffect(() => {
+    if (editID !== null || invalidEditID || !current) return;
+    const uid = current.account.uid;
+    draftOwnerRef.current = 0;
+    setDraftReady(false);
+    setResult(null);
+    setError("");
+    const saved = loadPostDraft(uid);
+    if (saved) {
+      setType(saved.type);
+      setTitle(saved.title);
+      setCover(saved.cover);
+      setDescription(saved.description);
+      setBody(saved.body);
+      setPublishAt(saved.publishAt);
+      setDraftRestored(true);
+    } else {
+      setType("text");
+      setTitle("");
+      setCover("");
+      setDescription("");
+      setBody("");
+      setPublishAt("");
+      setDraftRestored(false);
+    }
+    draftOwnerRef.current = uid;
+    setDraftReady(true);
+  }, [editID, invalidEditID, current]);
+
+  useEffect(() => {
+    if (editID !== null || invalidEditID || !current || !draftReady || result) return;
+    const uid = current.account.uid;
+    if (draftOwnerRef.current !== uid) return;
+    const hasContent = Boolean(title || cover || description || body || publishAt);
+    if (!hasContent) {
+      clearPostDraft(uid);
+      return;
+    }
+    try {
+      localStorage.setItem(
+        draftKey(uid),
+        JSON.stringify({ type, title, cover, description, body, publishAt }),
+      );
+    } catch {
+      // quota or private mode; publishing still works without local draft
+    }
+  }, [editID, invalidEditID, current, draftReady, result, type, title, cover, description, body, publishAt]);
 
   useEffect(() => {
     if (invalidEditID) {
@@ -101,13 +193,29 @@ export default function PublishPost() {
   }
 
   function reset() {
+    if (current && editID === null) clearPostDraft(current.account.uid);
     setResult(null);
+    setType("text");
     setTitle("");
     setCover("");
     setDescription("");
     setBody("");
     setPublishAt("");
     setError("");
+    setDraftRestored(false);
+  }
+
+  function discardDraft() {
+    if (current && editID === null) clearPostDraft(current.account.uid);
+    setType("text");
+    setTitle("");
+    setCover("");
+    setDescription("");
+    setBody("");
+    setPublishAt("");
+    setError("");
+    setDraftRestored(false);
+    setResult(null);
   }
 
   async function submit(e: FormEvent) {
@@ -146,6 +254,7 @@ export default function PublishPost() {
           body: payload,
         },
       );
+      if (!editID) clearPostDraft(current!.account.uid);
       setResult(data.video);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : editID ? "保存失败，请稍后再试" : "发布失败，请稍后再试");
@@ -196,7 +305,9 @@ export default function PublishPost() {
           <span className="kicker">投稿</span>
           <h1>{editID ? "编辑文字或图文" : "发布文字或图文"}</h1>
           <p className="sub">
-            {editID ? "保存后详情会按新正文重新渲染。" : "正文用 Markdown 写，发布后自动渲染。"}
+            {editID
+              ? "保存后详情会按新正文重新渲染。"
+              : "正文用 Markdown 写，内容会自动保存在本机，发布后清除。"}
           </p>
         </div>
         <div className="head-meta">
@@ -206,6 +317,15 @@ export default function PublishPost() {
           </Link>
         </div>
       </div>
+
+      {editID === null && draftRestored && !result && (
+        <div className="publish-draft-note" role="status">
+          <span>已恢复上次未发布的草稿，继续写会自动保存在本机。</span>
+          <button type="button" className="btn btn-quiet" onClick={discardDraft}>
+            丢弃草稿
+          </button>
+        </div>
+      )}
 
       <div className="publish-grid single">
         <form className="publish-form" onSubmit={submit}>

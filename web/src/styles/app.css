@@ -4758,6 +4758,22 @@
   grid-template-columns: minmax(0, 820px);
 }
 
+.publish-draft-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 820px;
+  margin: 4px 0 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
 .publish-actions {
   justify-content: flex-end;
 }

@@ -38,7 +38,10 @@ beforeEach(() => {
   mockedRequest.mockResolvedValue({});
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 describe("PublishPost page", () => {
   it("sends only one create request when the form is submitted twice", async () => {
@@ -72,5 +75,45 @@ describe("PublishPost page", () => {
     created.resolve({ video: { id: 12, title: "一篇文章" } });
     expect(await screen.findByText("已发布")).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("button", { name: /发布/ })).toBeTruthy());
+    expect(localStorage.getItem("hili.post_draft.v1.1")).toBeNull();
+  });
+
+  it("restores, updates and discards a locally saved post draft", async () => {
+    localStorage.setItem(
+      "hili.post_draft.v1.1",
+      JSON.stringify({
+        type: "image_text",
+        title: "恢复标题",
+        cover: "https://example.test/cover.jpg",
+        description: "恢复简介",
+        body: "恢复正文",
+        publishAt: "",
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/publish/post"]}>
+        <Routes>
+          <Route path="/publish/post" element={<PublishPost />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/已恢复上次未发布的草稿/)).toBeTruthy();
+    const title = screen.getByLabelText("标题") as HTMLInputElement;
+    expect(title.value).toBe("恢复标题");
+    expect(screen.getByRole("radio", { name: /图文稿/ }).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByLabelText("封面地址") as HTMLInputElement).value).toBe("https://example.test/cover.jpg");
+
+    fireEvent.change(title, { target: { value: "改过的标题" } });
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem("hili.post_draft.v1.1") ?? "{}");
+      expect(saved.title).toBe("改过的标题");
+      expect(saved.type).toBe("image_text");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
+    expect(title.value).toBe("");
+    expect(localStorage.getItem("hili.post_draft.v1.1")).toBeNull();
+    expect(screen.queryByText(/已恢复上次未发布的草稿/)).toBeNull();
   });
 });
