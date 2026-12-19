@@ -289,13 +289,22 @@ func (a *App) AdminComments(ctx context.Context, query string, limit, offset int
 }
 
 func (a *App) AdminDeleteComment(ctx context.Context, adminAccountID int64, profileID uuid.UUID, commentID int64, ip string) error {
-	tag, err := a.DB.Admin.Exec(ctx,
-		`UPDATE profile_comments SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL`, commentID)
+	var parentID *int64
+	err := a.DB.Admin.QueryRow(ctx,
+		`UPDATE profile_comments SET deleted_at = now()
+		 WHERE id = $1 AND deleted_at IS NULL RETURNING parent_id`, commentID).Scan(&parentID)
+	if isNoRows(err) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
+	if parentID == nil {
+		if _, err := a.DB.Admin.Exec(ctx,
+			`UPDATE profile_comments SET deleted_at = now()
+			 WHERE parent_id = $1 AND deleted_at IS NULL`, commentID); err != nil {
+			return err
+		}
 	}
 	return a.LogAdmin(ctx, adminAccountID, profileID, "admin.comment_delete", "comment", commentID, nil, ip)
 }

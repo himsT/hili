@@ -59,6 +59,10 @@ func TestAdminManageFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reply, err := a.AddCommentTo(ctx, targetID, targetProfile, video.ID, &comment.ID, "后台要删的回复", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	users, total, err := a.AdminUsers(ctx, "tgt", 30, 0)
 	if err != nil || total != 1 || len(users) != 1 || users[0].UID != targetUID {
@@ -84,6 +88,15 @@ func TestAdminManageFlow(t *testing.T) {
 
 	if err := a.AdminDeleteComment(ctx, adminID, adminProfile, comment.ID, "127.0.0.1"); err != nil {
 		t.Fatal(err)
+	}
+	var activeReplies int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM profile_comments WHERE id = $1 AND deleted_at IS NULL`, reply.ID).
+		Scan(&activeReplies); err != nil {
+		t.Fatal(err)
+	}
+	if activeReplies != 0 {
+		t.Fatal("reply to deleted comment is still visible")
 	}
 	comments, total, err := a.AdminComments(ctx, "后台要删", 30, 0)
 	if err != nil || total != 0 || len(comments) != 0 {

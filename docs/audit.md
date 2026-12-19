@@ -331,6 +331,8 @@
 
 - **关注数/粉丝数仍统计被禁用账号。** `user_following_public`/`user_followers_public` 已排除禁用账号，但 `user_follow_stats` 没有，导致空间和页签显示“1 粉丝”但列表为空。新增迁移 `0032_follow_stats_active` 让粉丝计数排除禁用关注者、关注计数排除禁用目标账号，并保留原函数签名/授权；down 迁移恢复旧定义。Go 测试覆盖禁用关注者/禁用目标账号时 `FollowList` 和 `UserSpace` 计数都为 0，恢复后回到 1。本地 PGlite 预览库手动执行了 up SQL，CI 从零跑迁移验证。
 
+- **后台删除顶层评论留下孤儿回复。** `AdminDeleteComment` 只更新目标评论的 `deleted_at`，顶层评论的回复仍为未删除状态，`video_local_stats` 和评论分页总数会继续统计这些不可见回复。现在更新时读取 `parent_id`，若是顶层评论则同步软删除其回复；Go 测试补了一条回复，删除顶层后断言回复 `deleted_at` 非空且后台搜索匹配评论为 0。
+
 ## 仍然存在的风险
 
 ### 高
