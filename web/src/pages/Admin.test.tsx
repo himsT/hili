@@ -105,7 +105,9 @@ describe("Admin page", () => {
     expect(screen.getByText(/共 1 条/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
     await waitFor(() => expect(deleteCalls).toBe(1));
+    expect(deleteCalls).toBe(1);
 
     fireEvent.click(screen.getByRole("tab", { name: "用户" }));
     await waitFor(() => expect(screen.getByText(/共 90 条/)).toBeTruthy());

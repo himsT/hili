@@ -120,6 +120,7 @@ export default function AdminSettings() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const loadRequest = useRef(0);
+  const saveBusy = useRef(false);
 
   const load = useCallback(async () => {
     if (!current) return;
@@ -189,7 +190,7 @@ export default function AdminSettings() {
   }
 
   async function save() {
-    if (!current) return;
+    if (!current || saveBusy.current) return;
     setError("");
     const updates: Record<string, unknown> = {};
     for (const key of dirty) {
@@ -213,6 +214,7 @@ export default function AdminSettings() {
       updates[key] = value;
     }
     if (Object.keys(updates).length === 0) return;
+    saveBusy.current = true;
     setBusy(true);
     try {
       await request("/api/admin/settings", {
@@ -228,6 +230,7 @@ export default function AdminSettings() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "保存失败");
     } finally {
+      saveBusy.current = false;
       setBusy(false);
     }
   }

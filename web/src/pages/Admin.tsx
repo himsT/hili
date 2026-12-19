@@ -40,6 +40,7 @@ export default function Admin() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const loadRequest = useRef(0);
+  const mutationBusy = useRef(false);
   const token = current?.token;
 
   const load = useCallback(async () => {
@@ -152,140 +153,166 @@ export default function Admin() {
     setSelected(new Set());
   }
 
-  async function ban(user: AdminUser, disabled: boolean) {
-    const action = disabled ? "封禁" : "解封";
-    if (!window.confirm(`${action}账号 ${user.username}？`)) return;
+  async function runMutation(action: () => Promise<void>) {
+    if (mutationBusy.current) return;
+    mutationBusy.current = true;
     try {
-      await request(`/api/admin/users/${user.uid}/${disabled ? "ban" : "unban"}`, {
-        method: "POST",
-        token: current!.token,
-        profileId,
-      });
-      toast.show(`已${action}`);
-      await loadRef.current();
-    } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : `${action}失败`);
+      await action();
+    } finally {
+      mutationBusy.current = false;
     }
   }
 
+  async function ban(user: AdminUser, disabled: boolean) {
+    const action = disabled ? "封禁" : "解封";
+    await runMutation(async () => {
+      if (!window.confirm(`${action}账号 ${user.username}？`)) return;
+      try {
+        await request(`/api/admin/users/${user.uid}/${disabled ? "ban" : "unban"}`, {
+          method: "POST",
+          token: current!.token,
+          profileId,
+        });
+        toast.show(`已${action}`);
+        await loadRef.current();
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : `${action}失败`);
+      }
+    });
+  }
+
   async function setVisibility(video: AdminVideo, visibility: AdminVideo["visibility"]) {
-    try {
-      await request(`/api/admin/videos/${video.id}`, {
-        method: "PATCH",
-        token: current!.token,
-        profileId,
-        body: { visibility },
-      });
-      toast.show(visibility === "public" ? "已恢复公开" : "已隐藏");
-      await loadRef.current();
-    } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "操作失败");
-    }
+    await runMutation(async () => {
+      try {
+        await request(`/api/admin/videos/${video.id}`, {
+          method: "PATCH",
+          token: current!.token,
+          profileId,
+          body: { visibility },
+        });
+        toast.show(visibility === "public" ? "已恢复公开" : "已隐藏");
+        await loadRef.current();
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : "操作失败");
+      }
+    });
   }
 
   async function bulk(action: "hide" | "restore" | "delete") {
     if (selected.size === 0) return;
     const labels = { hide: "隐藏", restore: "恢复", delete: "删除" };
-    if (!window.confirm(`${labels[action]}选中的 ${selected.size} 条稿件？`)) return;
-    try {
-      const data = await request<{ affected: number }>("/api/admin/videos/bulk", {
-        method: "POST",
-        token: current!.token,
-        profileId,
-        body: { ids: [...selected], action },
-      });
-      toast.show(`已处理 ${data.affected} 条`);
-      setSelected(new Set());
-      await loadRef.current();
-    } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "批量操作失败");
-    }
+    await runMutation(async () => {
+      if (!window.confirm(`${labels[action]}选中的 ${selected.size} 条稿件？`)) return;
+      try {
+        const data = await request<{ affected: number }>("/api/admin/videos/bulk", {
+          method: "POST",
+          token: current!.token,
+          profileId,
+          body: { ids: [...selected], action },
+        });
+        toast.show(`已处理 ${data.affected} 条`);
+        setSelected(new Set());
+        await loadRef.current();
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : "批量操作失败");
+      }
+    });
   }
 
   async function bulkUsers(action: "ban" | "unban") {
     if (selected.size === 0) return;
     const label = action === "ban" ? "封禁" : "解封";
-    if (!window.confirm(`${label}选中的 ${selected.size} 个账号？`)) return;
-    try {
-      const data = await request<{ affected: number }>("/api/admin/users/bulk", {
-        method: "POST",
-        token: current!.token,
-        profileId,
-        body: { uids: [...selected], action },
-      });
-      toast.show(`已${label} ${data.affected} 个账号`);
-      setSelected(new Set());
-      await loadRef.current();
-    } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : `批量${label}失败`);
-    }
+    await runMutation(async () => {
+      if (!window.confirm(`${label}选中的 ${selected.size} 个账号？`)) return;
+      try {
+        const data = await request<{ affected: number }>("/api/admin/users/bulk", {
+          method: "POST",
+          token: current!.token,
+          profileId,
+          body: { uids: [...selected], action },
+        });
+        toast.show(`已${label} ${data.affected} 个账号`);
+        setSelected(new Set());
+        await loadRef.current();
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : `批量${label}失败`);
+      }
+    });
   }
 
   async function deleteComment(comment: AdminComment) {
-    if (!window.confirm("删除这条评论？")) return;
-    try {
-      await request(`/api/admin/comments/${comment.id}`, {
-        method: "DELETE",
-        token: current!.token,
-        profileId,
-      });
-      toast.show("评论已删除");
-      await loadRef.current();
-    } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "删除失败");
-    }
+    await runMutation(async () => {
+      if (!window.confirm("删除这条评论？")) return;
+      try {
+        await request(`/api/admin/comments/${comment.id}`, {
+          method: "DELETE",
+          token: current!.token,
+          profileId,
+        });
+        toast.show("评论已删除");
+        await loadRef.current();
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : "删除失败");
+      }
+    });
   }
 
   async function resolveReport(id: number, status: "resolved" | "dismissed") {
     if (!current) return;
-    try {
-      await request(`/api/admin/reports/${id}`, {
-        method: "PATCH",
-        token: current.token,
-        profileId,
-        body: { status },
-      });
-      await loadRef.current();
-    } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "处理失败");
-    }
+    await runMutation(async () => {
+      try {
+        await request(`/api/admin/reports/${id}`, {
+          method: "PATCH",
+          token: current.token,
+          profileId,
+          body: { status },
+        });
+        await loadRef.current();
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : "处理失败");
+      }
+    });
   }
 
   async function cleanupLogs() {
     if (!current) return;
-    if (!window.confirm("清理超过保留天数的审计日志？这个操作不能撤销。")) return;
-    try {
-      const data = await request<{ deleted: number }>("/api/admin/audit/cleanup", {
-        method: "POST",
-        token: current.token,
-        profileId,
-      });
-      toast.show(`已清理 ${data.deleted} 条`);
-    } catch (err) {
-      toast.showError(err instanceof ApiError ? err.message : "清理失败");
-    }
+    await runMutation(async () => {
+      if (!window.confirm("清理超过保留天数的审计日志？这个操作不能撤销。")) return;
+      try {
+        const data = await request<{ deleted: number }>("/api/admin/audit/cleanup", {
+          method: "POST",
+          token: current.token,
+          profileId,
+        });
+        toast.show(`已清理 ${data.deleted} 条`);
+      } catch (err) {
+        toast.showError(err instanceof ApiError ? err.message : "清理失败");
+      }
+    });
   }
 
   async function exportLogs() {
     if (!current) return;
-    try {
-      const res = await fetch("/api/admin/audit/export", {
-        headers: {
-          Authorization: `Bearer ${current.token}`,
-          ...(profileId ? { "X-Profile-Id": profileId } : {}),
-        },
-      });
-      if (!res.ok) throw new Error("export failed");
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast.showError("导出失败");
-    }
+    await runMutation(async () => {
+      try {
+        const res = await fetch("/api/admin/audit/export", {
+          headers: {
+            Authorization: `Bearer ${current.token}`,
+            ...(profileId ? { "X-Profile-Id": profileId } : {}),
+          },
+        });
+        if (!res.ok) throw new Error("export failed");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+      } catch {
+        toast.showError("导出失败");
+      }
+    });
   }
 
   return (

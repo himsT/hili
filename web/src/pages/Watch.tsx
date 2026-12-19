@@ -39,6 +39,7 @@ import {
 import { useSession } from "../lib/session";
 import { Avatar, AvatarImage, ErrorLine, useToast } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
+import { formatRelativeTime } from "../lib/time";
 import { shouldLoadAnchorPage } from "../lib/commentAnchor";
 import { CommentText } from "../components/CommentText";
 import { EmojiPicker } from "../components/EmojiPicker";
@@ -1088,7 +1089,9 @@ export default function Watch() {
             <Link to={`/u/${c.author_uid}`} className="comment-author">
               {c.author_name}
             </Link>
-            <span>{new Date(c.created_at).toLocaleString("zh-CN")}</span>
+            <time dateTime={c.created_at} title={new Date(c.created_at).toLocaleString("zh-CN")}>
+              {formatRelativeTime(c.created_at)}
+            </time>
             {c.author_location && (
               <span className="comment-location">{c.author_location}</span>
             )}
@@ -1707,9 +1710,12 @@ export default function Watch() {
                       />
                       <div className="comment-meta">
                         <strong>{item.author}</strong>
-                        <span>
-                          {new Date(item.created_at).toLocaleString("zh-CN")} · {item.likes} 赞
-                        </span>
+                        <time
+                          dateTime={item.created_at}
+                          title={new Date(item.created_at).toLocaleString("zh-CN")}
+                        >
+                          {formatRelativeTime(item.created_at)} · {item.likes} 赞
+                        </time>
                       </div>
                     </div>
                     <p>{item.content}</p>
