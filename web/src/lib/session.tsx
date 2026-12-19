@@ -206,6 +206,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [adopt, reloadSite],
   );
 
+  useEffect(() => {
+    const onUnauthorized = (event: Event) => {
+      const token = (event as CustomEvent<{ token?: string }>).detail?.token;
+      if (!token) return;
+      const removed = sessions.find((s) => s.token === token);
+      if (!removed) return;
+      const next = sessions.filter((s) => s.token !== token);
+      persist(next);
+      if (currentUid === removed.account.uid) {
+        const fallback = next[0]?.account.uid ?? null;
+        setCurrentUid(fallback);
+        if (fallback) localStorage.setItem(storage.currentUid, String(fallback));
+        else localStorage.removeItem(storage.currentUid);
+      }
+      try {
+        sessionStorage.setItem("hili.auth_notice.v1", "登录已过期，请重新登录");
+      } catch {
+        // private mode may block storage
+      }
+    };
+    window.addEventListener("hili:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("hili:unauthorized", onUnauthorized);
+  }, [sessions, currentUid, persist]);
+
   const logout = useCallback(() => {
     if (!current) return;
     const next = sessions.filter((s) => s.account.uid !== current.account.uid);

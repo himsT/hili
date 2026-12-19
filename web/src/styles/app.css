@@ -802,6 +802,15 @@
   width: min(352px, 100%);
 }
 
+.auth-notice {
+  margin-top: -4px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-soft);
+  color: var(--ink-2);
+}
+
 .auth-form h1 {
   font-size: 28px;
   font-weight: 700;

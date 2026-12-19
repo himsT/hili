@@ -122,6 +122,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
 
   if (!res.ok) {
+    if (res.status === 401 && opts.token && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("hili:unauthorized", { detail: { token: opts.token } }));
+    }
     const payload = data as { error?: { code?: string; message?: string } } | null;
     throw new ApiError(
       res.status,

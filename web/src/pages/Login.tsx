@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { ApiError } from "../lib/api";
@@ -17,8 +17,21 @@ export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   useDocumentTitle(adding ? "追加账号" : "登录");
+
+  useEffect(() => {
+    try {
+      const value = sessionStorage.getItem("hili.auth_notice.v1");
+      if (value) {
+        setNotice(value);
+        sessionStorage.removeItem("hili.auth_notice.v1");
+      }
+    } catch {
+      // private mode may block storage
+    }
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -48,6 +61,11 @@ export default function Login() {
         <p className="lede">
           {adding ? "新账号会加进本机账号列表，随时可以切回去。" : "用账号名和密码进入。"}
         </p>
+        {notice && (
+          <p className="hint auth-notice" role="status">
+            {notice}
+          </p>
+        )}
         <div className="form-stack">
           <div className="field">
             <label htmlFor="login-name">账号名</label>
