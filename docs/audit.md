@@ -282,6 +282,8 @@
 
 - **登录回跳丢查询参数且被守卫覆盖。** App 的未登录跳转只拼 `location.pathname`，`/library?kind=like` 登录后会变成收藏页；同时登录成功后 `current` 更新先触发“已登录访问登录页回首页”的守卫，和 Login 的 `navigate(next)` 竞争，实测要求回 `/library?kind=like` 却落到 `/`。现在未登录跳转带完整 pathname+search+hash，已登录 Auth 守卫也读取 `next` 并用新增的 `safeNextPath` 校验（要求单斜杠开头、拒绝外部地址/`//`/反斜杠/控制字符）；Login 同样使用该函数。新增 `lib/next.test.ts` 覆盖正常回跳路径和恶意目标。Chrome 实测登录后正确回到 `/library?kind=like` 显示点赞，未登录观看页点登录保留 `t=2&comment=9`，已登录访问 `/login?next=/%5Cexample.test` 回落首页；单元测试 15 项全部通过。
 
+- **投稿类型单选和数据范围页签缺键盘语义。** `/publish/post` 的类型选择有 `radiogroup/radio` 角色，但方向键不会切换且两个选项都在 Tab 顺序里；`/v/:id/stats` 的时间范围只有 `tablist` 外壳，按钮没有 `role="tab"` 和 `aria-selected`，键盘左右键无响应。现在类型单选支持方向键切换并移动焦点，未选中项退出 Tab 顺序；数据范围补完整 tab 语义和 `handleTabListKeys`。Chrome 390 实测在文字稿选项按 ArrowRight 切到图文稿、焦点跟随且封面输入出现；数据页 7 天按 ArrowRight 切到 30 天，标题变“近 30 天”，无报错。
+
 ## 仍然存在的风险
 
 ### 高

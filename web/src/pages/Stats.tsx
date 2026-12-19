@@ -4,6 +4,7 @@ import { ArrowLeft, BarChart3 } from "lucide-react";
 import { ApiError, request, type VideoStats } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useDocumentTitle } from "../lib/title";
+import { handleTabListKeys } from "../lib/tabs";
 
 function heat(value: number): string {
   if (value >= 10000) return `${(value / 10000).toFixed(1)} 万`;
@@ -68,11 +69,21 @@ export default function Stats() {
           </p>
         </div>
         <div className="head-meta">
-          <div className="rank-switch" role="tablist" aria-label="统计范围">
-            <button data-active={days === 7} onClick={() => setDays(7)}>
+          <div className="rank-switch" role="tablist" aria-label="统计范围" onKeyDown={handleTabListKeys}>
+            <button
+              role="tab"
+              aria-selected={days === 7}
+              data-active={days === 7}
+              onClick={() => setDays(7)}
+            >
               7 天
             </button>
-            <button data-active={days === 30} onClick={() => setDays(30)}>
+            <button
+              role="tab"
+              aria-selected={days === 30}
+              data-active={days === 30}
+              onClick={() => setDays(30)}
+            >
               30 天
             </button>
           </div>

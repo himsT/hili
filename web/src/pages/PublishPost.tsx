@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -79,6 +79,15 @@ export default function PublishPost() {
   }, [editID, current, profileId]);
 
   if (!current) return null;
+
+  function onTypeKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (editID !== null || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const next: PostType = type === "text" ? "image_text" : "text";
+    setType(next);
+    const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    buttons[next === "text" ? 0 : 1]?.focus();
+  }
 
   function reset() {
     setResult(null);
@@ -191,12 +200,13 @@ export default function PublishPost() {
               <span className="kicker">类型</span>
             </div>
             {editID && <p className="hint">类型发布后不能改。</p>}
-            <div className="type-switch" role="radiogroup" aria-label="稿件类型">
+            <div className="type-switch" role="radiogroup" aria-label="稿件类型" onKeyDown={onTypeKeyDown}>
               <button
                 type="button"
                 role="radio"
                 aria-checked={type === "text"}
                 data-active={type === "text"}
+                tabIndex={type === "text" ? 0 : -1}
                 disabled={editID !== null}
                 onClick={() => setType("text")}
               >
@@ -209,6 +219,7 @@ export default function PublishPost() {
                 role="radio"
                 aria-checked={type === "image_text"}
                 data-active={type === "image_text"}
+                tabIndex={type === "image_text" ? 0 : -1}
                 disabled={editID !== null}
                 onClick={() => setType("image_text")}
               >
