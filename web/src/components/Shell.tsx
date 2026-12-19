@@ -176,7 +176,10 @@ export function Shell({ children }: { children: ReactNode }) {
     }
     let alive = true;
     const timer = window.setTimeout(() => {
-      request<{ items: Suggestion[] }>(`/api/search/suggest?q=${encodeURIComponent(q)}`)
+      request<{ items: Suggestion[] }>(
+        `/api/search/suggest?q=${encodeURIComponent(q)}`,
+        current ? { token: current.token, profileId } : {},
+      )
         .then((data) => {
           if (alive) setSuggestions(data.items ?? []);
         })
@@ -188,7 +191,7 @@ export function Shell({ children }: { children: ReactNode }) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [query, searchOpen]);
+  }, [query, searchOpen, current, profileId]);
 
   function rememberSearch(value: string) {
     const next = [value, ...recent.filter((item) => item !== value)].slice(0, 8);

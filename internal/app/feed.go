@@ -56,6 +56,12 @@ type Suggestion struct {
 }
 
 func (a *App) Suggestions(ctx context.Context, query string, limit int) ([]Suggestion, error) {
+	return a.SuggestionsFiltered(ctx, query, limit, Blacklist{})
+}
+
+// SuggestionsFiltered applies the same viewer blacklist as the search results
+// so blocked authors, keywords and source domains do not leak through titles.
+func (a *App) SuggestionsFiltered(ctx context.Context, query string, limit int, bl Blacklist) ([]Suggestion, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return []Suggestion{}, nil
@@ -63,14 +69,27 @@ func (a *App) Suggestions(ctx context.Context, query string, limit int) ([]Sugge
 	if limit < 1 || limit > 10 {
 		limit = 6
 	}
+	users, keywords := bl.lists()
+	domains := bl.domainList()
 	rows, err := a.q(ctx).Query(ctx,
-		`SELECT id, title FROM videos
-		 WHERE deleted_at IS NULL AND visibility = 'public'
-		   AND (publish_at IS NULL OR publish_at <= now())
-		   AND title ILIKE '%' || $1 || '%'
-		 ORDER BY CASE WHEN title ILIKE $1 || '%' THEN 0 ELSE 1 END,
-		          created_at DESC
-		 LIMIT $2`, query, limit)
+		`SELECT v.id, v.title FROM videos v
+		 JOIN accounts up ON up.uid = v.uploader_uid
+		 LEFT JOIN source_snapshots s ON s.video_id = v.id
+		 WHERE v.deleted_at IS NULL AND v.visibility = 'public'
+		   AND (v.publish_at IS NULL OR v.publish_at <= now())
+		   AND (cardinality($3::text[]) = 0 OR NOT (lower(up.username) = ANY($3)))
+		   AND (cardinality($4::text[]) = 0 OR NOT EXISTS (
+		       SELECT 1 FROM unnest($4::text[]) kw
+		       WHERE position(kw in lower(v.title)) > 0
+		          OR position(kw in lower(coalesce(v.description,''))) > 0
+		   ))
+		   AND (cardinality($5::text[]) = 0 OR v.source_url IS NULL OR NOT (
+		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($5)
+		   ))
+		   AND v.title ILIKE '%' || $1 || '%'
+		 ORDER BY CASE WHEN v.title ILIKE $1 || '%' THEN 0 ELSE 1 END,
+		          v.created_at DESC
+		 LIMIT $2`, query, limit, users, keywords, domains)
 	if err != nil {
 		return nil, err
 	}

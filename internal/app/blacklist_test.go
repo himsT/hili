@@ -120,6 +120,17 @@ func TestBlacklistFiltersFeedAndComments(t *testing.T) {
 	if total != 1 || len(comments) != 1 || comments[0].Content != "我自己的评论" {
 		t.Fatalf("comments = %+v total=%d", comments, total)
 	}
+	suggestions, err := a.SuggestionsFiltered(ctx, "稿", 20, bl)
+	if err != nil {
+		t.Fatalf("filtered suggestions: %v", err)
+	}
+	if len(suggestions) != 1 || suggestions[0].ID != viewerPost.ID {
+		t.Fatalf("suggestions = %+v", suggestions)
+	}
+	blockedSuggestions, err := a.SuggestionsFiltered(ctx, "剧透", 20, bl)
+	if err != nil || len(blockedSuggestions) != 0 {
+		t.Fatalf("blocked suggestions = %+v err=%v", blockedSuggestions, err)
+	}
 }
 
 func TestNormalizeBlacklist(t *testing.T) {
@@ -398,5 +409,16 @@ func TestBlacklistDomainFilter(t *testing.T) {
 	}
 	if !seen[keep.ID] {
 		t.Fatal("unrelated post was filtered out")
+	}
+	suggestions, err := a.SuggestionsFiltered(ctx, "域名", 10, bl)
+	if err != nil {
+		t.Fatalf("suggestions: %v", err)
+	}
+	seenSuggestion := map[int64]bool{}
+	for _, item := range suggestions {
+		seenSuggestion[item.ID] = true
+	}
+	if seenSuggestion[blocked.ID] || !seenSuggestion[keep.ID] {
+		t.Fatalf("domain-filtered suggestions = %+v", suggestions)
 	}
 }

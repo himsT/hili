@@ -283,10 +283,20 @@ func (s *Server) rank(c *gin.Context) {
 }
 
 func (s *Server) suggest(c *gin.Context) {
-	items, err := s.App.Suggestions(c.Request.Context(), c.Query("q"), 6)
+	var bl app.Blacklist
+	if acc := currentAccount(c); acc != nil {
+		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
+	}
+	items, err := s.App.SuggestionsFiltered(c.Request.Context(), c.Query("q"), 6, bl)
 	if err != nil {
 		handleErr(c, err)
 		return
+	}
+	if currentAccount(c) != nil {
+		c.Header("Cache-Control", "private, no-store")
+	} else {
+		c.Header("Cache-Control", "public, max-age=10")
+		c.Header("Vary", "Authorization, X-Profile-Id")
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
