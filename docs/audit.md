@@ -341,6 +341,8 @@
 
 - **空间保存后默认视图仍显示旧简介。** `saveSpaceEdit` 原来用匿名请求刷新 `/api/users/:uid`，浏览器会命中 10 秒公开缓存；即使改成带 token 也可能被旧公开响应命中，Chrome 实测保存后默认视图仍显示旧 bio。现在给 `request` 增加 `cache` 选项，空间保存刷新请求带 token/profile 且 `cache: "no-store"`；`Watch` 删除评论后的统计刷新也改用 `cache: "no-store"`，不再依赖时间戳参数。Chrome 实测保存简介后默认视图立即显示新值、接口响应 `private, no-store`，恢复后原值正常；评论统计回归仍为删除后“本站 0 / 合计 12”。
 
+- **空间首屏匿名请求导致关注按钮刷新后回退。** `Space` 加载 `/api/users/:uid` 时没带 token/画像，服务端 `is_following` 永远按匿名返回 false；关注后刷新或换画像，关注按钮又显示“关注”，而且公开 10 秒缓存还会让刚保存的空间资料短暂回退。现在首屏请求带登录 token 和 `profileId`（认证响应 `private, no-store`），并随账号/画像变化重载。Chrome 实测先让 preview 关注用户 2，再打开 `/u/2`，关注按钮和响应 `is_following` 均为已关注，缓存头 `private, no-store`，测试后已恢复未关注状态。
+
 ## 仍然存在的风险
 
 ### 高
