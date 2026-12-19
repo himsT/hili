@@ -116,6 +116,9 @@ function BackgroundField({
 
 export default function Space() {
   const { uid } = useParams();
+  const routeUID = Number(uid) || 0;
+  const activeSpaceUID = useRef(routeUID);
+  activeSpaceUID.current = routeUID;
   const { current, profileId, setAccount } = useSession();
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
@@ -302,16 +305,18 @@ export default function Space() {
 
   async function toggleFollow() {
     if (!current) return;
+    const targetUID = user.uid;
     setFollowBusy(true);
     try {
       const data = await request<{ following: boolean; followers: number }>(
-        `/api/users/${user.uid}/follow`,
+        `/api/users/${targetUID}/follow`,
         {
           method: "POST",
           token: current.token,
           profileId,
         },
       );
+      if (activeSpaceUID.current !== targetUID) return;
       setFollowing(data.following);
       setFollowers(data.followers);
     } catch {
@@ -323,12 +328,14 @@ export default function Space() {
 
   async function toggleRow(item: FollowUser) {
     if (!current || item.uid === user.uid) return;
+    const targetUID = user.uid;
     setRowBusy(item.uid);
     try {
       const data = await request<{ following: boolean; followers: number }>(
         `/api/users/${item.uid}/follow`,
         { method: "POST", token: current.token, profileId },
       );
+      if (activeSpaceUID.current !== targetUID) return;
       setFollowList((prev) =>
         prev.map((u) => (u.uid === item.uid ? { ...u, is_following: data.following } : u)),
       );
@@ -342,6 +349,7 @@ export default function Space() {
   async function blockUser() {
     if (!current || !space) return;
     if (!window.confirm(`拉黑 ${space.user.username}？拉黑后不会再看到对方的内容。`)) return;
+    const targetUID = space.user.uid;
     const settings = current.account.global_settings ?? {};
     const users = Array.isArray(settings.blacklist_users)
       ? (settings.blacklist_users as string[])
@@ -357,7 +365,7 @@ export default function Space() {
         body: { blacklist_users: next },
       });
       setAccount(data.account);
-      setBlocked(true);
+      if (activeSpaceUID.current === targetUID) setBlocked(true);
     } catch {
       // leave the button as is
     }
