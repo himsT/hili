@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Star, ThumbsUp } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, request, type InteractionGroup, type LibraryItem } from "../lib/api";
@@ -29,6 +29,7 @@ export default function Library() {
   const [error, setError] = useState("");
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
   const [groupFilter, setGroupFilter] = useState("all");
+  const groupsRequest = useRef(0);
 
   useEffect(() => {
     setGroupFilter("all");
@@ -42,6 +43,7 @@ export default function Library() {
 
   useEffect(() => {
     if (!current || kind !== "favorite") {
+      groupsRequest.current += 1;
       setGroups([]);
       return;
     }
@@ -50,11 +52,13 @@ export default function Library() {
 
   async function loadGroups() {
     if (!current) return;
+    const requestID = ++groupsRequest.current;
     try {
       const data = await request<{ items: InteractionGroup[] }>(
         "/api/me/groups?type=favorite",
         { token: current.token, profileId },
       );
+      if (requestID !== groupsRequest.current) return;
       setGroups(data.items ?? []);
     } catch {
       // filtering still works without the chips
