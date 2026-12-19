@@ -149,6 +149,7 @@ export default function Space() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [frameVersion, setFrameVersion] = useState(0);
   const postRequest = useRef(0);
+  const followRequest = useRef(0);
   useDocumentTitle(space?.user.username ?? "");
 
   useEffect(() => {
@@ -208,7 +209,11 @@ export default function Space() {
   }, [current, profileId, space?.user.uid]);
 
   useEffect(() => {
-    if (tab === "posts") return;
+    const requestID = ++followRequest.current;
+    if (tab === "posts") {
+      setListLoading(false);
+      return;
+    }
     let alive = true;
     setListLoading(true);
     request<{ items: FollowUser[]; total: number }>(
@@ -216,16 +221,16 @@ export default function Space() {
       current ? { token: current.token, profileId } : {},
     )
       .then((data) => {
-        if (!alive) return;
+        if (!alive || requestID !== followRequest.current) return;
         setFollowList(data.items ?? []);
         setFollowTotal(data.total ?? 0);
         setFollowPage(1);
       })
       .catch(() => {
-        if (alive) setFollowList([]);
+        if (alive && requestID === followRequest.current) setFollowList([]);
       })
       .finally(() => {
-        if (alive) setListLoading(false);
+        if (alive && requestID === followRequest.current) setListLoading(false);
       });
     return () => {
       alive = false;
@@ -420,6 +425,7 @@ export default function Space() {
 
   async function loadMoreFollows() {
     if (listLoading) return;
+    const requestID = followRequest.current;
     const next = followPage + 1;
     setListLoading(true);
     try {
@@ -427,13 +433,14 @@ export default function Space() {
         `/api/users/${uid}/${tab}?page=${next}&page_size=30`,
         current ? { token: current.token, profileId } : {},
       );
+      if (requestID !== followRequest.current) return;
       setFollowList((prev) => [...prev, ...(data.items ?? [])]);
       setFollowTotal(data.total ?? 0);
       setFollowPage(next);
     } catch {
       // keep the current page on failure
     } finally {
-      setListLoading(false);
+      if (requestID === followRequest.current) setListLoading(false);
     }
   }
 
