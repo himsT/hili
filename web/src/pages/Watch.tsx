@@ -8,7 +8,9 @@ import {
   EyeOff,
   Flag,
   Heart,
+  Maximize2,
   MessageCircle,
+  Minimize2,
   Pencil,
   Play,
   Send,
@@ -123,6 +125,13 @@ export default function Watch() {
   const [emojis, setEmojis] = useState<Emoji[]>([]);
   const [playbackError, setPlaybackError] = useState(false);
   const [playerVersion, setPlayerVersion] = useState(0);
+  const [theater, setTheater] = useState(() => {
+    try {
+      return localStorage.getItem("hili.theater.v1") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [reportTarget, setReportTarget] = useState<
     { type: "video" | "comment" | "danmaku"; id: number } | null
   >(null);
@@ -198,6 +207,39 @@ export default function Watch() {
       alive = false;
     };
   }, [id, accountUID, accountQuality]);
+
+  useEffect(() => {
+    try {
+      if (theater) localStorage.setItem("hili.theater.v1", "1");
+      else localStorage.removeItem("hili.theater.v1");
+    } catch {
+      // private mode may block storage
+    }
+  }, [theater]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if (detail?.video.content_type !== "video") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector(".modal")) return;
+      if (e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        setTheater((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detail?.video.content_type]);
 
   useEffect(() => {
     const prose = document.querySelector(".prose");
@@ -490,6 +532,7 @@ export default function Watch() {
 
   const { video, source, local, combined } = detail;
   const isVideo = video.content_type === "video";
+  const theaterActive = isVideo && theater;
   const autoplay = (current?.account.global_settings ?? {}).player_autoplay !== false;
   const src = selected
     ? `/api/stream/${video.id}/${encodeURIComponent(selected.quality)}/video`
@@ -950,7 +993,7 @@ export default function Watch() {
   }
 
   return (
-    <div className="watch">
+    <div className={theaterActive ? "watch watch-theater" : "watch"}>
       {isVideo ? (
         <>
           <div className="player-frame">
@@ -1229,6 +1272,21 @@ export default function Watch() {
                 <span className="num" style={{ color: "var(--ink-4)", fontSize: 11 }}>
                   #{video.id} · {duration(video.duration_seconds)}
                 </span>
+                <button
+                  type="button"
+                  className="theater-toggle"
+                  data-active={theaterActive}
+                  aria-pressed={theaterActive}
+                  onClick={() => setTheater((value) => !value)}
+                  title="隐藏侧栏，让简介和评论区铺满（T）"
+                >
+                  {theaterActive ? (
+                    <Minimize2 size={13} strokeWidth={1.8} />
+                  ) : (
+                    <Maximize2 size={13} strokeWidth={1.8} />
+                  )}
+                  {theaterActive ? "退出剧场" : "剧场模式"}
+                </button>
               </div>
               <h1>{video.title}</h1>
               <div className="watch-byline">
