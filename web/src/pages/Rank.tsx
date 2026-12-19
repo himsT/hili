@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Flame } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Flame } from "lucide-react";
 import { ApiError, request, type RankItem } from "../lib/api";
 import { formatViews } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
@@ -32,6 +32,7 @@ export default function Rank() {
   const [halfLife, setHalfLife] = useState(7);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -81,7 +82,10 @@ export default function Rank() {
             role="tab"
             aria-selected={board === "local"}
             data-active={board === "local"}
-            onClick={() => setBoard("local")}
+            onClick={() => {
+              setBoard("local");
+              setExpanded(null);
+            }}
           >
             本站
           </button>
@@ -89,7 +93,10 @@ export default function Rank() {
             role="tab"
             aria-selected={board === "total"}
             data-active={board === "total"}
-            onClick={() => setBoard("total")}
+            onClick={() => {
+              setBoard("total");
+              setExpanded(null);
+            }}
           >
             合计
           </button>
@@ -157,6 +164,37 @@ export default function Rank() {
                 <Link to={`/v/${item.id}`} className="rank-open" aria-label="打开稿件">
                   <ArrowUpRight size={15} strokeWidth={1.7} />
                 </Link>
+                <button
+                  type="button"
+                  className="rank-expand"
+                  aria-label={`${item.title} 的热度构成`}
+                  aria-expanded={expanded === item.id}
+                  onClick={() => setExpanded((value) => (value === item.id ? null : item.id))}
+                >
+                  <ChevronDown size={15} strokeWidth={1.7} />
+                </button>
+                {expanded === item.id && (
+                  <div className="rank-breakdown">
+                    {[
+                      ["点赞", item.stats.likes],
+                      ["评论", item.stats.comments],
+                      ["收藏", item.stats.favorites],
+                      ["投币", item.stats.coins],
+                      ["转发", item.stats.shares],
+                      ["播放", item.stats.views],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <span>{label}</span>
+                        <strong className="num">{Number(value).toLocaleString("zh-CN")}</strong>
+                      </div>
+                    ))}
+                    <p className="hint">
+                      {board === "local"
+                        ? "本站热度只计算这些站内互动，并按半衰期衰减。"
+                        : "合计热度还包含源平台公开统计。"}
+                    </p>
+                  </div>
+                )}
               </li>
             );
           })}

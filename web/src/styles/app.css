@@ -4461,7 +4461,7 @@
 
 .rank-row {
   display: grid;
-  grid-template-columns: 34px 92px minmax(0, 1fr) 92px 28px;
+  grid-template-columns: 34px 92px minmax(0, 1fr) 92px 28px 28px;
   gap: 14px;
   align-items: center;
   padding: 12px 4px;
@@ -4560,9 +4560,68 @@
   color: var(--ink);
 }
 
+.rank-expand {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--ink-4);
+  transition: background var(--fast), color var(--fast), transform 0.18s var(--ease);
+}
+
+.rank-expand:hover,
+.rank-expand[aria-expanded="true"] {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+
+.rank-expand[aria-expanded="true"] {
+  transform: rotate(180deg);
+}
+
+.rank-breakdown {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-soft);
+  animation: rank-breakdown-in 0.2s var(--ease) both;
+}
+
+.rank-breakdown div {
+  display: grid;
+  gap: 2px;
+}
+
+.rank-breakdown span {
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.rank-breakdown strong {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.rank-breakdown .hint {
+  grid-column: 1 / -1;
+  font-size: 11px;
+}
+
+@keyframes rank-breakdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 @media (max-width: 640px) {
   .rank-row {
-    grid-template-columns: 26px 64px minmax(0, 1fr) 64px;
+    grid-template-columns: 26px 64px minmax(0, 1fr) 64px 26px;
     gap: 10px;
   }
 
@@ -4769,7 +4828,8 @@
 }
 
 .rank-row {
-  grid-template-columns: 48px 96px minmax(0, 1fr) 96px 28px;
+  grid-template-columns: 48px 96px minmax(0, 1fr) 96px 28px 28px;
+  row-gap: 10px;
   padding: 14px 8px;
   border-bottom: 1px solid var(--line);
   border-radius: 8px;
@@ -4852,7 +4912,7 @@
   }
 
   .rank-row {
-    grid-template-columns: 30px 68px minmax(0, 1fr) 66px;
+    grid-template-columns: 30px 68px minmax(0, 1fr) 66px 26px;
     gap: 10px;
     padding: 12px 4px;
   }
@@ -4869,6 +4929,9 @@
     margin-top: 6px;
   }
 
+  .rank-breakdown {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .thumb {
