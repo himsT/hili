@@ -53,7 +53,8 @@ func (a *App) ListConversations(ctx context.Context, accountID int64, profileID 
 		        c.updated_at
 		 FROM conversations c
 		 JOIN accounts a ON a.id = CASE WHEN c.account_a = $1 THEN c.account_b ELSE c.account_a END
-		 WHERE c.account_a = $1 OR c.account_b = $1
+		 WHERE (c.account_a = $1 OR c.account_b = $1)
+		   AND a.disabled_at IS NULL
 		 ORDER BY c.updated_at DESC
 		 LIMIT 100`, accountID)
 	if err != nil {
@@ -80,8 +81,11 @@ func (a *App) MessageUnread(ctx context.Context, accountID int64, profileID uuid
 	defer tx.Rollback(ctx)
 	var count int64
 	err = tx.QueryRow(ctx,
-		`SELECT count(*) FROM direct_messages
-		 WHERE recipient_account_id = $1 AND read_at IS NULL`, accountID).Scan(&count)
+		`SELECT count(*) FROM direct_messages m
+		 JOIN conversations c ON c.id = m.conversation_id
+		 JOIN accounts a ON a.id = CASE WHEN c.account_a = $1 THEN c.account_b ELSE c.account_a END
+		 WHERE m.recipient_account_id = $1 AND m.read_at IS NULL
+		   AND a.disabled_at IS NULL`, accountID).Scan(&count)
 	return count, err
 }
 

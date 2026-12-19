@@ -63,6 +63,27 @@ func TestDirectMessages(t *testing.T) {
 	if list[0].UID != aUID || list[0].Unread != 1 || list[0].LastMessage != "你好，第一条私信" {
 		t.Fatalf("conversation = %+v", list[0])
 	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = now() WHERE id = $1`, aID); err != nil {
+		t.Fatalf("disable sender: %v", err)
+	}
+	hidden, err := app.ListConversations(ctx, bID, bProfile)
+	if err != nil || len(hidden) != 0 {
+		t.Fatalf("conversations with disabled sender = %+v err=%v", hidden, err)
+	}
+	hiddenUnread, err := app.MessageUnread(ctx, bID, bProfile)
+	if err != nil || hiddenUnread != 0 {
+		t.Fatalf("unread with disabled sender = %d err=%v", hiddenUnread, err)
+	}
+	if _, err := app.OpenThread(ctx, bID, bProfile, aUID); err == nil {
+		t.Fatal("thread with disabled sender accepted")
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = NULL WHERE id = $1`, aID); err != nil {
+		t.Fatalf("enable sender: %v", err)
+	}
+	list, err = app.ListConversations(ctx, bID, bProfile)
+	if err != nil || len(list) != 1 || list[0].Unread != 1 {
+		t.Fatalf("conversations after re-enable = %+v err=%v", list, err)
+	}
 	thread, err := app.OpenThread(ctx, bID, bProfile, aUID)
 	if err != nil || len(thread.Messages) != 1 || thread.Messages[0].Mine {
 		t.Fatalf("thread = %+v err=%v", thread, err)
