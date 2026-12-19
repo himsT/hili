@@ -503,8 +503,8 @@ func (s *Server) library(c *gin.Context) {
 		}
 		groupID = &id
 	}
-	items, total, err := s.App.LibraryFiltered(c.Request.Context(), currentProfile(c),
-		c.DefaultQuery("kind", "favorite"), groupID, ungrouped, limit, (page-1)*limit)
+	items, total, err := s.App.LibraryFilteredQuery(c.Request.Context(), currentProfile(c),
+		c.DefaultQuery("kind", "favorite"), groupID, ungrouped, c.Query("q"), limit, (page-1)*limit)
 	if err != nil {
 		handleErr(c, err)
 		return

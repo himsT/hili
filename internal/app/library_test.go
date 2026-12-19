@@ -79,6 +79,25 @@ func TestLibrary(t *testing.T) {
 		t.Fatalf("likes=%+v total=%d err=%v", likes, total, err)
 	}
 
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("search scope: %v", err)
+	}
+	searched, searchTotal, err := a.LibraryFilteredQuery(database.WithTx(ctx, tx), profileID, "favorite", nil, false, "收藏的", 24, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || searchTotal != 1 || len(searched) != 1 || searched[0].ID != fav.ID {
+		t.Fatalf("library search = %+v total=%d err=%v", searched, searchTotal, err)
+	}
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("miss scope: %v", err)
+	}
+	missed, missTotal, err := a.LibraryFilteredQuery(database.WithTx(ctx, tx), profileID, "favorite", nil, false, "不存在的词", 24, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || missTotal != 0 || len(missed) != 0 {
+		t.Fatalf("library miss = %+v total=%d err=%v", missed, missTotal, err)
+	}
+
 	if _, _, err := a.ToggleReaction(ctx, accountID, profileID, fav.ID, "favorite", "127.0.0.1"); err != nil {
 		t.Fatalf("unfavorite: %v", err)
 	}

@@ -137,6 +137,42 @@ describe("Library page", () => {
     expect(post?.[1]?.body).toEqual({ group_id: 5 });
   });
 
+  it("searches the library after a short pause and clears the keyword", async () => {
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/api/me/library?")) {
+        if (path.includes("q=%E4%B8%8D%E5%AD%98%E5%9C%A8")) return Promise.resolve({ items: [], total: 0 });
+        return Promise.resolve({ items: [item], total: 1 });
+      }
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+
+    renderAt("/library");
+    expect(await screen.findByText("待分组收藏")).toBeTruthy();
+    const search = screen.getByRole("searchbox", { name: "搜索收藏" }) as HTMLInputElement;
+    fireEvent.change(search, { target: { value: "不存在" } });
+
+    expect(await screen.findByRole("heading", { name: "没有找到匹配的收藏" })).toBeTruthy();
+    expect(screen.getByText("没有匹配内容")).toBeTruthy();
+    expect(
+      mockedRequest.mock.calls.some(([path]) => String(path).includes("q=%E4%B8%8D%E5%AD%98%E5%9C%A8")),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "清除关键词" }));
+    await waitFor(() => expect(screen.getByText("待分组收藏")).toBeTruthy());
+    expect(search.value).toBe("");
+    expect(screen.getByText("1 条")).toBeTruthy();
+    expect(mockedRequest.mock.calls.some(([path]) => String(path).endsWith("&q="))).toBe(false);
+
+    fireEvent.change(search, { target: { value: "不存在" } });
+    await waitFor(() =>
+      expect(mockedRequest.mock.calls.filter(([path]) => String(path).includes("q=%E4%B8%8D%E5%AD%98%E5%9C%A8")).length).toBe(2),
+    );
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search.value).toBe("");
+    await waitFor(() => expect(screen.getByText("待分组收藏")).toBeTruthy());
+  });
+
   it("shows an error and restores the select when moving a favorite fails", async () => {
     mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
       if (path === "/api/me/library/1/group" && opts?.method === "POST") {

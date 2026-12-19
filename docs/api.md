@@ -896,9 +896,9 @@ X-Api-Key2: hk1_...
 
 把已关注的用户移到关注分组，同样接受 `null`。
 
-### `GET /api/me/library?kind=favorite&group=all&page=1&page_size=24`
+### `GET /api/me/library?kind=favorite&group=all&q=&page=1&page_size=24`
 
-需要 Bearer 令牌和画像。返回当前画像收藏或点赞的公开稿件，按互动时间倒序。`kind` 为 `favorite` 或 `like`；`group` 为 `all`、`none` 或分组 ID。
+需要 Bearer 令牌和画像。返回当前画像收藏或点赞的公开稿件，按互动时间倒序。`kind` 为 `favorite` 或 `like`；`group` 为 `all`、`none` 或分组 ID；可选 `q` 按标题、作者或简介做字面包含搜索（`%`、`_` 按普通字符处理），可与分组筛选和分页组合。
 
 ```json
 { "items": [ { "id": 4, "title": "标题", "saved_at": "..." } ], "total": 1, "page": 1 }

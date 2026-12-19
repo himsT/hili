@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Star, ThumbsUp } from "lucide-react";
+import { Search, Star, ThumbsUp, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, request, type InteractionGroup, type LibraryItem } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -30,18 +30,29 @@ export default function Library() {
   const [actionError, setActionError] = useState("");
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
   const [groupFilter, setGroupFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
   const groupsRequest = useRef(0);
   const assignSeq = useRef(new Map<number, number>());
   const token = current?.token;
   const viewKey = current
-    ? `${current.account.uid}:${current.token}:${profileId}:${kind}:${groupFilter}`
+    ? `${current.account.uid}:${current.token}:${profileId}:${kind}:${groupFilter}:${appliedQuery}`
     : "";
   const viewRef = useRef(viewKey);
   viewRef.current = viewKey;
 
   useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed === appliedQuery) return;
+    const timer = window.setTimeout(() => setAppliedQuery(trimmed), 220);
+    return () => window.clearTimeout(timer);
+  }, [query, appliedQuery]);
+
+  useEffect(() => {
     setGroupFilter("all");
+    setQuery("");
+    setAppliedQuery("");
   }, [current?.account.uid, profileId]);
 
   useEffect(() => {
@@ -49,7 +60,7 @@ export default function Library() {
     setItems([]);
     setTotal(0);
     setActionError("");
-  }, [kind, groupFilter, current?.account.uid, profileId]);
+  }, [kind, groupFilter, appliedQuery, current?.account.uid, profileId]);
 
   useEffect(() => {
     if (!token || kind !== "favorite") {
@@ -80,8 +91,9 @@ export default function Library() {
     let alive = true;
     if (page === 1) setLoading(true);
     else setMore(true);
+    const search = appliedQuery ? `&q=${encodeURIComponent(appliedQuery)}` : "";
     request<{ items: LibraryItem[]; total: number }>(
-      `/api/me/library?kind=${kind}&group=${kind === "favorite" ? groupFilter : "all"}&page=${page}&page_size=24`,
+      `/api/me/library?kind=${kind}&group=${kind === "favorite" ? groupFilter : "all"}&page=${page}&page_size=24${search}`,
       { token, profileId },
     )
       .then((data) => {
@@ -102,7 +114,12 @@ export default function Library() {
     return () => {
       alive = false;
     };
-  }, [kind, page, groupFilter, token, profileId, reloadTick]);
+  }, [kind, page, groupFilter, appliedQuery, token, profileId, reloadTick]);
+
+  function clearSearch() {
+    setQuery("");
+    setAppliedQuery("");
+  }
 
   async function assignGroup(item: LibraryItem, value: string) {
     if (!current) return;
@@ -149,7 +166,15 @@ export default function Library() {
         <div>
           <span className="kicker">我的</span>
           <h1>{kind === "favorite" ? "收藏" : "点赞"}</h1>
-          <p className="sub">{total > 0 ? `${total} 条` : "还没有内容"}</p>
+          <p className="sub">
+            {appliedQuery
+              ? total > 0
+                ? `${total} 条匹配`
+                : "没有匹配内容"
+              : total > 0
+                ? `${total} 条`
+                : "还没有内容"}
+          </p>
         </div>
         <div className="head-meta">
           <div className="rank-switch" role="tablist" aria-label="列表" onKeyDown={handleTabListKeys}>
@@ -173,6 +198,31 @@ export default function Library() {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="library-tools">
+        <label className="search library-search">
+          <Search size={15} strokeWidth={1.8} />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.preventDefault();
+                clearSearch();
+              }
+            }}
+            placeholder="搜索标题、作者或简介"
+            aria-label={kind === "favorite" ? "搜索收藏" : "搜索点赞"}
+            autoComplete="off"
+          />
+          {query && (
+            <button type="button" className="library-search-clear" onClick={clearSearch} aria-label="清空搜索">
+              <X size={14} strokeWidth={1.8} />
+            </button>
+          )}
+        </label>
       </div>
 
       {kind === "favorite" && (
@@ -208,13 +258,30 @@ export default function Library() {
       {!loading && error && <p className="error-text">{error}</p>}
       {!loading && !error && items.length === 0 && (
         <div className="empty-block">
-          {kind === "favorite" ? (
+          {appliedQuery ? (
+            <Search size={24} strokeWidth={1.5} />
+          ) : kind === "favorite" ? (
             <Star size={24} strokeWidth={1.5} />
           ) : (
             <ThumbsUp size={24} strokeWidth={1.5} />
           )}
-          <h2>{kind === "favorite" ? "还没有收藏" : "还没有点赞"}</h2>
-          <p>在稿件下面点一下就会出现在这里。</p>
+          <h2>
+            {appliedQuery
+              ? `没有找到匹配的${kind === "favorite" ? "收藏" : "点赞"}`
+              : kind === "favorite"
+                ? "还没有收藏"
+                : "还没有点赞"}
+          </h2>
+          {appliedQuery ? (
+            <>
+              <p>标题、作者或简介里没有包含“{appliedQuery}”的内容。</p>
+              <button className="btn" onClick={clearSearch}>
+                清除关键词
+              </button>
+            </>
+          ) : (
+            <p>在稿件下面点一下就会出现在这里。</p>
+          )}
         </div>
       )}
 
