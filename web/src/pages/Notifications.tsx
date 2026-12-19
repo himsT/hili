@@ -6,6 +6,7 @@ import { useSession } from "../lib/session";
 import { Avatar } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { refreshUnreadBadges } from "../lib/unread";
+import { handleTabListKeys } from "../lib/tabs";
 
 function actionText(n: AppNotification): string {
   switch (n.kind) {
@@ -36,6 +37,7 @@ export default function Notifications() {
   const [unread, setUnread] = useState(0);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState<"all" | "unread">("all");
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -59,7 +61,7 @@ export default function Notifications() {
     if (page === 1) setLoading(true);
     else setMore(true);
     request<{ items: AppNotification[]; unread: number; total: number }>(
-      `/api/notifications?page=${page}&page_size=20`,
+      `/api/notifications?page=${page}&page_size=20${filter === "unread" ? "&unread=1" : ""}`,
       { token, profileId },
     )
       .then((data) => {
@@ -81,7 +83,16 @@ export default function Notifications() {
     return () => {
       alive = false;
     };
-  }, [token, accountUID, profileId, page]);
+  }, [token, accountUID, profileId, page, filter]);
+
+  function changeFilter(next: "all" | "unread") {
+    if (next === filter) return;
+    setFilter(next);
+    setPage(1);
+    setItems([]);
+    setTotal(0);
+    setError("");
+  }
 
   async function openItem(n: AppNotification) {
     if (!current) return;
@@ -126,7 +137,12 @@ export default function Notifications() {
         profileId,
       });
       if (accountUIDRef.current !== targetAccount || profileRef.current !== targetProfile) return;
-      setItems((prev) => prev.map((item) => ({ ...item, read: true })));
+      if (filter === "unread") {
+        setItems([]);
+        setTotal(0);
+      } else {
+        setItems((prev) => prev.map((item) => ({ ...item, read: true })));
+      }
       setUnread(0);
       refreshUnreadBadges();
     } catch {
@@ -143,6 +159,24 @@ export default function Notifications() {
           <p className="sub">{unread > 0 ? `${unread} 条未读` : "没有未读"}</p>
         </div>
         <div className="head-meta">
+          <div className="rank-switch" role="tablist" aria-label="通知筛选" onKeyDown={handleTabListKeys}>
+            <button
+              role="tab"
+              aria-selected={filter === "all"}
+              data-active={filter === "all"}
+              onClick={() => changeFilter("all")}
+            >
+              全部
+            </button>
+            <button
+              role="tab"
+              aria-selected={filter === "unread"}
+              data-active={filter === "unread"}
+              onClick={() => changeFilter("unread")}
+            >
+              未读
+            </button>
+          </div>
           <button className="btn btn-quiet" onClick={readAll} disabled={unread === 0}>
             <CheckCheck size={14} strokeWidth={1.7} />
             全部已读
@@ -155,8 +189,8 @@ export default function Notifications() {
       {!loading && !error && items.length === 0 && (
         <div className="empty-block">
           <Bell size={24} strokeWidth={1.5} />
-          <h2>还没有通知</h2>
-          <p>有人回复、评论、关注或点赞时会出现在这里。</p>
+          <h2>{filter === "unread" ? "没有未读通知" : "还没有通知"}</h2>
+          <p>{filter === "unread" ? "有新动态时会出现在这里。" : "有人回复、评论、关注或点赞时会出现在这里。"}</p>
         </div>
       )}
 

@@ -119,6 +119,32 @@ describe("Notifications page", () => {
     expect(screen.getByRole("button", { name: /dave/ }).getAttribute("data-unread")).toBe("true");
   });
 
+  it("filters unread notifications through the API", async () => {
+    let unreadRequests = 0;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.includes("unread=1")) {
+        unreadRequests += 1;
+        return Promise.resolve({ items: [notification(2, "dave")], unread: 1, total: 1 });
+      }
+      if (path.startsWith("/api/notifications?")) {
+        return Promise.resolve({
+          items: [notification(1, "bob", true), notification(2, "dave")],
+          unread: 1,
+          total: 2,
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    renderPage();
+    expect(await screen.findByText("bob")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "未读" }));
+    expect(await screen.findByText("dave")).toBeTruthy();
+    await waitFor(() => expect(unreadRequests).toBe(1));
+    expect(screen.queryByText("bob")).toBeNull();
+    expect(screen.getByRole("tab", { name: "未读" }).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("does not navigate to an old account notification after switching accounts", async () => {
     const markRead = deferred<unknown>();
     let readID = "";

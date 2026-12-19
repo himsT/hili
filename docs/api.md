@@ -1054,9 +1054,9 @@ X-Api-Key2: hk1_...
 
 ## 通知
 
-### `GET /api/notifications?page=1&page_size=20`
+### `GET /api/notifications?page=1&page_size=20&unread=1`
 
-需要 Bearer 令牌和画像。返回当前账号的通知，按时间倒序。
+需要 Bearer 令牌和画像。返回当前账号的通知，按时间倒序。传 `unread=1`（或 `true`）时 `items` 和 `total` 只统计未读通知，`unread` 仍返回账号全部未读数。
 
 ```json
 {

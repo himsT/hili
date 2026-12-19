@@ -44,6 +44,12 @@ func (a *App) NotifyTx(ctx context.Context, tx pgx.Tx, accountID, actorUID int64
 }
 
 func (a *App) Notifications(ctx context.Context, limit, offset int) ([]Notification, int, error) {
+	return a.NotificationsFiltered(ctx, limit, offset, false)
+}
+
+// NotificationsFiltered optionally limits the list and total to unread rows.
+// The global unread badge count is still returned separately by the API.
+func (a *App) NotificationsFiltered(ctx context.Context, limit, offset int, unreadOnly bool) ([]Notification, int, error) {
 	if limit < 1 || limit > 50 {
 		limit = 20
 	}
@@ -59,8 +65,9 @@ func (a *App) Notifications(ctx context.Context, limit, offset int) ([]Notificat
 		 JOIN accounts a ON a.uid = n.actor_uid
 		 LEFT JOIN videos v ON v.id = n.video_id
 		 WHERE n.account_id = app_current_account()
-		 ORDER BY n.created_at DESC
-		 LIMIT $1 OFFSET $2`, limit, offset)
+		   AND (NOT $3::boolean OR n.read_at IS NULL)
+		 ORDER BY n.created_at DESC, n.id DESC
+		 LIMIT $1 OFFSET $2`, limit, offset, unreadOnly)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -90,7 +97,9 @@ func (a *App) Notifications(ctx context.Context, limit, offset int) ([]Notificat
 
 	var total int
 	if err := q.QueryRow(ctx,
-		`SELECT count(*) FROM notifications WHERE account_id = app_current_account()`).
+		`SELECT count(*) FROM notifications
+		 WHERE account_id = app_current_account()
+		   AND (NOT $1::boolean OR read_at IS NULL)`, unreadOnly).
 		Scan(&total); err != nil {
 		return nil, 0, err
 	}

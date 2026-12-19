@@ -120,6 +120,20 @@ func TestNotificationsFlow(t *testing.T) {
 	if err != nil || unread != 3 {
 		t.Fatalf("unread after one read = %d err=%v", unread, err)
 	}
+	tx, err = db.BeginScoped(ctx, authorID, authorProfile)
+	if err != nil {
+		t.Fatalf("unread filter scope: %v", err)
+	}
+	unreadItems, unreadTotal, err := a.NotificationsFiltered(database.WithTx(ctx, tx), 20, 0, true)
+	_ = tx.Rollback(ctx)
+	if err != nil || unreadTotal != 3 || len(unreadItems) != 3 {
+		t.Fatalf("unread filtered total=%d items=%d err=%v", unreadTotal, len(unreadItems), err)
+	}
+	for _, n := range unreadItems {
+		if n.Read {
+			t.Fatalf("read notification in unread filter: %+v", n)
+		}
+	}
 
 	tx, err = db.BeginScoped(ctx, authorID, authorProfile)
 	if err != nil {

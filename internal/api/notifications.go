@@ -13,7 +13,8 @@ func (s *Server) notifications(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
-	items, total, err := s.App.Notifications(c.Request.Context(), limit, (page-1)*limit)
+	unreadOnly := c.Query("unread") == "1" || c.Query("unread") == "true"
+	items, total, err := s.App.NotificationsFiltered(c.Request.Context(), limit, (page-1)*limit, unreadOnly)
 	if err != nil {
 		handleErr(c, err)
 		return
