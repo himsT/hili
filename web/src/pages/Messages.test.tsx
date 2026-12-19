@@ -172,6 +172,71 @@ describe("Messages page", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "添加表情 smile" })).toBeNull());
   });
 
+  it("ignores repeated submits while a message is sending", async () => {
+    const pendingSend = deferred<{ message: unknown }>();
+    let postCalls = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/messages/2" && opts?.method === "POST") {
+        postCalls += 1;
+        return pendingSend.promise;
+      }
+      return defaultApi(path, opts);
+    });
+
+    renderAt("/messages/2");
+    expect(await screen.findByText(/hi back/)).toBeTruthy();
+    const input = screen.getByLabelText("消息内容");
+    fireEvent.change(input, { target: { value: "连点两次" } });
+    const form = input.closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(postCalls).toBe(1));
+    expect((screen.getByRole("button", { name: "发送中" }) as HTMLButtonElement).disabled).toBe(true);
+
+    pendingSend.resolve({
+      message: { id: 10, mine: true, body: "连点两次", created_at: "2026-12-18T10:07:00Z" },
+    });
+    expect(await screen.findByText("连点两次", {}, { timeout: 3000 })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeTruthy());
+  });
+
+  it("lets a new thread send while an old thread send is still pending", async () => {
+    const bobSend = deferred<{ message: unknown }>();
+    let carolCalls = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/messages/2" && opts?.method === "POST") return bobSend.promise;
+      if (path === "/api/messages/3" && opts?.method === "POST") {
+        carolCalls += 1;
+        return Promise.resolve({
+          message: { id: 11, mine: true, body: "发给 carol", created_at: "2026-12-18T10:08:00Z" },
+        });
+      }
+      return defaultApi(path, opts);
+    });
+
+    renderAt("/messages/2");
+    expect(await screen.findByText(/hi back/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("消息内容"), { target: { value: "发给 bob" } });
+    fireEvent.submit(screen.getByLabelText("消息内容").closest("form") as HTMLFormElement);
+    fireEvent.click(screen.getByRole("link", { name: /carol/ }));
+    expect(await screen.findByText("carol message")).toBeTruthy();
+
+    const carolInput = screen.getByLabelText("消息内容");
+    expect((screen.getByRole("button", { name: "发送" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(carolInput, { target: { value: "发给 carol" } });
+    const carolButton = screen.getByRole("button", { name: "发送" }) as HTMLButtonElement;
+    expect(carolButton.disabled).toBe(false);
+    fireEvent.submit(carolInput.closest("form") as HTMLFormElement);
+    expect(await screen.findByText("发给 carol", {}, { timeout: 3000 })).toBeTruthy();
+    expect(carolCalls).toBe(1);
+
+    bobSend.resolve({
+      message: { id: 12, mine: true, body: "发给 bob", created_at: "2026-12-18T10:09:00Z" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByText("carol message")).toBeTruthy();
+  });
+
   it("does not show an old thread send failure on the newly opened thread", async () => {
     const pendingSend = deferred<{ message: unknown }>();
     let postCalls = 0;

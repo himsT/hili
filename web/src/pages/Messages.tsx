@@ -94,7 +94,8 @@ export default function Messages() {
   const [content, setContent] = useState("");
   const [emojis, setEmojis] = useState<Emoji[]>([]);
   const [addingEmojiId, setAddingEmojiId] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
+  const [sendingKeys, setSendingKeys] = useState<string[]>([]);
+  const sendingRef = useRef(new Set<string>());
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -192,6 +193,8 @@ export default function Messages() {
   }, [content]);
 
   if (!current) return null;
+  const sendingKey = `${current.account.uid}:${profileId}:${activeUID}`;
+  const sending = sendingKeys.includes(sendingKey);
 
   const filtered = query.trim()
     ? conversations.filter((item) => {
@@ -205,13 +208,16 @@ export default function Messages() {
 
   async function submitMessage(e?: FormEvent) {
     e?.preventDefault();
-    if (!content.trim() || !activeUID || sending) return;
+    if (!content.trim() || !activeUID) return;
     const targetUID = activeUID;
     const targetAccount = current!.account.uid;
     const targetProfile = profileId;
+    const key = `${targetAccount}:${targetProfile}:${targetUID}`;
+    if (sendingRef.current.has(key)) return;
+    sendingRef.current.add(key);
+    setSendingKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
     const sameView = () =>
       accountUIDRef.current === targetAccount && profileRef.current === targetProfile;
-    setSending(true);
     setThreadError("");
     try {
       const data = await request<{ message: DirectMessage }>(`/api/messages/${targetUID}`, {
@@ -233,7 +239,8 @@ export default function Messages() {
         setThreadError(err instanceof ApiError ? err.message : "发送失败");
       }
     } finally {
-      setSending(false);
+      sendingRef.current.delete(key);
+      setSendingKeys((prev) => prev.filter((item) => item !== key));
     }
   }
 
