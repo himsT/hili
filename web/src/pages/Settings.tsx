@@ -90,6 +90,7 @@ export default function Settings() {
     setAccount,
     setProfiles,
     setToken,
+    refresh,
   } = useSession();
   const toast = useToast();
   const location = useLocation();
@@ -171,10 +172,18 @@ export default function Settings() {
   const [spaceError, setSpaceError] = useState("");
   const opacityTimer = useRef<number | null>(null);
   const spaceUid = useRef<number | null>(null);
+  const [pendingGlobal, setPendingGlobal] = useState<Record<string, unknown>>({});
+  const patchQueue = useRef<Record<string, unknown>>({});
+  const patchPromise = useRef<Promise<boolean> | null>(null);
+  const accountUIDRef = useRef(current?.account.uid ?? 0);
+  accountUIDRef.current = current?.account.uid ?? 0;
 
   const global = useMemo(
-    () => (current?.account.global_settings ?? {}) as Record<string, unknown>,
-    [current],
+    () => ({
+      ...((current?.account.global_settings ?? {}) as Record<string, unknown>),
+      ...pendingGlobal,
+    }),
+    [current, pendingGlobal],
   );
   const playbackQuality = String(global.player_quality ?? "auto");
   const autoplay = global.player_autoplay !== false;
@@ -212,6 +221,8 @@ export default function Settings() {
     setEmailPassword("");
     setNameError("");
     setEmailError("");
+    setPendingGlobal({});
+    patchQueue.current = {};
   }, [current?.account.uid]);
 
   useEffect(() => {
@@ -314,23 +325,50 @@ export default function Settings() {
   }, [location.hash]);
 
   const patchGlobal = useCallback(
-    async (patch: Record<string, unknown>) => {
-      if (!current) return false;
-      try {
-        const data = await request<{ account: Account }>("/api/me/settings", {
-          method: "PATCH",
-          token: current.token,
-          profileId,
-          body: patch,
-        });
-        setAccount(data.account);
-        return true;
-      } catch (err) {
-        toast.showError(err instanceof ApiError ? err.message : "保存失败");
-        return false;
+    (patch: Record<string, unknown>) => {
+      if (!current) return Promise.resolve(false);
+      const uid = current.account.uid;
+      const token = current.token;
+      setPendingGlobal((prev) => ({ ...prev, ...patch }));
+      patchQueue.current = { ...patchQueue.current, ...patch };
+      if (!patchPromise.current) {
+        patchPromise.current = (async () => {
+          try {
+            while (Object.keys(patchQueue.current).length > 0) {
+              if (accountUIDRef.current !== uid) return false;
+              const body = patchQueue.current;
+              patchQueue.current = {};
+              const data = await request<{ account: Account }>("/api/me/settings", {
+                method: "PATCH",
+                token,
+                profileId,
+                body,
+              });
+              if (accountUIDRef.current !== uid) return false;
+              setPendingGlobal((prev) => {
+                const next = { ...prev };
+                for (const [key, value] of Object.entries(body)) {
+                  if (next[key] === value) delete next[key];
+                }
+                return next;
+              });
+              setAccount(data.account);
+            }
+            return true;
+          } catch (err) {
+            patchQueue.current = {};
+            setPendingGlobal({});
+            toast.showError(err instanceof ApiError ? err.message : "保存失败");
+            void refresh();
+            return false;
+          } finally {
+            patchPromise.current = null;
+          }
+        })();
       }
+      return patchPromise.current;
     },
-    [current, profileId, setAccount, toast],
+    [current, profileId, refresh, setAccount, toast],
   );
 
   const loadKeys = useCallback(async () => {
