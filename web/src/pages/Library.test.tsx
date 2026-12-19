@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { request, type LibraryItem } from "../lib/api";
 import Library from "./Library";
 
 vi.mock("../lib/session", () => {
@@ -18,12 +19,36 @@ vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
   return {
     ...actual,
-    request: vi.fn((path: string) => {
-      if (path.startsWith("/api/me/library")) return Promise.resolve({ items: [], total: 0 });
-      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
-      return Promise.resolve({});
-    }),
+    request: vi.fn(),
   };
+});
+
+const mockedRequest = vi.mocked(request);
+
+const item: LibraryItem = {
+  id: 1,
+  content_type: "video",
+  title: "待分组收藏",
+  cover_url: null,
+  description: null,
+  author_name: "测试",
+  source_platform: null,
+  duration_seconds: 10,
+  views: 2,
+  created_at: "2026-12-19T00:00:00Z",
+  saved_at: "2026-12-19T00:00:00Z",
+  group_id: null,
+};
+
+function defaultApi(path: string) {
+  if (path.startsWith("/api/me/library")) return Promise.resolve({ items: [], total: 0 });
+  if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+  return Promise.resolve({});
+}
+
+beforeEach(() => {
+  mockedRequest.mockReset();
+  mockedRequest.mockImplementation(defaultApi);
 });
 
 afterEach(cleanup);
@@ -71,5 +96,68 @@ describe("Library page", () => {
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/library"));
     expect(screen.getByRole("heading", { name: "收藏" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "收藏" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("removes a favorite after moving it out of the active group filter", async () => {
+    let moved = false;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/me/library/1/group" && opts?.method === "POST") {
+        moved = true;
+        return Promise.resolve({ ok: true });
+      }
+      if (path.startsWith("/api/me/library?")) {
+        const inNone = path.includes("group=none");
+        if (inNone && moved) return Promise.resolve({ items: [], total: 0 });
+        if (!inNone && !path.includes("group=all")) return Promise.resolve({ items: [], total: 0 });
+        return Promise.resolve({ items: [item], total: 1 });
+      }
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items: [{ id: 5, group_type: "favorite", name: "新分组", count: 0 }],
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    renderAt("/library");
+    expect(await screen.findByText("待分组收藏")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "未分组" }));
+    await waitFor(() =>
+      expect(mockedRequest.mock.calls.some(([path]) => String(path).includes("group=none"))).toBe(true),
+    );
+
+    const select = (await screen.findByRole("combobox", { name: "待分组收藏 的分组" })) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe(""));
+    fireEvent.change(select, { target: { value: "5" } });
+
+    await waitFor(() => expect(screen.queryByText("待分组收藏")).toBeNull());
+    expect(screen.getByText("还没有内容")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "还没有收藏" })).toBeTruthy();
+    const post = mockedRequest.mock.calls.find(([path]) => path === "/api/me/library/1/group");
+    expect(post?.[1]?.body).toEqual({ group_id: 5 });
+  });
+
+  it("shows an error and restores the select when moving a favorite fails", async () => {
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path === "/api/me/library/1/group" && opts?.method === "POST") {
+        return Promise.reject(new Error("boom"));
+      }
+      if (path.startsWith("/api/me/library?")) return Promise.resolve({ items: [item], total: 1 });
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items: [{ id: 5, group_type: "favorite", name: "新分组", count: 0 }],
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    renderAt("/library");
+    const select = (await screen.findByRole("combobox", { name: "待分组收藏 的分组" })) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe(""));
+    fireEvent.change(select, { target: { value: "5" } });
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "移动分组失败，请重试");
+    expect(select.value).toBe("");
+    expect(screen.getByText("待分组收藏")).toBeTruthy();
   });
 });

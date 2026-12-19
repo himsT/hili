@@ -27,9 +27,18 @@ export default function Library() {
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
   const [groupFilter, setGroupFilter] = useState("all");
+  const [reloadTick, setReloadTick] = useState(0);
   const groupsRequest = useRef(0);
+  const assignSeq = useRef(new Map<number, number>());
+  const token = current?.token;
+  const viewKey = current
+    ? `${current.account.uid}:${current.token}:${profileId}:${kind}:${groupFilter}`
+    : "";
+  const viewRef = useRef(viewKey);
+  viewRef.current = viewKey;
 
   useEffect(() => {
     setGroupFilter("all");
@@ -39,24 +48,25 @@ export default function Library() {
     setPage(1);
     setItems([]);
     setTotal(0);
+    setActionError("");
   }, [kind, groupFilter, current?.account.uid, profileId]);
 
   useEffect(() => {
-    if (!current || kind !== "favorite") {
+    if (!token || kind !== "favorite") {
       groupsRequest.current += 1;
       setGroups([]);
       return;
     }
     loadGroups();
-  }, [current, profileId, kind]);
+  }, [token, profileId, kind]);
 
   async function loadGroups() {
-    if (!current) return;
+    if (!token) return;
     const requestID = ++groupsRequest.current;
     try {
       const data = await request<{ items: InteractionGroup[] }>(
         "/api/me/groups?type=favorite",
-        { token: current.token, profileId },
+        { token, profileId },
       );
       if (requestID !== groupsRequest.current) return;
       setGroups(data.items ?? []);
@@ -66,13 +76,13 @@ export default function Library() {
   }
 
   useEffect(() => {
-    if (!current) return;
+    if (!token) return;
     let alive = true;
     if (page === 1) setLoading(true);
     else setMore(true);
     request<{ items: LibraryItem[]; total: number }>(
       `/api/me/library?kind=${kind}&group=${kind === "favorite" ? groupFilter : "all"}&page=${page}&page_size=24`,
-      { token: current.token, profileId },
+      { token, profileId },
     )
       .then((data) => {
         if (!alive) return;
@@ -92,10 +102,14 @@ export default function Library() {
     return () => {
       alive = false;
     };
-  }, [kind, page, groupFilter, current, profileId]);
+  }, [kind, page, groupFilter, token, profileId, reloadTick]);
 
   async function assignGroup(item: LibraryItem, value: string) {
     if (!current) return;
+    const requestView = viewRef.current;
+    const seq = (assignSeq.current.get(item.id) ?? 0) + 1;
+    assignSeq.current.set(item.id, seq);
+    setActionError("");
     try {
       await request(`/api/me/library/${item.id}/group`, {
         method: "POST",
@@ -103,14 +117,29 @@ export default function Library() {
         profileId,
         body: { group_id: value ? Number(value) : null },
       });
-      setItems((prev) =>
-        prev.map((row) =>
-          row.id === item.id ? { ...row, group_id: value ? Number(value) : null } : row,
-        ),
-      );
+      if (assignSeq.current.get(item.id) !== seq) return;
+      if (viewRef.current !== requestView) return;
+      const nextGroup = value ? Number(value) : null;
+      const staysInFilter =
+        groupFilter === "all" ||
+        (groupFilter === "none" ? nextGroup === null : String(nextGroup) === groupFilter);
+      if (staysInFilter) {
+        setItems((prev) =>
+          prev.map((row) => (row.id === item.id ? { ...row, group_id: nextGroup } : row)),
+        );
+      } else {
+        // Remove immediately, then reload page 1 from the server so a partial
+        // last page does not leave a missing item behind the load-more button.
+        setItems((prev) => prev.filter((row) => row.id !== item.id));
+        setTotal((v) => Math.max(0, v - 1));
+        setPage(1);
+        setReloadTick((v) => v + 1);
+      }
       await loadGroups();
     } catch {
-      // the select keeps the old value on failure
+      if (assignSeq.current.get(item.id) !== seq) return;
+      if (viewRef.current !== requestView) return;
+      setActionError("移动分组失败，请重试");
     }
   }
 
@@ -170,6 +199,11 @@ export default function Library() {
         </div>
       )}
 
+      {actionError && (
+        <p className="error-text" role="alert">
+          {actionError}
+        </p>
+      )}
       {loading && <p className="hint">正在读取</p>}
       {!loading && error && <p className="error-text">{error}</p>}
       {!loading && !error && items.length === 0 && (
