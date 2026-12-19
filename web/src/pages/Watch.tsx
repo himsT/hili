@@ -17,6 +17,8 @@ import {
   Share2,
   Star,
   Trash2,
+  UserCheck,
+  UserPlus,
 } from "lucide-react";
 import {
   ApiError,
@@ -30,6 +32,7 @@ import {
   type SourceComment,
   type SourceDanmaku,
   type SourceStats,
+  type UserSpace,
   type VideoDetail,
   type ViewerState,
 } from "../lib/api";
@@ -156,6 +159,7 @@ export default function Watch() {
   const reactionBusy = useRef(false);
   const reactionRequest = useRef(0);
   const commentLikeBusy = useRef<Set<number>>(new Set());
+  const authorFollowRequest = useRef(0);
   const isActiveVideo = (targetID: number) =>
     Number(routeIDRef.current) === targetID && activeVideoID.current === targetID;
   useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
@@ -177,6 +181,8 @@ export default function Watch() {
   const [replyText, setReplyText] = useState("");
   const [replyBusy, setReplyBusy] = useState(false);
   const [likingComments, setLikingComments] = useState<Set<number>>(new Set());
+  const [authorFollowing, setAuthorFollowing] = useState(false);
+  const [authorFollowBusy, setAuthorFollowBusy] = useState(false);
   const [actionNote, setActionNote] = useState("");
   const [reacting, setReacting] = useState<"" | "like" | "favorite" | "coin" | "share">("");
   const [altURL, setAltURL] = useState("");
@@ -218,6 +224,34 @@ export default function Watch() {
       alive = false;
     };
   }, [id, accountUID, accountQuality]);
+
+  const detailAuthorUID = detail?.video.uploader_uid ?? 0;
+  useEffect(() => {
+    if (!current || !detailAuthorUID || detailAuthorUID === current.account.uid) {
+      setAuthorFollowing(false);
+      return;
+    }
+    let alive = true;
+    const targetUID = detailAuthorUID;
+    const viewerUID = current.account.uid;
+    const viewerProfile = profileId;
+    setAuthorFollowing(false);
+    request<UserSpace>(`/api/users/${targetUID}`, {
+      token: current.token,
+      profileId,
+      cache: "no-store",
+    })
+      .then((data) => {
+        if (!alive) return;
+        if (accountUIDRef.current !== viewerUID || profileRef.current !== viewerProfile) return;
+        if (activeVideoID.current !== detail?.video.id) return;
+        setAuthorFollowing(data.is_following);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [detailAuthorUID, detail?.video.id, current?.token, profileId]);
 
   useEffect(() => {
     try {
@@ -301,6 +335,9 @@ export default function Watch() {
     setReacting("");
     commentLikeBusy.current.clear();
     setLikingComments(new Set());
+    authorFollowRequest.current += 1;
+    setAuthorFollowBusy(false);
+    setAuthorFollowing(false);
     setDanmakuBusy(false);
     setDanmakuText("");
     setAltURL("");
@@ -606,6 +643,44 @@ export default function Watch() {
         reactionBusy.current = false;
         setReacting("");
       }
+    }
+  }
+
+  async function toggleAuthorFollow(targetUID: number) {
+    if (!current) {
+      navigate(`/login?next=${encodeURIComponent(returnPath)}`);
+      return;
+    }
+    if (authorFollowBusy) return;
+    const requestID = ++authorFollowRequest.current;
+    const viewerUID = current.account.uid;
+    const viewerProfile = profileId;
+    const targetVideoID = video.id;
+    setAuthorFollowBusy(true);
+    try {
+      const data = await request<{ following: boolean; followers: number }>(
+        `/api/users/${targetUID}/follow`,
+        {
+          method: "POST",
+          token: current.token,
+          profileId,
+        },
+      );
+      if (
+        requestID !== authorFollowRequest.current ||
+        !isActiveVideo(targetVideoID) ||
+        accountUIDRef.current !== viewerUID ||
+        profileRef.current !== viewerProfile
+      ) {
+        return;
+      }
+      setAuthorFollowing(data.following);
+    } catch (err) {
+      if (isActiveVideo(targetVideoID) && accountUIDRef.current === viewerUID) {
+        setActionNote(err instanceof ApiError ? err.message : "关注失败");
+      }
+    } finally {
+      if (requestID === authorFollowRequest.current) setAuthorFollowBusy(false);
     }
   }
 
@@ -1361,6 +1436,22 @@ export default function Watch() {
                 <Link to={`/u/${video.uploader_uid}`} className="author-link">
                   {video.author_name ?? "未知作者"}
                 </Link>
+                {current && current.account.uid !== video.uploader_uid && (
+                  <button
+                    type="button"
+                    className="watch-follow-btn"
+                    data-active={authorFollowing}
+                    disabled={authorFollowBusy}
+                    onClick={() => toggleAuthorFollow(video.uploader_uid)}
+                  >
+                    {authorFollowing ? (
+                      <UserCheck size={13} strokeWidth={1.7} />
+                    ) : (
+                      <UserPlus size={13} strokeWidth={1.7} />
+                    )}
+                    {authorFollowing ? "已关注" : "关注"}
+                  </button>
+                )}
                 {video.source_url && (
                   <a href={video.source_url} target="_blank" rel="noreferrer noopener">
                     源站页面
