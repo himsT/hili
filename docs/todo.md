@@ -84,6 +84,7 @@
 
 - [x] 首页与搜索分页，单次 24 条，“加载更多”追加；搜索结果的“清除”链接只清掉关键词并保留当前内容类型筛选。Chrome 实测 `/?q=示例&type=text` 点“清除”后跳到 `/?type=text`，“文字”页签保持选中且搜索词条消失。
 - [x] 搜索结果按标题完全匹配、前缀、包含、作者/简介分层排序。
+- [x] 搜索通配符按字面处理：首页/搜索、搜索建议和后台用户/稿件/评论查询统一用 `escapeLike` 转义 `\`、`%`、`_` 并配合 `ILIKE ... ESCAPE '\'`，搜索“100%”或“a_b”不会把通配符当成任意字符；列表排序补 `id DESC` 稳定兜底。Go `TestSearchOrderAndPaging` 新增含 `%` 和 `_` 的标题及相邻干扰标题，确认搜索和搜索建议只返回字面匹配项。
 - [x] 最近搜索（本机最多 8 条，可清除）；桌面和手机搜索框都会记录最近搜索，手机搜索支持 Esc 关闭和 `enterKeyHint=search`。
 - [x] 搜索建议（标题前缀优先，顶栏输入时出现）；顶栏搜索框支持上下键切换建议/最近搜索、Enter 选中、Esc 关闭，补 combobox/listbox ARIA。
 - [x] `robots.txt`、`sitemap.xml`、RSS `/feed.xml` 和 Web App Manifest；Manifest 带 192/512 PNG 图标和 maskable 用途，首页 HTML 带 apple-touch-icon。

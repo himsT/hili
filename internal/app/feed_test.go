@@ -84,6 +84,20 @@ func TestSearchOrderAndPaging(t *testing.T) {
 	if first[0].ID == second[0].ID {
 		t.Fatal("pagination returned the same row twice")
 	}
+
+	literal := makePost("百分%号_"+suffix, "")
+	wild := makePost("百分X号Y"+suffix, "")
+	literalItems, err := a.PublicFeedPage(ctx, 10, 0, "百分%号_"+suffix, "", Blacklist{}, nil)
+	if err != nil {
+		t.Fatalf("literal search: %v", err)
+	}
+	if len(literalItems) != 1 || literalItems[0].ID != literal.ID {
+		t.Fatalf("literal search returned %+v, want only %d (not %d)", literalItems, literal.ID, wild.ID)
+	}
+	literalSuggestions, err := a.Suggestions(ctx, "百分%号_"+suffix, 6)
+	if err != nil || len(literalSuggestions) != 1 || literalSuggestions[0].ID != literal.ID {
+		t.Fatalf("literal suggestions = %+v err=%v", literalSuggestions, err)
+	}
 }
 
 func TestPopularFallbackOrder(t *testing.T) {

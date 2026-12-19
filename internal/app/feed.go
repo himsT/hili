@@ -21,6 +21,14 @@ type FeedVideo struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// escapeLike keeps user search text literal in ILIKE patterns, including
+// when query contains %, _ or a backslash.
+func escapeLike(value string) string {
+	return likeEscaper.Replace(value)
+}
+
 func (a *App) PublicFeed(ctx context.Context, limit int, query string) ([]FeedVideo, error) {
 	return a.PublicFeedPage(ctx, limit, 0, query, "", Blacklist{}, nil)
 }
@@ -71,25 +79,27 @@ func (a *App) SuggestionsFiltered(ctx context.Context, query string, limit int, 
 	}
 	users, keywords := bl.lists()
 	domains := bl.domainList()
+	contains := "%" + escapeLike(query) + "%"
+	prefix := escapeLike(query) + "%"
 	rows, err := a.q(ctx).Query(ctx,
 		`SELECT v.id, v.title FROM videos v
 		 JOIN accounts up ON up.uid = v.uploader_uid
 		 LEFT JOIN source_snapshots s ON s.video_id = v.id
 		 WHERE v.deleted_at IS NULL AND v.visibility = 'public'
 		   AND (v.publish_at IS NULL OR v.publish_at <= now())
-		   AND (cardinality($3::text[]) = 0 OR NOT (lower(up.username) = ANY($3)))
-		   AND (cardinality($4::text[]) = 0 OR NOT EXISTS (
-		       SELECT 1 FROM unnest($4::text[]) kw
+		   AND (cardinality($4::text[]) = 0 OR NOT (lower(up.username) = ANY($4)))
+		   AND (cardinality($5::text[]) = 0 OR NOT EXISTS (
+		       SELECT 1 FROM unnest($5::text[]) kw
 		       WHERE position(kw in lower(v.title)) > 0
 		          OR position(kw in lower(coalesce(v.description,''))) > 0
 		   ))
-		   AND (cardinality($5::text[]) = 0 OR v.source_url IS NULL OR NOT (
-		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($5)
+		   AND (cardinality($6::text[]) = 0 OR v.source_url IS NULL OR NOT (
+		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($6)
 		   ))
-		   AND v.title ILIKE '%' || $1 || '%'
-		 ORDER BY CASE WHEN v.title ILIKE $1 || '%' THEN 0 ELSE 1 END,
-		          v.created_at DESC
-		 LIMIT $2`, query, limit, users, keywords, domains)
+		   AND v.title ILIKE $1 ESCAPE '\'
+		 ORDER BY CASE WHEN v.title ILIKE $2 ESCAPE '\' THEN 0 ELSE 1 END,
+		          v.created_at DESC, v.id DESC
+		 LIMIT $3`, contains, prefix, limit, users, keywords, domains)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +124,8 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 	}
 	users, keywords := bl.lists()
 	domains := bl.domainList()
+	contains := "%" + escapeLike(query) + "%"
+	prefix := escapeLike(query) + "%"
 	rows, err := a.q(ctx).Query(ctx,
 		`SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
 		        coalesce(v.duration_seconds, 0),
@@ -148,15 +160,15 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($9)
 		   ))
 		   AND ($10 = '' OR v.content_type = $10)
-		   AND ($2 = '' OR v.title ILIKE '%' || $2 || '%'
-		        OR coalesce(v.author_name,'') ILIKE '%' || $2 || '%'
-		        OR coalesce(v.description,'') ILIKE '%' || $2 || '%')
+		   AND ($2 = '' OR v.title ILIKE $11 ESCAPE '\'
+		        OR coalesce(v.author_name,'') ILIKE $11 ESCAPE '\'
+		        OR coalesce(v.description,'') ILIKE $11 ESCAPE '\')
 		 ORDER BY
 		   CASE WHEN $2 <> '' THEN
 		     CASE WHEN lower(v.title) = lower($2) THEN 0
-		          WHEN v.title ILIKE $2 || '%' THEN 1
-		          WHEN v.title ILIKE '%' || $2 || '%' THEN 2
-		          WHEN coalesce(v.author_name, '') ILIKE '%' || $2 || '%' THEN 3
+		          WHEN v.title ILIKE $12 ESCAPE '\' THEN 1
+		          WHEN v.title ILIKE $11 ESCAPE '\' THEN 2
+		          WHEN coalesce(v.author_name, '') ILIKE $11 ESCAPE '\' THEN 3
 		          ELSE 4 END
 		   ELSE 0 END ASC,
 		   CASE WHEN $2 = '' AND NOT $8::boolean THEN coalesce(iw.weight, 0)
@@ -166,8 +178,8 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 		       + coalesce(ls.favorites, 0) * 4 + coalesce(ls.coins, 0) * 3
 		       + coalesce(ls.shares, 0) * 2 + coalesce(ls.views, 0) * 0.1
 		   ELSE 0 END DESC,
-		   v.created_at DESC
-		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType)
+		   v.created_at DESC, v.id DESC
+		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType, contains, prefix)
 	if err != nil {
 		return nil, err
 	}

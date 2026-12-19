@@ -43,13 +43,14 @@ type AdminComment struct {
 
 func (a *App) AdminUsers(ctx context.Context, query string, limit, offset int) ([]AdminUser, int, error) {
 	query = strings.TrimSpace(query)
+	pattern := "%" + escapeLike(query) + "%"
 	rows, err := a.DB.Admin.Query(ctx,
 		`SELECT a.uid, a.username, a.email, a.is_admin, a.disabled_at, a.created_at,
 		        (SELECT count(*) FROM videos v WHERE v.uploader_uid = a.uid AND v.deleted_at IS NULL),
 		        (SELECT count(*) FROM profiles p WHERE p.account_id = a.id AND p.deleted_at IS NULL)
 		 FROM accounts a
-		 WHERE ($1 = '' OR a.username ILIKE '%' || $1 || '%' OR a.uid::text = $1)
-		 ORDER BY a.created_at DESC LIMIT $2 OFFSET $3`, query, limit, offset)
+		 WHERE ($1 = '' OR a.username ILIKE $2 ESCAPE '\' OR a.uid::text = $1)
+		 ORDER BY a.created_at DESC, a.uid DESC LIMIT $3 OFFSET $4`, query, pattern, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -70,7 +71,7 @@ func (a *App) AdminUsers(ctx context.Context, query string, limit, offset int) (
 	var total int
 	if err := a.DB.Admin.QueryRow(ctx,
 		`SELECT count(*) FROM accounts a
-		 WHERE ($1 = '' OR a.username ILIKE '%' || $1 || '%' OR a.uid::text = $1)`, query).Scan(&total); err != nil {
+		 WHERE ($1 = '' OR a.username ILIKE $2 ESCAPE '\' OR a.uid::text = $1)`, query, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	return out, total, nil
@@ -252,6 +253,7 @@ func (a *App) AdminBlocked(ctx context.Context, limit int) ([]AdminBlocked, erro
 
 func (a *App) AdminVideos(ctx context.Context, query string, limit, offset int) ([]AdminVideo, int, error) {
 	query = strings.TrimSpace(query)
+	pattern := "%" + escapeLike(query) + "%"
 	rows, err := a.DB.Admin.Query(ctx,
 		`SELECT v.id, v.title, a.uid, a.username, v.visibility, v.source_platform,
 		        coalesce(ls.views, 0) + coalesce(nullif(s.source_stats->>'view','')::bigint, 0),
@@ -261,8 +263,8 @@ func (a *App) AdminVideos(ctx context.Context, query string, limit, offset int) 
 		 LEFT JOIN source_snapshots s ON s.video_id = v.id
 		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
 		 WHERE v.deleted_at IS NULL
-		   AND ($1 = '' OR v.title ILIKE '%' || $1 || '%' OR v.id::text = $1)
-		 ORDER BY v.created_at DESC LIMIT $2 OFFSET $3`, query, limit, offset)
+		   AND ($1 = '' OR v.title ILIKE $2 ESCAPE '\' OR v.id::text = $1)
+		 ORDER BY v.created_at DESC, v.id DESC LIMIT $3 OFFSET $4`, query, pattern, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -282,7 +284,7 @@ func (a *App) AdminVideos(ctx context.Context, query string, limit, offset int) 
 	var total int
 	if err := a.DB.Admin.QueryRow(ctx,
 		`SELECT count(*) FROM videos v WHERE v.deleted_at IS NULL
-		   AND ($1 = '' OR v.title ILIKE '%' || $1 || '%' OR v.id::text = $1)`, query).Scan(&total); err != nil {
+		   AND ($1 = '' OR v.title ILIKE $2 ESCAPE '\' OR v.id::text = $1)`, query, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	return out, total, nil
@@ -362,6 +364,7 @@ func (a *App) AdminBulkVideos(ctx context.Context, adminAccountID int64, profile
 
 func (a *App) AdminComments(ctx context.Context, query string, limit, offset int) ([]AdminComment, int, error) {
 	query = strings.TrimSpace(query)
+	pattern := "%" + escapeLike(query) + "%"
 	rows, err := a.DB.Admin.Query(ctx,
 		`SELECT c.id, c.video_id, v.title, a.uid, a.username, c.content, c.created_at
 		 FROM profile_comments c
@@ -369,8 +372,8 @@ func (a *App) AdminComments(ctx context.Context, query string, limit, offset int
 		 JOIN profiles p ON p.id = c.profile_id
 		 JOIN accounts a ON a.id = p.account_id
 		 WHERE c.deleted_at IS NULL
-		   AND ($1 = '' OR c.content ILIKE '%' || $1 || '%')
-		 ORDER BY c.created_at DESC LIMIT $2 OFFSET $3`, query, limit, offset)
+		   AND ($1 = '' OR c.content ILIKE $2 ESCAPE '\')
+		 ORDER BY c.created_at DESC, c.id DESC LIMIT $3 OFFSET $4`, query, pattern, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -390,7 +393,7 @@ func (a *App) AdminComments(ctx context.Context, query string, limit, offset int
 	var total int
 	if err := a.DB.Admin.QueryRow(ctx,
 		`SELECT count(*) FROM profile_comments c
-		 WHERE c.deleted_at IS NULL AND ($1 = '' OR c.content ILIKE '%' || $1 || '%')`, query).Scan(&total); err != nil {
+		 WHERE c.deleted_at IS NULL AND ($1 = '' OR c.content ILIKE $2 ESCAPE '\')`, query, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	return out, total, nil
