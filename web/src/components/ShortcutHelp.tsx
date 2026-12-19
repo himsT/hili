@@ -10,6 +10,8 @@ const rows = [
   ["F", "进入 / 退出全屏（含弹幕）"],
   ["T", "进入 / 退出剧场模式"],
   ["M", "静音 / 取消静音"],
+  ["Ctrl / ⌘ Enter", "发表评论或回复"],
+  ["Esc", "关闭回复框"],
 ];
 
 export function ShortcutHelp({ onClose }: { onClose: () => void }) {

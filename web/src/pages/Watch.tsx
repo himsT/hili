@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -45,6 +45,14 @@ import { EmojiPicker } from "../components/EmojiPicker";
 import { ReportDialog } from "../components/ReportDialog";
 
 const Player = lazy(() => import("../components/Player"));
+
+function submitOnModEnter(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+  if (e.repeat || e.nativeEvent.isComposing) return;
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    e.preventDefault();
+    e.currentTarget.form?.requestSubmit();
+  }
+}
 
 function count(value: number | null | undefined): string {
   if (value === null || value === undefined) return "--";
@@ -181,6 +189,7 @@ export default function Watch() {
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replyBusy, setReplyBusy] = useState(false);
+  const [replyError, setReplyError] = useState("");
   const [likingComments, setLikingComments] = useState<Set<number>>(new Set());
   const [authorFollowing, setAuthorFollowing] = useState(false);
   const [authorFollowBusy, setAuthorFollowBusy] = useState(false);
@@ -367,6 +376,7 @@ export default function Watch() {
     setCommentError("");
     setReplyTo(null);
     setReplyText("");
+    setReplyError("");
   }, [id]);
 
   useEffect(() => {
@@ -747,7 +757,7 @@ export default function Watch() {
 
   async function submitComment(e: FormEvent) {
     e.preventDefault();
-    if (!current || !commentText.trim()) return;
+    if (!current || !commentText.trim() || commentBusy) return;
     const targetID = video.id;
     setCommentBusy(true);
     setCommentError("");
@@ -775,10 +785,10 @@ export default function Watch() {
 
   async function submitReply(e: FormEvent, parent: Comment) {
     e.preventDefault();
-    if (!current || !replyText.trim()) return;
+    if (!current || !replyText.trim() || replyBusy) return;
     const targetID = video.id;
     setReplyBusy(true);
-    setCommentError("");
+    setReplyError("");
     try {
       await request(`/api/videos/${targetID}/comments`, {
         method: "POST",
@@ -794,7 +804,7 @@ export default function Watch() {
       updateLocalCommentCount(targetID, 1);
     } catch (err) {
       if (isActiveVideo(targetID)) {
-        setCommentError(err instanceof ApiError ? err.message : "回复失败");
+        setReplyError(err instanceof ApiError ? err.message : "回复失败");
       }
     } finally {
       setReplyBusy(false);
@@ -1088,6 +1098,7 @@ export default function Watch() {
                 onClick={() => {
                   setReplyTo(replyTo === c.id ? null : c.id);
                   setReplyText("");
+                  setReplyError("");
                 }}
               >
                 回复
@@ -1125,14 +1136,31 @@ export default function Watch() {
                 maxLength={1000}
                 rows={2}
                 autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    setReplyTo(null);
+                    setReplyError("");
+                    return;
+                  }
+                  submitOnModEnter(e);
+                }}
               />
+              <ErrorLine>{replyError}</ErrorLine>
               <div className="reply-foot">
                 <div className="comment-form-tools">
                   <EmojiPicker emojis={emojis} onPick={(name) => insertEmoji("reply", name)} />
                   <span className="hint">{replyText.length} / 1000</span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button type="button" className="btn btn-quiet" onClick={() => setReplyTo(null)}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={() => {
+                      setReplyTo(null);
+                      setReplyError("");
+                    }}
+                  >
                     取消
                   </button>
                   <button className="btn btn-primary" disabled={replyBusy || !replyText.trim()}>
@@ -1591,10 +1619,12 @@ export default function Watch() {
                   aria-label="写评论"
                   maxLength={1000}
                   rows={3}
+                  onKeyDown={submitOnModEnter}
                 />
                 <div className="comment-form-foot">
                   <div className="comment-form-tools">
                     <EmojiPicker emojis={emojis} onPick={(name) => insertEmoji("comment", name)} />
+                    <span className="hint comment-shortcut-hint">Ctrl / ⌘ + Enter 发送</span>
                     <span className="hint">{commentText.length} / 1000</span>
                   </div>
                   <button className="btn btn-primary" disabled={commentBusy || !commentText.trim()}>

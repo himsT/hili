@@ -5479,6 +5479,12 @@
   gap: 5px;
 }
 
+@media (max-width: 640px) {
+  .comment-shortcut-hint {
+    display: none;
+  }
+}
+
 /* Search history */
 .search-wrap {
   position: relative;
