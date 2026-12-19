@@ -1,0 +1,161 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { request, type AppNotification } from "../lib/api";
+import Notifications from "./Notifications";
+
+const session = vi.hoisted(() => ({
+  current: {
+    token: "token-a",
+    account: { uid: 1, username: "alice" },
+  } as Record<string, unknown>,
+  profileId: "profile-a",
+}));
+
+vi.mock("../lib/session", () => ({
+  useSession: () => ({
+    current: session.current,
+    profileId: session.profileId,
+  }),
+}));
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return {
+    ...actual,
+    request: vi.fn(),
+  };
+});
+
+const mockedRequest = vi.mocked(request);
+
+function notification(id: number, actor: string, read = false): AppNotification {
+  return {
+    id,
+    kind: "follow",
+    read,
+    created_at: "2026-12-19T00:00:00Z",
+    comment_id: null,
+    actor: { uid: id + 10, username: actor, avatar_url: null },
+    video: null,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+beforeEach(() => {
+  session.current = { token: "token-a", account: { uid: 1, username: "alice" } };
+  session.profileId = "profile-a";
+  mockedRequest.mockReset();
+});
+
+afterEach(cleanup);
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname}</div>;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/notifications"]}>
+      <LocationProbe />
+      <Routes>
+        <Route path="/notifications" element={<Notifications />} />
+        <Route path="/u/:uid" element={<div>space page</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("Notifications page", () => {
+  it("does not mark the new account read when an old read-all request finishes", async () => {
+    const readAll = deferred<unknown>();
+    let readAllToken = "";
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; token?: string }) => {
+      if (path.startsWith("/api/notifications?") && opts?.token === "token-a") {
+        return Promise.resolve({ items: [notification(1, "bob")], unread: 1, total: 1 });
+      }
+      if (path.startsWith("/api/notifications?") && opts?.token === "token-b") {
+        return Promise.resolve({ items: [notification(2, "dave")], unread: 1, total: 1 });
+      }
+      if (path === "/api/notifications/read-all" && opts?.method === "POST") {
+        readAllToken = opts.token ?? "";
+        return readAll.promise;
+      }
+      return Promise.resolve({});
+    });
+
+    const view = renderPage();
+    expect(await screen.findByText("bob")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /全部已读/ }));
+    await waitFor(() => expect(readAllToken).toBe("token-a"));
+
+    session.current = { token: "token-b", account: { uid: 2, username: "dave" } };
+    session.profileId = "profile-b";
+    view.rerender(
+      <MemoryRouter initialEntries={["/notifications"]}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/u/:uid" element={<div>space page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("dave")).toBeTruthy();
+    expect(screen.getByText("1 条未读")).toBeTruthy();
+
+    readAll.resolve(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByText("1 条未读")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /dave/ }).getAttribute("data-unread")).toBe("true");
+  });
+
+  it("does not navigate to an old account notification after switching accounts", async () => {
+    const markRead = deferred<unknown>();
+    let readID = "";
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; token?: string }) => {
+      if (path.startsWith("/api/notifications?") && opts?.token === "token-a") {
+        return Promise.resolve({ items: [notification(1, "bob")], unread: 1, total: 1 });
+      }
+      if (path.startsWith("/api/notifications?") && opts?.token === "token-b") {
+        return Promise.resolve({ items: [notification(2, "dave")], unread: 1, total: 1 });
+      }
+      if (path === "/api/notifications/1/read" && opts?.method === "POST") {
+        readID = "1";
+        return markRead.promise;
+      }
+      return Promise.resolve({});
+    });
+
+    const view = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /bob/ }));
+    await waitFor(() => expect(readID).toBe("1"));
+
+    session.current = { token: "token-b", account: { uid: 2, username: "dave" } };
+    session.profileId = "profile-b";
+    view.rerender(
+      <MemoryRouter initialEntries={["/notifications"]}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/u/:uid" element={<div>space page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("dave")).toBeTruthy();
+
+    markRead.resolve(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByTestId("location").textContent).toBe("/notifications");
+    expect(screen.getByText("1 条未读")).toBeTruthy();
+  });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, CheckCheck } from "lucide-react";
 import { ApiError, request, type AppNotification } from "../lib/api";
@@ -39,22 +39,28 @@ export default function Notifications() {
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const accountUIDRef = useRef(current?.account.uid ?? 0);
+  accountUIDRef.current = current?.account.uid ?? 0;
+  const profileRef = useRef(profileId);
+  profileRef.current = profileId;
+  const token = current?.token;
+  const accountUID = current?.account.uid;
 
   useEffect(() => {
     setPage(1);
     setItems([]);
     setTotal(0);
     setUnread(0);
-  }, [current?.account.uid, profileId]);
+  }, [accountUID, profileId]);
 
   useEffect(() => {
-    if (!current) return;
+    if (!token) return;
     let alive = true;
     if (page === 1) setLoading(true);
     else setMore(true);
     request<{ items: AppNotification[]; unread: number; total: number }>(
       `/api/notifications?page=${page}&page_size=20`,
-      { token: current.token, profileId },
+      { token, profileId },
     )
       .then((data) => {
         if (!alive) return;
@@ -75,10 +81,14 @@ export default function Notifications() {
     return () => {
       alive = false;
     };
-  }, [current, profileId, page]);
+  }, [token, accountUID, profileId, page]);
 
   async function openItem(n: AppNotification) {
     if (!current) return;
+    const targetAccount = current.account.uid;
+    const targetProfile = profileId;
+    const sameView = () =>
+      accountUIDRef.current === targetAccount && profileRef.current === targetProfile;
     if (!n.read) {
       try {
         await request(`/api/notifications/${n.id}/read`, {
@@ -86,6 +96,7 @@ export default function Notifications() {
           token: current.token,
           profileId,
         });
+        if (!sameView()) return;
         setItems((prev) => prev.map((item) => (item.id === n.id ? { ...item, read: true } : item)));
         setUnread((v) => Math.max(0, v - 1));
         refreshUnreadBadges();
@@ -93,6 +104,7 @@ export default function Notifications() {
         // opening the target still works
       }
     }
+    if (!sameView()) return;
     if (n.kind === "message") {
       navigate(`/messages/${n.actor.uid}`);
     } else if (n.video) {
@@ -105,12 +117,15 @@ export default function Notifications() {
 
   async function readAll() {
     if (!current || unread === 0) return;
+    const targetAccount = current.account.uid;
+    const targetProfile = profileId;
     try {
       await request("/api/notifications/read-all", {
         method: "POST",
         token: current.token,
         profileId,
       });
+      if (accountUIDRef.current !== targetAccount || profileRef.current !== targetProfile) return;
       setItems((prev) => prev.map((item) => ({ ...item, read: true })));
       setUnread(0);
       refreshUnreadBadges();
