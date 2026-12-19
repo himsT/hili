@@ -96,6 +96,8 @@ export default function Messages() {
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const activeUIDRef = useRef(activeUID);
+  activeUIDRef.current = activeUID;
   useDocumentTitle(thread ? `与 ${thread.user.username} 的私信` : "私信");
 
   const loadConversations = useCallback(async () => {
@@ -190,19 +192,22 @@ export default function Messages() {
   async function submitMessage(e?: FormEvent) {
     e?.preventDefault();
     if (!content.trim() || !activeUID || sending) return;
+    const targetUID = activeUID;
     setSending(true);
     setThreadError("");
     try {
-      const data = await request<{ message: DirectMessage }>(`/api/messages/${activeUID}`, {
+      const data = await request<{ message: DirectMessage }>(`/api/messages/${targetUID}`, {
         method: "POST",
         token: current!.token,
         profileId,
         body: { content: content.trim() },
       });
       setThread((prev) =>
-        prev ? { ...prev, messages: [...prev.messages, data.message] } : prev,
+        prev && prev.user.uid === targetUID
+          ? { ...prev, messages: [...prev.messages, data.message] }
+          : prev,
       );
-      setContent("");
+      if (activeUIDRef.current === targetUID) setContent("");
       await loadConversations();
     } catch (err) {
       setThreadError(err instanceof ApiError ? err.message : "发送失败");
