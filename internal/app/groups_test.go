@@ -80,6 +80,32 @@ func TestFavoriteAndFollowGroups(t *testing.T) {
 	if err != nil || len(groups) != 1 || groups[0].Count != 1 {
 		t.Fatalf("groups = %+v err=%v", groups, err)
 	}
+	// A hidden/deleted favorite must disappear from both the library and the
+	// group count, just like it already does from the filtered list.
+	if _, err := db.Admin.Exec(ctx, `UPDATE videos SET deleted_at = now() WHERE id = $1`, posts[0].ID); err != nil {
+		t.Fatalf("soft delete favorite: %v", err)
+	}
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("hidden group scope: %v", err)
+	}
+	groups, err = a.Groups(database.WithTx(ctx, tx), profileID, "favorite")
+	_ = tx.Rollback(ctx)
+	if err != nil || len(groups) != 1 || groups[0].Count != 0 {
+		t.Fatalf("hidden favorite groups = %+v err=%v", groups, err)
+	}
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("hidden library scope: %v", err)
+	}
+	hiddenItems, hiddenTotal, err := a.LibraryFiltered(database.WithTx(ctx, tx), profileID, "favorite", &group.ID, false, 20, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || hiddenTotal != 0 || len(hiddenItems) != 0 {
+		t.Fatalf("hidden group items = %+v total=%d err=%v", hiddenItems, hiddenTotal, err)
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE videos SET deleted_at = NULL WHERE id = $1`, posts[0].ID); err != nil {
+		t.Fatalf("restore favorite: %v", err)
+	}
 
 	tx, err = db.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -135,5 +161,31 @@ func TestFavoriteAndFollowGroups(t *testing.T) {
 	_ = tx.Rollback(ctx)
 	if err != nil || len(groups) != 1 || groups[0].Count != 1 {
 		t.Fatalf("follow groups = %+v err=%v", groups, err)
+	}
+	// Disabled accounts are already hidden from the follow list and stats;
+	// their saved group assignment must not keep contributing to the chip count.
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = now() WHERE id = $1`, targetID); err != nil {
+		t.Fatalf("disable follow target: %v", err)
+	}
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("disabled follow group scope: %v", err)
+	}
+	groups, err = a.Groups(database.WithTx(ctx, tx), profileID, "follow")
+	_ = tx.Rollback(ctx)
+	if err != nil || len(groups) != 1 || groups[0].Count != 0 {
+		t.Fatalf("disabled follow groups = %+v err=%v", groups, err)
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = NULL WHERE id = $1`, targetID); err != nil {
+		t.Fatalf("restore follow target: %v", err)
+	}
+	tx, err = db.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		t.Fatalf("restored follow group scope: %v", err)
+	}
+	groups, err = a.Groups(database.WithTx(ctx, tx), profileID, "follow")
+	_ = tx.Rollback(ctx)
+	if err != nil || len(groups) != 1 || groups[0].Count != 1 {
+		t.Fatalf("restored follow groups = %+v err=%v", groups, err)
 	}
 }

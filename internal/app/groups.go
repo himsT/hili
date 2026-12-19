@@ -39,9 +39,14 @@ func (a *App) Groups(ctx context.Context, profileID uuid.UUID, groupType string)
 		`SELECT g.id, g.group_type, g.name,
 		        CASE WHEN g.group_type = 'favorite' THEN
 		          (SELECT count(*) FROM profile_events e
-		           WHERE e.group_id = g.id AND e.event_type = 'favorite')
+		           JOIN videos v ON v.id = e.video_id
+		           WHERE e.group_id = g.id AND e.event_type = 'favorite'
+		             AND v.deleted_at IS NULL AND v.visibility = 'public'
+		             AND (v.publish_at IS NULL OR v.publish_at <= now()))
 		        ELSE
-		          (SELECT count(*) FROM follows f WHERE f.group_id = g.id)
+		          (SELECT count(*) FROM follows f
+		           JOIN accounts a ON a.uid = f.target_uid
+		           WHERE f.group_id = g.id AND a.disabled_at IS NULL)
 		        END
 		 FROM interaction_groups g
 		 WHERE g.profile_id = $1 AND g.group_type = $2
