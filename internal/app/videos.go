@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -101,10 +102,71 @@ type StreamSource struct {
 // PublishVideo resolves the link before opening a database transaction, so a
 // slow source never holds a pooled connection. The insert and the audit row
 // share one transaction.
+const (
+	maxVideoTitle       = 200
+	maxVideoDescription = 5000
+	maxVideoAuthor      = 100
+)
+
+// normalizePublishOverrides trims and validates the fields the uploader can
+// override on top of the resolved source. Empty overrides fall back to the
+// source value, matching the two-step publish form.
+func normalizePublishOverrides(in PublishVideoInput) (PublishVideoInput, error) {
+	if in.Title != nil {
+		title := strings.TrimSpace(*in.Title)
+		if utf8.RuneCountInString(title) > maxVideoTitle {
+			return in, Invalid("标题过长")
+		}
+		if title == "" {
+			in.Title = nil
+		} else {
+			in.Title = &title
+		}
+	}
+	if in.CoverURL != nil {
+		cover := strings.TrimSpace(*in.CoverURL)
+		if cover != "" && !validHTTPURL(cover, 2048) {
+			return in, Invalid("封面需为 http 或 https 链接")
+		}
+		if cover == "" {
+			in.CoverURL = nil
+		} else {
+			in.CoverURL = &cover
+		}
+	}
+	if in.Description != nil {
+		desc := strings.TrimSpace(*in.Description)
+		if utf8.RuneCountInString(desc) > maxVideoDescription {
+			return in, Invalid("简介过长")
+		}
+		if desc == "" {
+			in.Description = nil
+		} else {
+			in.Description = &desc
+		}
+	}
+	if in.AuthorName != nil {
+		author := strings.TrimSpace(*in.AuthorName)
+		if utf8.RuneCountInString(author) > maxVideoAuthor {
+			return in, Invalid("作者名过长")
+		}
+		if author == "" {
+			in.AuthorName = nil
+		} else {
+			in.AuthorName = &author
+		}
+	}
+	return in, nil
+}
+
 func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID uuid.UUID, in PublishVideoInput, ip string) (*Video, error) {
 	in.URL = strings.TrimSpace(in.URL)
 	if in.URL == "" {
 		return nil, Invalid("请填写源链接")
+	}
+	var err error
+	if in, err = normalizePublishOverrides(in); err != nil {
+		return nil, err
 	}
 	if a.Source == nil {
 		return nil, errors.New("源解析服务未配置")
@@ -135,6 +197,10 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID uuid.UUID, resolved *source.Result, in PublishVideoInput, ip string) (*Video, error) {
 	if in.URL == "" {
 		in.URL = resolved.SourceURL
+	}
+	var err error
+	if in, err = normalizePublishOverrides(in); err != nil {
+		return nil, err
 	}
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {

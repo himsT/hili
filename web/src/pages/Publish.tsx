@@ -277,6 +277,7 @@ export default function Publish() {
                   className="input"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
+                  maxLength={200}
                   placeholder="解析后自动填入"
                   disabled={!preview}
                 />
@@ -288,6 +289,7 @@ export default function Publish() {
                   className="input"
                   value={cover}
                   onChange={(e) => setCover(e.target.value)}
+                  maxLength={2048}
                   placeholder="解析后自动填入"
                   disabled={!preview}
                 />
@@ -299,17 +301,22 @@ export default function Publish() {
                   className="input"
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
+                  maxLength={100}
                   placeholder="解析后自动填入"
                   disabled={!preview}
                 />
               </div>
               <div className="field">
-                <label htmlFor="pub-desc">简介</label>
+                <div className="auth-label-row">
+                  <label htmlFor="pub-desc">简介</label>
+                  <span className="hint">{description.length} / 5000</span>
+                </div>
                 <textarea
                   id="pub-desc"
                   className="textarea"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
+                  maxLength={5000}
                   placeholder="解析后自动填入"
                   disabled={!preview}
                   rows={4}

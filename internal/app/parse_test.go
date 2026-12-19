@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,5 +86,49 @@ func TestParsePreviewFlow(t *testing.T) {
 	}
 	if detail.Video.Title != title || detail.Video.SourceTitle == nil || *detail.Video.SourceTitle != "源标题" {
 		t.Fatalf("override lost: %+v", detail.Video)
+	}
+}
+
+func TestPublishOverridesValidation(t *testing.T) {
+	ptr := func(v string) *string { return &v }
+	valid := PublishVideoInput{
+		Title:       ptr("  标题  "),
+		CoverURL:    ptr(" https://example.com/cover.jpg "),
+		Description: ptr("  简介  "),
+		AuthorName:  ptr("  作者  "),
+	}
+	got, err := normalizePublishOverrides(valid)
+	if err != nil {
+		t.Fatalf("valid overrides rejected: %v", err)
+	}
+	if got.Title == nil || *got.Title != "标题" || got.CoverURL == nil || *got.CoverURL != "https://example.com/cover.jpg" ||
+		got.Description == nil || *got.Description != "简介" || got.AuthorName == nil || *got.AuthorName != "作者" {
+		t.Fatalf("overrides not trimmed: %+v", got)
+	}
+
+	empty, err := normalizePublishOverrides(PublishVideoInput{
+		Title: ptr("   "), CoverURL: ptr(""), Description: ptr(""), AuthorName: ptr(""),
+	})
+	if err != nil {
+		t.Fatalf("empty overrides rejected: %v", err)
+	}
+	if empty.Title != nil || empty.CoverURL != nil || empty.Description != nil || empty.AuthorName != nil {
+		t.Fatalf("empty overrides should fall back to source: %+v", empty)
+	}
+
+	long := strings.Repeat("长", maxVideoTitle+1)
+	desc := strings.Repeat("简", maxVideoDescription+1)
+	author := strings.Repeat("作", maxVideoAuthor+1)
+	cases := []PublishVideoInput{
+		{Title: &long},
+		{CoverURL: ptr("javascript:alert(1)")},
+		{CoverURL: ptr("/relative.png")},
+		{Description: &desc},
+		{AuthorName: &author},
+	}
+	for _, in := range cases {
+		if _, err := normalizePublishOverrides(in); err == nil {
+			t.Fatalf("invalid override accepted: %+v", in)
+		}
 	}
 }
