@@ -93,6 +93,7 @@
 - [x] 搜索通配符按字面处理：首页/搜索、搜索建议和后台用户/稿件/评论查询统一用 `escapeLike` 转义 `\`、`%`、`_` 并配合 `ILIKE ... ESCAPE '\'`，搜索“100%”或“a_b”不会把通配符当成任意字符；列表排序补 `id DESC` 稳定兜底。Go `TestSearchOrderAndPaging` 新增含 `%` 和 `_` 的标题及相邻干扰标题，确认搜索和搜索建议只返回字面匹配项。
 - [x] 最近搜索（本机最多 8 条，可清除）；桌面和手机搜索框都会记录最近搜索，手机搜索支持 Esc 关闭和 `enterKeyHint=search`。
 - [x] 搜索建议（标题前缀优先，顶栏输入时出现）；顶栏搜索框支持上下键切换建议/最近搜索、Enter 选中、Esc 关闭，补 combobox/listbox ARIA。
+- [x] 手机搜索建议与最近搜索：手机顶栏搜索不再只是纯输入框，展开后复用同一套搜索建议和最近搜索记录，支持上下键切换、Enter 选中、Esc 关闭并把焦点还给搜索按钮，建议列表有独立 `mobile-search-option-*` 选项 ID 和 combobox/listbox ARIA 属性，最近搜索可清除。Chrome 390 触控模拟实测输入“示例”出现建议、方向键选中并回车跳转、重开显示最近搜索、清除后本地记录为空、Esc 关闭后焦点回到搜索按钮，无横向溢出和控制台错误。
 - [x] `robots.txt`、`sitemap.xml`、RSS `/feed.xml` 和 Web App Manifest；Manifest 带 192/512 PNG 图标和 maskable 用途，首页 HTML 带 apple-touch-icon。
 - [x] 详情页和空间页注入 Open Graph 标题、简介、封面，链接预览不再显示占位标题。
 - [x] 详情页源统计为空兜底：源快照缺失或 `source.stats` 为 null 时，播放页统计列显示 `--`，不再整页崩溃。

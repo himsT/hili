@@ -125,7 +125,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSearchIndex(-1);
-  }, [query, searchOpen, suggestions, recent]);
+  }, [query, searchOpen, mobileSearchOpen, suggestions, recent]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -170,7 +170,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const q = query.trim();
-    if (!searchOpen || !q) {
+    if ((!searchOpen && !mobileSearchOpen) || !q) {
       setSuggestions([]);
       return;
     }
@@ -191,7 +191,7 @@ export function Shell({ children }: { children: ReactNode }) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [query, searchOpen, current, profileId]);
+  }, [query, searchOpen, mobileSearchOpen, current, profileId]);
 
   function rememberSearch(value: string) {
     const next = [value, ...recent.filter((item) => item !== value)].slice(0, 8);
@@ -218,11 +218,13 @@ export function Shell({ children }: { children: ReactNode }) {
     rememberSearch(q);
     navigate(`/?q=${encodeURIComponent(q)}`);
     setSearchOpen(false);
+    setMobileSearchOpen(false);
     setSearchIndex(-1);
   }
 
   function closeMobileSearch() {
     setMobileSearchOpen(false);
+    setSearchIndex(-1);
     window.requestAnimationFrame(() => mobileSearchBtnRef.current?.focus());
   }
 
@@ -389,7 +391,10 @@ export function Shell({ children }: { children: ReactNode }) {
                 ref={searchRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                onFocus={() => setSearchOpen(true)}
+                onFocus={() => {
+                  setSearchOpen(true);
+                  setMobileSearchOpen(false);
+                }}
                 onKeyDown={(e) => {
                   if (!searchOpen) return;
                   if (e.key === "ArrowDown" && searchItems.length > 0) {
@@ -474,7 +479,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <button
               ref={mobileSearchBtnRef}
               className="icon-btn mobile-search-btn"
-              onClick={() => setMobileSearchOpen((v) => !v)}
+              onClick={() => {
+                setMobileSearchOpen((v) => !v);
+                setSearchOpen(false);
+                setSearchIndex(-1);
+              }}
               aria-label="搜索"
               aria-expanded={mobileSearchOpen}
               aria-controls="mobile-search-bar"
@@ -655,33 +664,92 @@ export function Shell({ children }: { children: ReactNode }) {
         </header>
         {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
         {mobileSearchOpen && (
-          <form
-            id="mobile-search-bar"
-            className="mobile-search-bar"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = query.trim();
-              if (q) rememberSearch(q);
-              navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
-              setMobileSearchOpen(false);
-            }}
-          >
-            <Search size={16} strokeWidth={1.7} />
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") closeMobileSearch();
+          <div className="mobile-search-wrap">
+            <form
+              id="mobile-search-bar"
+              className="mobile-search-bar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (activeSearchItem) {
+                  chooseSearch(activeSearchItem);
+                  return;
+                }
+                const q = query.trim();
+                if (q) rememberSearch(q);
+                navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
+                setMobileSearchOpen(false);
+                setSearchIndex(-1);
               }}
-              placeholder="搜索视频、作者"
-              aria-label="搜索"
-              enterKeyHint="search"
-            />
-            <button type="button" className="icon-btn" onClick={closeMobileSearch} aria-label="关闭搜索">
-              <X size={16} strokeWidth={1.7} />
-            </button>
-          </form>
+            >
+              <Search size={16} strokeWidth={1.7} />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown" && searchItems.length > 0) {
+                    e.preventDefault();
+                    setSearchIndex((prev) => (prev + 1) % searchItems.length);
+                  } else if (e.key === "ArrowUp" && searchItems.length > 0) {
+                    e.preventDefault();
+                    setSearchIndex((prev) => (prev <= 0 ? searchItems.length - 1 : prev - 1));
+                  } else if (e.key === "Escape") {
+                    closeMobileSearch();
+                  } else if (e.key === "Enter" && activeSearchItem) {
+                    e.preventDefault();
+                    chooseSearch(activeSearchItem);
+                  }
+                }}
+                placeholder="搜索视频、作者"
+                aria-label="搜索"
+                enterKeyHint="search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={searchItems.length > 0}
+                aria-controls="mobile-search-suggestions"
+                aria-activedescendant={
+                  searchIndex >= 0 && activeSearchItem ? `mobile-search-option-${searchIndex}` : undefined
+                }
+              />
+              <button type="button" className="icon-btn" onClick={closeMobileSearch} aria-label="关闭搜索">
+                <X size={16} strokeWidth={1.7} />
+              </button>
+            </form>
+            {searchItems.length > 0 && (
+              <div className="search-recent mobile-search-recent">
+                {!query.trim() && (
+                  <div className="search-recent-head">
+                    <span>最近搜索</span>
+                    <button type="button" onClick={clearRecent}>
+                      清除
+                    </button>
+                  </div>
+                )}
+                <div
+                  id="mobile-search-suggestions"
+                  role="listbox"
+                  aria-label={query.trim() ? "搜索建议" : "最近搜索"}
+                >
+                  {searchItems.map((item, index) => (
+                    <button
+                      key={`${item}-${index}`}
+                      id={`mobile-search-option-${index}`}
+                      type="button"
+                      role="option"
+                      aria-selected={searchIndex === index}
+                      data-active={searchIndex === index}
+                      className="search-recent-item"
+                      onMouseEnter={() => setSearchIndex(index)}
+                      onClick={() => chooseSearch(item)}
+                    >
+                      <Search size={12} strokeWidth={1.7} />
+                      <span className={query.trim() ? "suggestion-title" : undefined}>{item}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         )}
         {current && site?.email_verification_enabled && !current.account.email_verified_at && (
           <div className="verify-banner" role="status">
