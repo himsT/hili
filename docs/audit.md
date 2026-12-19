@@ -373,6 +373,8 @@
 
 - **设置页空间外观和编辑器体验脱节。** 空间页有六套快速主题，但设置页的“空间”区仍是纯输入框，想套同一套配色只能手输三个色值。现在把主题选择抽成共享 `SpaceThemePicker` 组件，空间编辑弹窗和设置页共用；设置页用紧凑两列卡片，点击一次同步上部、下部、整体三个输入框，当前匹配主题有选中态。新增 `Settings.test.tsx` 主题套用用例，确认“晨雾”初始选中，点击“暖砂”后输入框变为 `#f8f4ec` / `#fffdf9` / 空；Chrome 实测设置页套用“海盐”后输入框同步更新、无控制台错误，未点击保存不修改数据库。前端测试共 19 文件 33 项。
 
+- **公开 API 只有建站信息，缺少原始需求里的统计和评论读取。** 原提示词要求不需要账号的 API 能直接读取点赞量、评论等公开数据，但 `/api/v1/public` 之前只有 `/site`，文档也承认统计、排行、搜索仍留在大全量的 `/api/*` 里。现在新增公开 v1：`GET /api/v1/public/videos`（搜索/列表，支持 q/type/limit/offset，返回 next_offset）、`/videos/:id`（复用公开详情，含 local/combined/source 统计）、`/videos/:id/comments`（分页和 new/hot 排序）、`/rank`（双榜和半衰期）；全部不读登录态、走公开 IP 限流和 `Cache-Control: public`，分页/排序/类型参数非法返回中文 400，未公开稿件返回 404。e2e 扩展 `TestHTTPRoutesEndToEnd`，在临时把 `ip_rate_limit` 调到 100 后断言列表能按标题找到新稿件、详情本地点赞 1/评论 1、评论返回“e2e 持久化评论”和 page_size、排行返回正半衰期、limit/type/sort 非法 400、缺失稿件 404，并在 defer 中恢复原限流值；docs/api.md 和 usage 同步完整契约。
+
 ## 仍然存在的风险
 
 ### 高

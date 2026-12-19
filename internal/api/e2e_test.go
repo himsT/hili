@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -472,6 +473,115 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	res.Body.Close()
 	if !strings.Contains(string(commentsBody), "e2e 持久化评论") {
 		t.Fatalf("comment missing: %s", commentsBody)
+	}
+
+	// Public v1 API: anonymous list/search, detail stats, comments and rank.
+	var originalRateLimit int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT (value #>> '{}')::int FROM site_settings WHERE key = 'ip_rate_limit'`).Scan(&originalRateLimit); err != nil {
+		t.Fatalf("read public rate limit: %v", err)
+	}
+	if err := a.SetSiteSetting(ctx, "ip_rate_limit", 100); err != nil {
+		t.Fatalf("raise public rate limit: %v", err)
+	}
+	defer func() {
+		_ = a.SetSiteSetting(context.Background(), "ip_rate_limit", originalRateLimit)
+	}()
+
+	res = get("/api/v1/public/videos?q="+url.QueryEscape("改过的标题")+"&limit=10", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("public videos = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "public") {
+		t.Fatalf("public videos cache control = %q", cc)
+	}
+	var publicVideos struct {
+		Items      []app.FeedVideo `json:"items"`
+		Limit      int             `json:"limit"`
+		Offset     int             `json:"offset"`
+		NextOffset *int            `json:"next_offset"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&publicVideos); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	foundPublic := false
+	for _, item := range publicVideos.Items {
+		if item.ID == created.Video.ID {
+			foundPublic = true
+		}
+	}
+	if !foundPublic || publicVideos.Limit != 10 || publicVideos.Offset != 0 {
+		t.Fatalf("public videos = %+v", publicVideos)
+	}
+	res = get("/api/v1/public/videos?limit=0", "")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid public limit = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = get("/api/v1/public/videos?type=bad", "")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid public type = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/v1/public/videos/"+strconv.FormatInt(created.Video.ID, 10), "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("public video detail = %d", res.StatusCode)
+	}
+	var publicDetail app.VideoDetail
+	if err := json.NewDecoder(res.Body).Decode(&publicDetail); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if publicDetail.Video.ID != created.Video.ID || publicDetail.Local.Likes != 1 || publicDetail.Local.Comments != 1 {
+		t.Fatalf("public detail = %+v", publicDetail)
+	}
+	res = get("/api/v1/public/videos/999999999", "")
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing public video = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/v1/public/videos/"+strconv.FormatInt(created.Video.ID, 10)+"/comments?sort=hot", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("public comments = %d", res.StatusCode)
+	}
+	var publicComments struct {
+		Comments []app.Comment `json:"comments"`
+		Total    int           `json:"total"`
+		Page     int           `json:"page"`
+		PageSize int           `json:"page_size"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&publicComments); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if publicComments.Total != 1 || len(publicComments.Comments) != 1 ||
+		publicComments.Comments[0].Content != "e2e 持久化评论" || publicComments.PageSize != 20 {
+		t.Fatalf("public comments = %+v", publicComments)
+	}
+	res = get("/api/v1/public/videos/"+strconv.FormatInt(created.Video.ID, 10)+"/comments?sort=bad", "")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid public sort = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = get("/api/v1/public/rank?limit=5", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("public rank = %d", res.StatusCode)
+	}
+	var publicRank struct {
+		Local        []app.RankItem `json:"local"`
+		Total        []app.RankItem `json:"total"`
+		HalfLifeDays float64        `json:"half_life_days"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&publicRank); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if publicRank.HalfLifeDays <= 0 {
+		t.Fatalf("public rank half life = %v", publicRank.HalfLifeDays)
 	}
 
 	res = send(http.MethodDelete, "/api/comments/"+strconv.FormatInt(commented.Comment.ID, 10), session.Token, nil)

@@ -181,6 +181,10 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	// No-account API. Three calls per IP per minute.
 	public := r.Group("/api/v1/public", s.rateLimitSetting("public", "ip_rate_limit", cfg.HTTP.PublicRateLimitPerMin))
 	public.GET("/site", s.site)
+	public.GET("/videos", s.publicV1Videos)
+	public.GET("/videos/:id", s.publicVideo)
+	public.GET("/videos/:id/comments", s.publicV1Comments)
+	public.GET("/rank", s.rank)
 
 	// Built frontend. Hashed asset names make long caching safe.
 	if cfg.Server.StaticDir != "" {

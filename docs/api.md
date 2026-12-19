@@ -1201,11 +1201,53 @@ X-Api-Key2: hk1_...
 
 ## 公开 API
 
+`/api/v1/public/*` 不需要账号、不读取登录态，按 IP 限流（默认 3 次/分钟，后台 `ip_rate_limit` 可调），响应带 `Cache-Control: public`。写入永远不在这一组。
+
 ### `GET /api/v1/public/site`
 
-与 `GET /api/site` 相同，受 3 次/分钟/IP 限制。写入永远不在这一组；统计、排行、搜索等公开读取仍在 `/api/*`，如需稳定的外部 v1 契约可再复制到这一组。
+与 `GET /api/site` 相同。
 
-## 已提供但不在公开 v1 组
+### `GET /api/v1/public/videos?q=&type=&limit=24&offset=0`
+
+公开稿件列表和搜索。`q` 匹配标题、作者名、简介；`type` 可为 `video`、`text`、`image_text`；`limit` 为 1 到 48，`offset` 为 0 到 10000。返回：
+
+```json
+{
+  "items": [ "FeedVideo" ],
+  "limit": 24,
+  "offset": 0,
+  "next_offset": 24
+}
+```
+
+`next_offset` 在还有下一页时为数字，到底时为 `null`。参数非法返回 `400 invalid_limit`、`invalid_offset` 或 `invalid_type`。
+
+### `GET /api/v1/public/videos/:id`
+
+公开稿件详情，结构同 `GET /api/videos/:id`：稿件覆盖字段、源快照、`local` 本站统计、`combined` 合计统计、流清晰度元数据和文章正文。未公开、未到发布时间或已删除返回 `404`。缓存 10 秒。
+
+### `GET /api/v1/public/videos/:id/comments?page=1&page_size=20&sort=new`
+
+公开评论列表，`sort` 为 `new` 或 `hot`，`page_size` 为 1 到 100。返回：
+
+```json
+{
+  "comments": [ "Comment" ],
+  "total": 12,
+  "page": 1,
+  "page_size": 20
+}
+```
+
+非法排序或分页参数返回 `400 invalid_sort`、`invalid_page_size`、`invalid_page`。缓存 10 秒。
+
+### `GET /api/v1/public/rank?limit=50`
+
+返回 `local` 本站互动榜、`total` 合计榜和当前 `half_life_days`，结构与 `GET /api/rank` 相同。`limit` 上限 100，缓存 30 秒。
+
+## 站内公开读取接口
+
+浏览器页面还使用以下不带版本的公开接口；外部程序建议优先调用上面的公开 v1：
 
 - `GET /api/videos?q=&type=`：首页流和搜索，匿名可读，登录可带画像降权。
 - `GET /api/rank`：local_heat 与 total_heat 双榜。

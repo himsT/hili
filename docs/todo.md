@@ -290,6 +290,11 @@
 
 - [x] 注册、登录、argon2id、JWT、改密踢旧令牌。
 - [x] 双 API Key、只显示一次、备注、删除、重生成。
+- [x] 公开 API v1 列表与搜索：`GET /api/v1/public/videos?q=&type=&limit=&offset=`，匿名读取公开稿件，返回 `items/limit/offset/next_offset`，校验类型和分页范围，缓存 10 秒。
+- [x] 公开 API v1 稿件详情：`GET /api/v1/public/videos/:id`，返回覆盖字段、源快照、本站/合计统计、流元数据和文章正文，未公开或不存在返回 404。
+- [x] 公开 API v1 评论列表：`GET /api/v1/public/videos/:id/comments?page=&page_size=&sort=new|hot`，支持分页和排序校验，返回评论与总数。
+- [x] 公开 API v1 排行：`GET /api/v1/public/rank?limit=`，返回双榜和实际半衰期；所有公开 v1 接口都走按 IP 的公开限流和公开缓存头。
+- [x] 公开 API v1 端到端测试：e2e 覆盖列表搜索、详情统计、评论、排行、非法参数 400、未公开 404 和无登录访问，并在测试后恢复 `ip_rate_limit` 原值；文档同步公开接口契约。
 - [x] 多账号本地切换。
 - [x] 用户名 7 天冷却。
 - [x] 画像 CRUD、默认画像、上限 20、软删除。

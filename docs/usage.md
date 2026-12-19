@@ -71,10 +71,14 @@ curl https://your-site.example/api/v1/me \
 
 失败一律返回 `401 Unauthorized`，不告诉你是 UID 错还是哪把密钥错。这是故意的。
 
-公开接口不需要账号，按 IP 限制 3 次/分钟：
+公开接口不需要账号，按 IP 限制 3 次/分钟，可在后台全站设置调整：
 
 ```bash
 curl https://your-site.example/api/v1/public/site
+curl "https://your-site.example/api/v1/public/videos?q=关键词&limit=10"
+curl https://your-site.example/api/v1/public/videos/1
+curl "https://your-site.example/api/v1/public/videos/1/comments?sort=hot&page_size=20"
+curl "https://your-site.example/api/v1/public/rank?limit=20"
 ```
 
 ## 5. 发布一条视频
