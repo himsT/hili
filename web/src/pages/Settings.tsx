@@ -197,11 +197,22 @@ export default function Settings() {
   const savedUid = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!current) return;
-    setUsername(current.account.username);
-    setLocationCity(current.account.location_city ?? "");
-    setEmail(current.account.email ?? "");
-  }, [current]);
+    if (current) setUsername(current.account.username);
+  }, [current?.account.uid, current?.account.username]);
+
+  useEffect(() => {
+    if (current) setLocationCity(current.account.location_city ?? "");
+  }, [current?.account.uid, current?.account.location_city]);
+
+  useEffect(() => {
+    if (current) setEmail(current.account.email ?? "");
+  }, [current?.account.uid, current?.account.email]);
+
+  useEffect(() => {
+    setEmailPassword("");
+    setNameError("");
+    setEmailError("");
+  }, [current?.account.uid]);
 
   useEffect(() => {
     if (!current || spaceUid.current === current.account.uid) return;
