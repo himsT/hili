@@ -98,6 +98,10 @@ export default function Messages() {
   const formRef = useRef<HTMLFormElement | null>(null);
   const activeUIDRef = useRef(activeUID);
   activeUIDRef.current = activeUID;
+  const accountUIDRef = useRef<number>(current?.account.uid ?? 0);
+  accountUIDRef.current = current?.account.uid ?? 0;
+  const profileRef = useRef(profileId);
+  profileRef.current = profileId;
   const conversationsRequest = useRef(0);
   useDocumentTitle(thread ? `与 ${thread.user.username} 的私信` : "私信");
 
@@ -197,6 +201,10 @@ export default function Messages() {
     e?.preventDefault();
     if (!content.trim() || !activeUID || sending) return;
     const targetUID = activeUID;
+    const targetAccount = current!.account.uid;
+    const targetProfile = profileId;
+    const sameView = () =>
+      accountUIDRef.current === targetAccount && profileRef.current === targetProfile;
     setSending(true);
     setThreadError("");
     try {
@@ -206,6 +214,7 @@ export default function Messages() {
         profileId,
         body: { content: content.trim() },
       });
+      if (!sameView()) return;
       setThread((prev) =>
         prev && prev.user.uid === targetUID
           ? { ...prev, messages: [...prev.messages, data.message] }
@@ -214,7 +223,9 @@ export default function Messages() {
       if (activeUIDRef.current === targetUID) setContent("");
       await loadConversations();
     } catch (err) {
-      setThreadError(err instanceof ApiError ? err.message : "发送失败");
+      if (sameView() && activeUIDRef.current === targetUID) {
+        setThreadError(err instanceof ApiError ? err.message : "发送失败");
+      }
     } finally {
       setSending(false);
     }

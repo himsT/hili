@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, request } from "../lib/api";
 import Messages from "./Messages";
 
 vi.mock("../lib/session", () => {
@@ -20,57 +21,90 @@ vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
   return {
     ...actual,
-    request: vi.fn((path: string, opts?: { method?: string; body?: { content?: string } }) => {
-      if (path === "/api/emojis") {
-        return Promise.resolve({
-          items: [
-            {
-              id: 1,
-              name: "smile",
-              url: "https://example.test/smile.png",
-              is_public: true,
-              is_mine: false,
-              created_at: "2026-12-18T09:00:00Z",
-            },
-          ],
-        });
-      }
-      if (path === "/api/messages") {
-        return Promise.resolve({
-          unread: 1,
-          items: [
-            {
-              uid: 2,
-              username: "bob",
-              avatar_url: null,
-              last_message: "hello there",
-              unread: 1,
-              updated_at: "2026-12-18T10:00:00Z",
-            },
-          ],
-        });
-      }
-      if (path === "/api/messages/2") {
-        if (opts?.method === "POST") {
-          return Promise.resolve({
-            message: {
-              id: 9,
-              mine: true,
-              body: opts.body?.content ?? "",
-              created_at: "2026-12-18T10:05:00Z",
-            },
-          });
-        }
-        return Promise.resolve({
-          user: { uid: 2, username: "bob", avatar_url: null },
-          messages: [
-            { id: 1, mine: false, body: "hi back :smile:", created_at: "2026-12-18T10:00:00Z" },
-          ],
-        });
-      }
-      return Promise.resolve({});
-    }),
+    request: vi.fn(),
   };
+});
+
+const mockedRequest = vi.mocked(request);
+
+const bob = {
+  uid: 2,
+  username: "bob",
+  avatar_url: null,
+  last_message: "hello there",
+  unread: 1,
+  updated_at: "2026-12-18T10:00:00Z",
+};
+
+const carol = {
+  uid: 3,
+  username: "carol",
+  avatar_url: null,
+  last_message: "carol preview",
+  unread: 0,
+  updated_at: "2026-12-18T09:00:00Z",
+};
+
+function defaultApi(path: string, opts?: { method?: string; body?: unknown }) {
+  if (path === "/api/emojis") {
+    return Promise.resolve({
+      items: [
+        {
+          id: 1,
+          name: "smile",
+          url: "https://example.test/smile.png",
+          is_public: true,
+          is_mine: false,
+          created_at: "2026-12-18T09:00:00Z",
+        },
+      ],
+    });
+  }
+  if (path === "/api/messages") {
+    return Promise.resolve({ unread: 1, items: [bob, carol] });
+  }
+  if (path === "/api/messages/2") {
+    if (opts?.method === "POST") {
+      return Promise.resolve({
+        message: {
+          id: 9,
+          mine: true,
+          body: (opts.body as { content?: string } | undefined)?.content ?? "",
+          created_at: "2026-12-18T10:05:00Z",
+        },
+      });
+    }
+    return Promise.resolve({
+      user: { uid: 2, username: "bob", avatar_url: null },
+      messages: [
+        { id: 1, mine: false, body: "hi back :smile:", created_at: "2026-12-18T10:00:00Z" },
+      ],
+    });
+  }
+  if (path === "/api/messages/3") {
+    return Promise.resolve({
+      user: { uid: 3, username: "carol", avatar_url: null },
+      messages: [
+        { id: 2, mine: false, body: "carol message", created_at: "2026-12-18T09:00:00Z" },
+      ],
+    });
+  }
+  return Promise.resolve({});
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+beforeEach(() => {
+  mockedRequest.mockReset();
+  mockedRequest.mockImplementation(defaultApi);
 });
 
 afterEach(cleanup);
@@ -103,5 +137,32 @@ describe("Messages page", () => {
     fireEvent.change(input, { target: { value: "new message" } });
     fireEvent.submit(input.closest("form") as HTMLFormElement);
     expect(await screen.findByText("new message", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("does not show an old thread send failure on the newly opened thread", async () => {
+    const pendingSend = deferred<{ message: unknown }>();
+    let postCalls = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/messages/2" && opts?.method === "POST") {
+        postCalls += 1;
+        return pendingSend.promise;
+      }
+      return defaultApi(path, opts);
+    });
+
+    renderAt("/messages/2");
+    expect(await screen.findByText(/hi back/)).toBeTruthy();
+    const input = screen.getByLabelText("消息内容");
+    fireEvent.change(input, { target: { value: "旧对话消息" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(postCalls).toBe(1));
+
+    fireEvent.click(screen.getByRole("link", { name: /carol/ }));
+    expect(await screen.findByText("carol message")).toBeTruthy();
+
+    pendingSend.reject(new ApiError(503, "unavailable", "旧对话发送失败"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText("旧对话发送失败")).toBeNull();
+    expect(screen.getByText("carol message")).toBeTruthy();
   });
 });
