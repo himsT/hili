@@ -40,9 +40,10 @@ export default function Admin() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const loadRequest = useRef(0);
+  const token = current?.token;
 
   const load = useCallback(async () => {
-    if (!current) return;
+    if (!token) return;
     const requestID = ++loadRequest.current;
     setLoading(true);
     setError("");
@@ -55,7 +56,7 @@ export default function Admin() {
       if (tab === "users") {
         const data = await request<{ items: AdminUser[]; total: number }>(
           `/api/admin/users?${params}`,
-          { token: current!.token, profileId },
+          { token, profileId },
         );
         if (requestID !== loadRequest.current) return;
         setUsers(data.items ?? []);
@@ -63,7 +64,7 @@ export default function Admin() {
       } else if (tab === "videos") {
         const data = await request<{ items: AdminVideo[]; total: number }>(
           `/api/admin/videos?${params}`,
-          { token: current!.token, profileId },
+          { token, profileId },
         );
         if (requestID !== loadRequest.current) return;
         setVideos(data.items ?? []);
@@ -71,7 +72,7 @@ export default function Admin() {
       } else if (tab === "comments") {
         const data = await request<{ items: AdminComment[]; total: number }>(
           `/api/admin/comments?${params}`,
-          { token: current!.token, profileId },
+          { token, profileId },
         );
         if (requestID !== loadRequest.current) return;
         setComments(data.items ?? []);
@@ -79,7 +80,7 @@ export default function Admin() {
       } else if (tab === "blocked") {
         const data = await request<{ items: AdminBlocked[]; total: number }>(
           "/api/admin/blocked",
-          { token: current!.token, profileId },
+          { token, profileId },
         );
         if (requestID !== loadRequest.current) return;
         setBlocked(data.items ?? []);
@@ -87,14 +88,14 @@ export default function Admin() {
       } else if (tab === "parse") {
         const data = await request<{ items: ParseFailure[] }>(
           "/api/admin/parse-failures",
-          { token: current!.token, profileId },
+          { token, profileId },
         );
         if (requestID !== loadRequest.current) return;
         setParseFailures(data.items ?? []);
       } else {
         const data = await request<{ items: AdminReport[] }>(
           `/api/admin/reports?status=${reportStatus}`,
-          { token: current!.token, profileId },
+          { token, profileId },
         );
         if (requestID !== loadRequest.current) return;
         setReports(data.items ?? []);
@@ -105,7 +106,10 @@ export default function Admin() {
     } finally {
       if (requestID === loadRequest.current) setLoading(false);
     }
-  }, [current, profileId, tab, page, query, reportStatus]);
+  }, [token, profileId, tab, page, query, reportStatus]);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     load();
@@ -157,7 +161,7 @@ export default function Admin() {
         profileId,
       });
       toast.show(`已${action}`);
-      await load();
+      await loadRef.current();
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : `${action}失败`);
     }
@@ -172,7 +176,7 @@ export default function Admin() {
         body: { visibility },
       });
       toast.show(visibility === "public" ? "已恢复公开" : "已隐藏");
-      await load();
+      await loadRef.current();
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "操作失败");
     }
@@ -190,7 +194,8 @@ export default function Admin() {
         body: { ids: [...selected], action },
       });
       toast.show(`已处理 ${data.affected} 条`);
-      await load();
+      setSelected(new Set());
+      await loadRef.current();
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "批量操作失败");
     }
@@ -205,7 +210,7 @@ export default function Admin() {
         profileId,
       });
       toast.show("评论已删除");
-      await load();
+      await loadRef.current();
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "删除失败");
     }
@@ -220,7 +225,7 @@ export default function Admin() {
         profileId,
         body: { status },
       });
-      await load();
+      await loadRef.current();
     } catch (err) {
       toast.showError(err instanceof ApiError ? err.message : "处理失败");
     }
