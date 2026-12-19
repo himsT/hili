@@ -501,7 +501,11 @@ export default function Space() {
         },
       });
       setAccount(data.account);
-      const fresh = await request<UserSpace>(`/api/users/${uid}`);
+      const fresh = await request<UserSpace>(`/api/users/${uid}`, {
+        token: current.token,
+        profileId,
+        cache: "no-store",
+      });
       postRequest.current += 1;
       setSpace(fresh);
       setPostItems(fresh.videos ?? []);

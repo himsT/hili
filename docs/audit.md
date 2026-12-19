@@ -339,6 +339,8 @@
 
 - **非法编辑地址永久停在读取中。** `/publish/post/abc` 原来得到 `editID=NaN`，effect 提前返回但 `loading` 保持 true，页面永远显示“正在读取稿件”。现在校验编辑 ID 必须是正整数，非法时退出加载态并显示“稿件 ID 无效”，返回链接指向 `/publish/post` 而不是 `/v/NaN`。Chrome 实测 `/publish/post/abc` 显示错误提示和“去写一篇”链接，无控制台错误。
 
+- **空间保存后默认视图仍显示旧简介。** `saveSpaceEdit` 原来用匿名请求刷新 `/api/users/:uid`，浏览器会命中 10 秒公开缓存；即使改成带 token 也可能被旧公开响应命中，Chrome 实测保存后默认视图仍显示旧 bio。现在给 `request` 增加 `cache` 选项，空间保存刷新请求带 token/profile 且 `cache: "no-store"`；`Watch` 删除评论后的统计刷新也改用 `cache: "no-store"`，不再依赖时间戳参数。Chrome 实测保存简介后默认视图立即显示新值、接口响应 `private, no-store`，恢复后原值正常；评论统计回归仍为删除后“本站 0 / 合计 12”。
+
 ## 仍然存在的风险
 
 ### 高

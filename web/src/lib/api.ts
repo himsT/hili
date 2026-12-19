@@ -92,6 +92,7 @@ type RequestOptions = {
   token?: string;
   profileId?: string;
   signal?: AbortSignal;
+  cache?: RequestCache;
 };
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
@@ -105,6 +106,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     headers,
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     signal: opts.signal,
+    cache: opts.cache,
   });
 
   if (res.status === 204) return undefined as T;

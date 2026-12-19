@@ -656,9 +656,9 @@ export default function Watch() {
       if (activeVideoID.current !== targetID) return;
       await reloadThread(targetID);
       if (activeVideoID.current !== targetID) return;
-      const fresh = await request<VideoDetail>(
-        `/api/videos/${targetID}?stats=${Date.now()}`,
-      ).catch(() => null);
+      const fresh = await request<VideoDetail>(`/api/videos/${targetID}`, {
+        cache: "no-store",
+      }).catch(() => null);
       if (activeVideoID.current !== targetID) return;
       if (fresh) {
         setDetail((prev) =>
