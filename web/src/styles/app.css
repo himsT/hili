@@ -586,6 +586,93 @@
   margin-top: 10px;
 }
 
+.load-error .btn {
+  margin-top: 0;
+}
+
+.load-error-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.watch-skeleton {
+  display: grid;
+  gap: 14px;
+}
+
+.watch-skeleton-player,
+.watch-skeleton-title,
+.watch-skeleton-line {
+  border-radius: 10px;
+  background: #f1f1f3;
+  animation: skeleton 1.2s ease-in-out infinite;
+}
+
+.watch-skeleton-player {
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+}
+
+.watch-skeleton-title {
+  width: 62%;
+  height: 24px;
+}
+
+.watch-skeleton-line {
+  width: 100%;
+  height: 13px;
+}
+
+.watch-skeleton-line.short {
+  width: 38%;
+}
+
+.list-skeleton {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+
+.list-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-skeleton-avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #f1f1f3;
+  animation: skeleton 1.2s ease-in-out infinite;
+}
+
+.list-skeleton-copy {
+  display: grid;
+  flex: 1;
+  gap: 7px;
+}
+
+.list-skeleton-copy i {
+  display: block;
+  width: 62%;
+  height: 12px;
+  border-radius: 4px;
+  background: #f1f1f3;
+  animation: skeleton 1.2s ease-in-out infinite;
+}
+
+.list-skeleton-copy i:last-child {
+  width: 38%;
+  height: 11px;
+}
+
 /* ============================================================
    Setup
    ============================================================ */
@@ -5787,6 +5874,11 @@
   color: var(--accent);
 }
 
+.library-card .group-select:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .library-card .group-select {
   width: 100%;
   height: 30px;
@@ -7711,6 +7803,10 @@
   gap: 8px;
 }
 
+.bg-field[data-invalid="true"] {
+  border-color: #f0c9ca;
+}
+
 .bg-current {
   flex: none;
   width: 30px;
@@ -7720,6 +7816,40 @@
   background-color: var(--bg);
   background-position: center;
   background-size: cover;
+}
+
+.bg-color-pick {
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.bg-color-pick:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bg-color-pick input {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bg-setting-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bg-invalid {
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .bg-input-row .input {

@@ -235,4 +235,33 @@ describe("Space action feedback", () => {
       if (original) mockedRequest.mockImplementation(original);
     }
   });
+
+  it("validates background format and syncs the hex color picker", async () => {
+    render(
+      <MemoryRouter initialEntries={["/u/1"]}>
+        <Routes>
+          <Route path="/u/:uid" element={<Space />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /编辑空间/ }));
+    const overall = (await screen.findByLabelText("整体背景")) as HTMLInputElement;
+    fireEvent.change(overall, { target: { value: "not a color" } });
+    expect(screen.getByText(/格式不支持/)).toBeTruthy();
+    expect(overall.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector('.bg-field[data-invalid="true"]')).toBeTruthy();
+    expect((screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement).disabled).toBe(true);
+
+    const picker = screen.getByLabelText("整体背景取色") as HTMLInputElement;
+    expect(picker.value).toBe("#ffffff");
+    fireEvent.change(overall, { target: { value: "#abc" } });
+    expect(picker.value).toBe("#aabbcc");
+    expect(screen.queryByText(/格式不支持/)).toBeNull();
+    expect((screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.change(picker, { target: { value: "#123456" } });
+    expect(overall.value).toBe("#123456");
+
+    fireEvent.change(overall, { target: { value: "https://example.test/bg.jpg" } });
+    expect(screen.queryByLabelText("整体背景取色")).toBeNull();
+  });
 });

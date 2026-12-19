@@ -24,6 +24,12 @@ import {
 import { useSession } from "../lib/session";
 import { CopyButton, ErrorLine, Modal, PasswordInput, useToast } from "../components/ui";
 import { SpaceThemePicker } from "../components/SpaceThemePicker";
+import {
+  backgroundStyle,
+  isSpaceImageBackground,
+  isValidSpaceBackground,
+  normalizePickerColor,
+} from "../lib/spaceThemes";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
@@ -151,6 +157,59 @@ function sessionLabel(ua: string) {
   if (/Safari\//.test(ua) && !/Chrome/.test(ua)) return "Safari";
   if (/curl/i.test(ua)) return "curl";
   return ua.slice(0, 40);
+}
+
+function SpaceBackgroundControl({
+  label,
+  ariaLabel,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  ariaLabel: string;
+  value: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+}) {
+  const trimmed = value.trim();
+  const invalid = !isValidSpaceBackground(trimmed);
+  const image = isSpaceImageBackground(trimmed);
+  return (
+    <div className="bg-setting-field" data-invalid={invalid ? "true" : undefined}>
+      <div className="bg-input-row">
+        {image ? (
+          <span className="bg-current" style={backgroundStyle(trimmed)} aria-hidden="true" />
+        ) : (
+          <label
+            className="bg-current bg-color-pick"
+            style={trimmed && !invalid ? backgroundStyle(trimmed) : undefined}
+            title={`${label}：点击取色`}
+          >
+            <input
+              type="color"
+              value={normalizePickerColor(trimmed)}
+              onChange={(e) => onChange(e.target.value)}
+              aria-label={`${ariaLabel}取色`}
+            />
+          </label>
+        )}
+        <input
+          className="input"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          aria-label={ariaLabel}
+          aria-invalid={invalid ? true : undefined}
+        />
+      </div>
+      {invalid && (
+        <span className="bg-invalid" role="alert">
+          格式不支持：用 #色值、rgb()/hsl() 或 http(s) 图片链接
+        </span>
+      )}
+    </div>
+  );
 }
 
 export default function Settings() {
@@ -1009,6 +1068,14 @@ export default function Settings() {
 
   async function saveSpace(e: FormEvent) {
     e.preventDefault();
+    if (
+      !isValidSpaceBackground(upperBg) ||
+      !isValidSpaceBackground(lowerBg) ||
+      !isValidSpaceBackground(overallBg)
+    ) {
+      setSpaceError("背景格式不支持：用 #色值、rgb()/hsl() 或 http(s) 图片链接");
+      return;
+    }
     const uid = account.uid;
     setSpaceError("");
     setSavingSpace(true);
@@ -1239,6 +1306,10 @@ export default function Settings() {
   }
 
   const logPages = Math.max(1, Math.ceil(logTotal / 20));
+  const spaceBackgroundInvalid =
+    !isValidSpaceBackground(upperBg) ||
+    !isValidSpaceBackground(lowerBg) ||
+    !isValidSpaceBackground(overallBg);
 
   return (
     <div>
@@ -1551,12 +1622,12 @@ export default function Settings() {
                   <p className="desc">颜色或图片地址。</p>
                 </div>
                 <div className="control">
-                  <input
-                    className="input"
+                  <SpaceBackgroundControl
+                    label="上部背景"
+                    ariaLabel="空间上部背景"
                     value={upperBg}
-                    onChange={(e) => setUpperBg(e.target.value)}
                     placeholder="#f6f6f7 或 https://..."
-                    aria-label="空间上部背景"
+                    onChange={setUpperBg}
                   />
                 </div>
               </div>
@@ -1567,12 +1638,12 @@ export default function Settings() {
                   <p className="desc">留空为白色。</p>
                 </div>
                 <div className="control">
-                  <input
-                    className="input"
+                  <SpaceBackgroundControl
+                    label="下部背景"
+                    ariaLabel="空间下部背景"
                     value={lowerBg}
-                    onChange={(e) => setLowerBg(e.target.value)}
                     placeholder="#ffffff 或 https://..."
-                    aria-label="空间下部背景"
+                    onChange={setLowerBg}
                   />
                 </div>
               </div>
@@ -1583,12 +1654,12 @@ export default function Settings() {
                   <p className="desc">覆盖上下背景。</p>
                 </div>
                 <div className="control">
-                  <input
-                    className="input"
+                  <SpaceBackgroundControl
+                    label="整体背景"
+                    ariaLabel="空间整体背景"
                     value={overallBg}
-                    onChange={(e) => setOverallBg(e.target.value)}
                     placeholder="#fafafa 或 https://..."
-                    aria-label="空间整体背景"
+                    onChange={setOverallBg}
                   />
                 </div>
               </div>
@@ -1623,7 +1694,7 @@ export default function Settings() {
                     <Link to={`/u/${account.uid}`} className="btn btn-quiet">
                       查看空间
                     </Link>
-                    <button className="btn btn-primary" disabled={savingSpace}>
+                    <button className="btn btn-primary" disabled={savingSpace || spaceBackgroundInvalid}>
                       {savingSpace ? "保存中" : "保存空间"}
                     </button>
                   </div>

@@ -120,6 +120,7 @@ export default function Watch() {
   const [detail, setDetail] = useState<VideoDetail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [detailTick, setDetailTick] = useState(0);
   const [quality, setQuality] = useState("");
   const [viewer, setViewer] = useState<ViewerState | null>(null);
   const [related, setRelated] = useState<FeedVideo[]>([]);
@@ -238,7 +239,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id, accountUID, accountQuality]);
+  }, [id, accountUID, accountQuality, detailTick]);
 
   const detailAuthorUID = detail?.video.uploader_uid ?? 0;
   useEffect(() => {
@@ -595,11 +596,11 @@ export default function Watch() {
 
   if (loading) {
     return (
-      <div className="empty-page">
-        <div>
-          <span className="kicker">正在读取</span>
-          <h1>稿件</h1>
-        </div>
+      <div className="watch-skeleton" role="status" aria-label="正在读取稿件">
+        <div className="watch-skeleton-player" aria-hidden="true" />
+        <div className="watch-skeleton-title" aria-hidden="true" />
+        <div className="watch-skeleton-line" aria-hidden="true" />
+        <div className="watch-skeleton-line short" aria-hidden="true" />
       </div>
     );
   }
@@ -611,10 +612,19 @@ export default function Watch() {
           <span className="kicker">读取失败</span>
           <h1>{error || "稿件不存在"}</h1>
           <p>可能是还没到发布时间，或者已经下架。</p>
-          <Link to="/" className="btn" style={{ marginTop: 16 }}>
-            <ArrowLeft size={14} strokeWidth={1.7} />
-            回首页
-          </Link>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 16 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setDetailTick((v) => v + 1)}
+            >
+              重试
+            </button>
+            <Link to="/" className="btn">
+              <ArrowLeft size={14} strokeWidth={1.7} />
+              回首页
+            </Link>
+          </div>
         </div>
       </div>
     );

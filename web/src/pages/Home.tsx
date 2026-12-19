@@ -4,6 +4,7 @@ import { Play } from "lucide-react";
 import { ApiError, request, type ContinueItem, type FeedVideo } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
+import { CardGridSkeleton, LoadError } from "../components/Feedback";
 import { formatDuration } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
@@ -24,6 +25,7 @@ export default function Home() {
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const loadMoreRef = useRef(false);
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, type, current, profileId, offset]);
+  }, [q, type, current, profileId, offset, reloadTick]);
 
   useEffect(() => {
     if (!current) return;
@@ -169,23 +171,13 @@ export default function Home() {
       </div>
 
       {loading ? (
-        <div className="video-grid">
-          {[0, 1, 2, 3].map((i) => (
-            <div className="video-card skeleton" key={i}>
-              <div className="thumb" />
-              <div className="sk-title">
-                <span />
-                <span />
-              </div>
-              <div className="sk-meta" />
-            </div>
-          ))}
-        </div>
+        <CardGridSkeleton />
       ) : error ? (
-        <div className="empty-block">
-          <h2>没能读到稿件</h2>
-          <p>{error}</p>
-        </div>
+        <LoadError
+          title="没能读到稿件"
+          message={error}
+          onRetry={() => setReloadTick((v) => v + 1)}
+        />
       ) : items.length === 0 ? (
         <div className="empty-block">
           <Play size={26} strokeWidth={1.5} />

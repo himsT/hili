@@ -8,6 +8,7 @@ import { useDocumentTitle } from "../lib/title";
 import { refreshUnreadBadges } from "../lib/unread";
 import { handleTabListKeys } from "../lib/tabs";
 import { formatRelativeTime } from "../lib/time";
+import { ListRowsSkeleton, LoadError } from "../components/Feedback";
 
 function actionText(n: AppNotification): string {
   switch (n.kind) {
@@ -41,6 +42,7 @@ export default function Notifications() {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
   const [readingAll, setReadingAll] = useState(false);
   const [error, setError] = useState("");
   const readAllRequest = useRef(0);
@@ -99,7 +101,7 @@ export default function Notifications() {
     return () => {
       alive = false;
     };
-  }, [token, accountUID, profileId, page, filter]);
+  }, [token, accountUID, profileId, page, filter, reloadTick]);
 
   function changeFilter(next: "all" | "unread") {
     if (next === filter) return;
@@ -223,8 +225,14 @@ export default function Notifications() {
         </div>
       </div>
 
-      {loading && <p className="hint">正在读取</p>}
-      {!loading && error && <p className="error-text">{error}</p>}
+      {loading && <ListRowsSkeleton />}
+      {!loading && error && (
+        <LoadError
+          title="没能读到通知"
+          message={error}
+          onRetry={() => setReloadTick((v) => v + 1)}
+        />
+      )}
       {!loading && !error && items.length === 0 && (
         <div className="empty-block">
           <Bell size={24} strokeWidth={1.5} />

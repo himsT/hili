@@ -467,8 +467,11 @@ svg {
   right: 20px;
   bottom: 20px;
   z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   max-width: 340px;
-  padding: 10px 14px;
+  padding: 9px 8px 9px 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
@@ -481,6 +484,37 @@ svg {
 .toast[data-kind="error"] {
   border-color: #f0c9ca;
   color: var(--danger);
+}
+
+.toast-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: inherit;
+  opacity: 0.65;
+  transition: background var(--fast), opacity var(--fast);
+}
+
+.toast-close:hover {
+  background: var(--bg-soft);
+  opacity: 1;
+}
+
+@media (max-width: 960px) {
+  .toast {
+    right: 14px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    left: 14px;
+    max-width: none;
+  }
 }
 
 @keyframes fade-in {

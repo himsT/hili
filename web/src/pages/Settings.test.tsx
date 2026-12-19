@@ -257,4 +257,20 @@ describe("Settings page", () => {
     const cells = document.querySelectorAll(".log-table tbody tr td");
     expect(cells[2]?.textContent).toContain("稿件 / 8");
   });
+
+  it("validates space backgrounds and syncs color pickers", async () => {
+    renderPage();
+    const upper = (await screen.findByLabelText("空间上部背景")) as HTMLInputElement;
+    const save = screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement;
+    fireEvent.change(upper, { target: { value: "not a color" } });
+    expect(screen.getByText(/格式不支持/)).toBeTruthy();
+    expect(upper.getAttribute("aria-invalid")).toBe("true");
+    expect(save.disabled).toBe(true);
+
+    const picker = screen.getByLabelText("空间上部背景取色") as HTMLInputElement;
+    fireEvent.change(picker, { target: { value: "#123456" } });
+    expect(upper.value).toBe("#123456");
+    expect(screen.queryByText(/格式不支持/)).toBeNull();
+    expect(save.disabled).toBe(false);
+  });
 });

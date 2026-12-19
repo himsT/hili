@@ -455,6 +455,14 @@
 
 - **文字/图文正文只有原始 Markdown 输入框，发布前看不到排版效果。** 服务端已有 goldmark + bluemonday 渲染链路，但前端只能盲写，图片和表格是否正常要发布后才知道。现在新增 `POST /api/posts/preview`，用与保存相同的 `markdown.Render` 过滤并限制 100KB，返回 HTML 和图片数量；发布/编辑页正文区加“编辑 / 预览”页签，预览 250ms 防抖、有更新中状态和错误提示，空正文有说明，预览 HTML 继续走 `.prose` 样式。Go `TestPreviewPostMarkdown` 覆盖脚本/事件属性过滤、图片计数、空正文和超长拒绝；`PublishPost.test.tsx` 覆盖预览请求、加载态、渲染和切回编辑；Chrome 实测真实接口下标题与加粗正确渲染、脚本标签被丢弃；前端测试共 28 文件 73 项。
 
+- **核心页面加载态和错误态不一致，失败时只能刷新整页。** 首页有卡片骨架，但收藏、历史、通知和播放页只显示一行“正在读取”；读取失败时首页、收藏、历史、通知、空间、稿件详情和统计页只给一行错误文字或返回首页链接，没有重试入口，网络抖动后用户必须手动刷新。现在抽出 `Feedback.tsx`，统一 `CardGridSkeleton`、`ListRowsSkeleton` 和带 `role="alert"` 的 `LoadError`，首页、收藏、历史、通知、播放页、空间、统计页都接入对应骨架和原地重试；`Feedback.test.tsx` 和 `Library.test.tsx` 覆盖骨架、错误角色和重试恢复，Chrome 拦截首页 503 后点重试恢复列表。
+
+- **Toast 错误没有 alert 语义、不能手动关闭，手机上还可能压住底部导航。** 错误提示原来是 `role="status"` 且 3.2 秒后才消失，小屏固定在底部 20px 与 58px 底部导航重叠。现在错误用 `role="alert"`、普通消息用 `role="status"`，新增“关闭提示”按钮和重新计时的自动隐藏，960px 以下 toast 固定在底部导航上方并左右留边；`ui.test.tsx` 覆盖角色和关闭，Chrome 实测关注失败 toast 的 `role=alert` 和关闭行为。
+
+- **空间编辑器与设置页的背景输入只给出格式要求，没有实时校验和取色器，错误要到保存后才暴露。** 两层页面各自维护裸文本输入，用户不知道 `#fff`、`rgb()`、图片 URL 哪些会被后端接受，想改个颜色也只能手打。现在抽出 `isValidSpaceBackground` / `isSpaceImageBackground` / `normalizePickerColor` 与同一套服务端正则，空间编辑器和设置页的三个背景层都带色块预览、原生取色器、`aria-invalid`、就地格式错误提示，格式错误时保存按钮禁用；后台仍保留权威校验。`spaceThemes.test.ts`、`Space.test.tsx`、`Settings.test.tsx` 覆盖校验、3 位色值补全、图片切换和按钮状态，Chrome 实测无效输入禁用保存、`#abc` 取色器显示 `#aabbcc`、选色同步写回输入框。
+
+- **收藏分组下拉在移动请求进行中仍可操作，连续选择可能乱序。** 原 `assignGroup` 只有请求序号防旧响应覆盖，下拉本身不锁定，用户连选两个分组会并发发出请求且没有成功反馈。现在请求期间禁用对应下拉并用同步 ref 拦住重复移动，成功后弹出轻提示，失败保留原位和错误文案；`Library.test.tsx` 新增挂起请求期间禁用和二次修改不发请求回归。
+
 ## 仍然存在的风险
 
 ### 高

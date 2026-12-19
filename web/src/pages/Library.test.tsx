@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { request, type LibraryItem } from "../lib/api";
+import { ApiError, request, type LibraryItem } from "../lib/api";
 import Library from "./Library";
 
 vi.mock("../lib/session", () => {
@@ -181,6 +181,26 @@ describe("Library page", () => {
     await waitFor(() => expect(screen.getByText("待分组收藏")).toBeTruthy());
   });
 
+  it("shows a retryable error state when loading fails", async () => {
+    let fails = true;
+    mockedRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/api/me/library?")) {
+        if (fails) return Promise.reject(new ApiError(503, "unavailable", "收藏读取失败测试"));
+        return Promise.resolve({ items: [item], total: 1 });
+      }
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+
+    renderAt("/library");
+    expect(await screen.findByText("收藏读取失败测试")).toBeTruthy();
+    const retry = screen.getByRole("button", { name: "重试" });
+    fails = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText("待分组收藏")).toBeTruthy();
+    expect(screen.queryByText("收藏读取失败测试")).toBeNull();
+  });
+
   it("syncs search keywords and group filters with the URL", async () => {
     mockedRequest.mockImplementation((path: string) => {
       if (path.startsWith("/api/me/library?")) return Promise.resolve({ items: [], total: 0 });
@@ -248,6 +268,37 @@ describe("Library page", () => {
     expect(await screen.findByText("第二页收藏")).toBeTruthy();
     expect(page2Calls).toBe(1);
     await waitFor(() => expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy());
+  });
+
+  it("disables the group select while a move request is pending", async () => {
+    const pending = deferred<{ ok: boolean }>();
+    let posts = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path === "/api/me/library/1/group" && opts?.method === "POST") {
+        posts += 1;
+        return pending.promise;
+      }
+      if (path.startsWith("/api/me/library?")) return Promise.resolve({ items: [item], total: 1 });
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items: [{ id: 5, group_type: "favorite", name: "新分组", count: 1 }],
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    renderAt("/library");
+    const select = (await screen.findByRole("combobox", { name: "待分组收藏 的分组" })) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "5" } });
+    await waitFor(() => expect(posts).toBe(1));
+    expect(select.disabled).toBe(true);
+    fireEvent.change(select, { target: { value: "" } });
+    expect(posts).toBe(1);
+
+    pending.resolve({ ok: true });
+    expect(await screen.findByText("已移动到新分组")).toBeTruthy();
+    await waitFor(() => expect(select.disabled).toBe(false));
+    expect(select.value).toBe("5");
   });
 
   it("shows an error and restores the select when moving a favorite fails", async () => {

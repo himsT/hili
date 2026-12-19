@@ -37,7 +37,13 @@ import { ReportDialog } from "../components/ReportDialog";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { handleTabListKeys } from "../lib/tabs";
-import { backgroundStyle, type SpaceTheme } from "../lib/spaceThemes";
+import {
+  backgroundStyle,
+  isSpaceImageBackground,
+  isValidSpaceBackground,
+  normalizePickerColor,
+  type SpaceTheme,
+} from "../lib/spaceThemes";
 import { SpaceThemePicker } from "../components/SpaceThemePicker";
 
 const BACKGROUND_PRESETS = ["#ffffff", "#f4f4f6", "#eef3f8", "#f8f4ec", "#f6ecf0", "#e9edf2"];
@@ -83,8 +89,14 @@ function BackgroundField({
   onChange: (value: string) => void;
 }) {
   const trimmed = value.trim();
+  const invalid = !isValidSpaceBackground(trimmed);
+  const image = isSpaceImageBackground(trimmed);
   return (
-    <div className="bg-field" data-covered={covered ? "true" : undefined}>
+    <div
+      className="bg-field"
+      data-covered={covered ? "true" : undefined}
+      data-invalid={invalid ? "true" : undefined}
+    >
       <div className="bg-field-head">
         <label htmlFor={id}>
           {label}
@@ -98,19 +110,40 @@ function BackgroundField({
         )}
       </div>
       <div className="bg-input-row">
-        <span
-          className="bg-current"
-          style={trimmed ? backgroundStyle(trimmed) : undefined}
-          aria-hidden="true"
-        />
+        {image ? (
+          <span
+            className="bg-current"
+            style={backgroundStyle(trimmed)}
+            aria-hidden="true"
+          />
+        ) : (
+          <label
+            className="bg-current bg-color-pick"
+            style={trimmed && !invalid ? backgroundStyle(trimmed) : undefined}
+            title={`${label}：点击取色`}
+          >
+            <input
+              type="color"
+              value={normalizePickerColor(trimmed)}
+              onChange={(e) => onChange(e.target.value)}
+              aria-label={`${label}取色`}
+            />
+          </label>
+        )}
         <input
           id={id}
           className="input"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
+          aria-invalid={invalid ? true : undefined}
         />
       </div>
+      {invalid && (
+        <span className="bg-invalid" role="alert">
+          格式不支持：用 #色值、rgb()/hsl() 或 http(s) 图片链接
+        </span>
+      )}
       <div className="bg-presets" role="group" aria-label={`${label}预设颜色`}>
         <span className="bg-presets-label">预设</span>
         {BACKGROUND_PRESETS.map((color) => (
@@ -144,6 +177,7 @@ export default function Space() {
   const [space, setSpace] = useState<UserSpace | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [spaceTick, setSpaceTick] = useState(0);
   const [following, setFollowing] = useState(false);
   const [followers, setFollowers] = useState(0);
   const [followBusy, setFollowBusy] = useState(false);
@@ -189,6 +223,10 @@ export default function Space() {
   const blockPendingRef = useRef(false);
   const groupPendingRef = useRef(new Set<number>());
   const editSaveBusy = useRef(false);
+  const editBackgroundInvalid =
+    !isValidSpaceBackground(editOverall) ||
+    !isValidSpaceBackground(editUpper) ||
+    !isValidSpaceBackground(editLower);
   const editDirty =
     editAvatar !== editBaseline.avatar ||
     editBio !== editBaseline.bio ||
@@ -320,7 +358,7 @@ export default function Space() {
     return () => {
       alive = false;
     };
-  }, [uid, current?.token, profileId]);
+  }, [uid, current?.token, profileId, spaceTick]);
 
   if (loading) {
     return (
@@ -338,9 +376,14 @@ export default function Space() {
         <div>
           <span className="kicker">读取失败</span>
           <h1>{error || "用户不存在"}</h1>
-          <Link to="/" className="btn" style={{ marginTop: 16 }}>
-            回首页
-          </Link>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 16 }}>
+            <button type="button" className="btn" onClick={() => setSpaceTick((v) => v + 1)}>
+              重试
+            </button>
+            <Link to="/" className="btn">
+              回首页
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -637,6 +680,10 @@ export default function Space() {
   async function saveSpaceEdit(e: FormEvent) {
     e.preventDefault();
     if (!current || editSaveBusy.current) return;
+    if (editBackgroundInvalid) {
+      setEditError("背景格式不支持：用 #色值、rgb()/hsl() 或 http(s) 图片链接");
+      return;
+    }
     editSaveBusy.current = true;
     setEditError("");
     setSavingEdit(true);
@@ -1180,7 +1227,7 @@ export default function Space() {
                 >
                   取消
                 </button>
-                <button className="btn btn-primary" disabled={savingEdit}>
+                <button className="btn btn-primary" disabled={savingEdit || editBackgroundInvalid}>
                   {savingEdit && <LoaderCircle className="spin" size={14} strokeWidth={1.8} />}
                   {savingEdit ? "保存中" : "保存空间"}
                 </button>

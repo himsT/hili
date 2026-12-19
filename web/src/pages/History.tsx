@@ -7,6 +7,7 @@ import { formatDuration } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
 import { useToast } from "../components/ui";
 import { groupHistoryByDay } from "../lib/history";
+import { CardGridSkeleton, LoadError } from "../components/Feedback";
 
 export default function History() {
   useDocumentTitle("观看历史");
@@ -18,6 +19,7 @@ export default function History() {
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [clearing, setClearing] = useState(false);
   const token = current?.token;
@@ -79,7 +81,7 @@ export default function History() {
     return () => {
       alive = false;
     };
-  }, [token, accountUID, profileId, page]);
+  }, [token, accountUID, profileId, page, reloadTick]);
 
   function loadMore() {
     if (loading || moreRef.current) return;
@@ -168,8 +170,14 @@ export default function History() {
         </div>
       </div>
 
-      {loading && <p className="hint">正在读取</p>}
-      {!loading && error && <p className="error-text">{error}</p>}
+      {loading && <CardGridSkeleton className="history-grid" />}
+      {!loading && error && (
+        <LoadError
+          title="没能读到观看历史"
+          message={error}
+          onRetry={() => setReloadTick((v) => v + 1)}
+        />
+      )}
       {!loading && !error && items.length === 0 && (
         <div className="empty-block">
           <HistoryIcon size={24} strokeWidth={1.5} />

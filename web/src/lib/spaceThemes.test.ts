@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { SPACE_THEMES, spaceThemeMatches } from "./spaceThemes";
+import {
+  SPACE_THEMES,
+  isSpaceImageBackground,
+  isValidSpaceBackground,
+  normalizePickerColor,
+  spaceThemeMatches,
+} from "./spaceThemes";
 
 describe("spaceThemes", () => {
   it("matches the default theme only when all three layers are empty", () => {
@@ -22,5 +28,20 @@ describe("spaceThemes", () => {
     expect(celadon.lower).toBe("");
     expect(celadon.overall).toBe("#eff6f2");
     expect(spaceThemeMatches(celadon, "", "", "#eff6f2")).toBe(true);
+  });
+
+
+  it("validates background formats and normalizes picker colors", () => {
+    expect(isValidSpaceBackground("")).toBe(true);
+    expect(isValidSpaceBackground(" #eef3f8 ")).toBe(true);
+    expect(isValidSpaceBackground("rgba(0, 0, 0, 0.5)")).toBe(true);
+    expect(isValidSpaceBackground("https://example.test/bg.jpg")).toBe(true);
+    expect(isValidSpaceBackground("not a color")).toBe(false);
+    expect(isValidSpaceBackground("javascript:alert(1)")).toBe(false);
+    expect(isSpaceImageBackground("https://example.test/a.png")).toBe(true);
+    expect(isSpaceImageBackground("#fff")).toBe(false);
+    expect(normalizePickerColor("#abc")).toBe("#aabbcc");
+    expect(normalizePickerColor(" #A1B2C3 ")).toBe("#a1b2c3");
+    expect(normalizePickerColor("rgba(0,0,0,0.5)")).toBe("#ffffff");
   });
 });

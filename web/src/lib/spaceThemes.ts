@@ -18,6 +18,31 @@ export const SPACE_THEMES: SpaceTheme[] = [
   { id: "celadon", name: "青瓷", note: "整幅浅绿", upper: "", lower: "", overall: "#eff6f2" },
 ];
 
+const SPACE_BACKGROUND_PATTERN =
+  /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,% /]+\)|hsla?\([0-9.,% /]+\)|https?:\/\/[^\s"'()]+)$/;
+
+export function isValidSpaceBackground(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed === "" || SPACE_BACKGROUND_PATTERN.test(trimmed);
+}
+
+export function isSpaceImageBackground(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim());
+}
+
+export function normalizePickerColor(value: string): string {
+  const trimmed = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(trimmed)) return trimmed;
+  if (/^#[0-9a-f]{3}$/.test(trimmed)) {
+    return `#${trimmed
+      .slice(1)
+      .split("")
+      .map((ch) => ch + ch)
+      .join("")}`;
+  }
+  return "#ffffff";
+}
+
 export function backgroundStyle(value: unknown): CSSProperties | undefined {
   if (typeof value !== "string" || value.trim() === "") return undefined;
   const v = value.trim();

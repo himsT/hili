@@ -214,9 +214,17 @@ export function useToast() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const dismiss = useCallback(() => setToast(null), []);
   const node = toast ? createPortal(
-    <div className="toast" data-kind={toast.kind} role="status">
-      {toast.message}
+    <div
+      className="toast"
+      data-kind={toast.kind}
+      role={toast.kind === "error" ? "alert" : "status"}
+    >
+      <span className="toast-message">{toast.message}</span>
+      <button type="button" className="toast-close" onClick={dismiss} aria-label="关闭提示">
+        <X size={13} strokeWidth={1.8} />
+      </button>
     </div>,
     document.body,
   ) : null;

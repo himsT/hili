@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AvatarImage, PasswordInput } from "./ui";
+import { AvatarImage, PasswordInput, useToast } from "./ui";
 
 afterEach(cleanup);
 
@@ -55,5 +55,34 @@ describe("PasswordInput", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     fireEvent.change(input, { target: { value: "changed" } });
     expect(onChange).toHaveBeenCalledWith("changed");
+  });
+});
+
+function ToastProbe() {
+  const toast = useToast();
+  return (
+    <>
+      {toast.node}
+      <button type="button" onClick={() => toast.showError("操作失败")}>
+        触发错误
+      </button>
+      <button type="button" onClick={() => toast.show("已完成")}>
+        触发成功
+      </button>
+    </>
+  );
+}
+
+describe("useToast", () => {
+  it("announces errors as alerts and lets users dismiss them", () => {
+    render(<ToastProbe />);
+    fireEvent.click(screen.getByRole("button", { name: "触发错误" }));
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("操作失败");
+    fireEvent.click(screen.getByRole("button", { name: "关闭提示" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "触发成功" }));
+    expect(screen.getByRole("status").textContent).toContain("已完成");
   });
 });

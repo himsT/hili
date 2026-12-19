@@ -31,6 +31,7 @@ export default function Stats() {
   const [data, setData] = useState<VideoStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   const token = current?.token;
   useDocumentTitle(data ? `稿件数据：${data.video.title}` : "稿件数据");
 
@@ -56,7 +57,7 @@ export default function Stats() {
     return () => {
       alive = false;
     };
-  }, [id, days, token, profileId]);
+  }, [id, days, token, profileId, reloadTick]);
 
   if (!current) {
     return <Navigate to={`/login?next=${encodeURIComponent(`/v/${id}/stats`)}`} replace />;
@@ -114,10 +115,15 @@ export default function Stats() {
           <BarChart3 size={24} strokeWidth={1.5} />
           <h2>没能读到数据</h2>
           <p>{error}</p>
-          <Link to={`/v/${id}`} className="btn" style={{ marginTop: 14 }}>
-            <ArrowLeft size={14} strokeWidth={1.7} />
-            回稿件
-          </Link>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+            <button type="button" className="btn" onClick={() => setReloadTick((v) => v + 1)}>
+              重试
+            </button>
+            <Link to={`/v/${id}`} className="btn">
+              <ArrowLeft size={14} strokeWidth={1.7} />
+              回稿件
+            </Link>
+          </div>
         </div>
       )}
 

@@ -5,12 +5,15 @@ import { ApiError, request, type InteractionGroup, type LibraryItem } from "../l
 import { useSession } from "../lib/session";
 import { useDocumentTitle } from "../lib/title";
 import { VideoCard } from "../components/VideoCard";
+import { CardGridSkeleton, LoadError } from "../components/Feedback";
+import { useToast } from "../components/ui";
 import { handleTabListKeys } from "../lib/tabs";
 
 type Kind = "favorite" | "like";
 
 export default function Library() {
   const { current, profileId } = useSession();
+  const toast = useToast();
   const [params, setParams] = useSearchParams();
   const kind: Kind = params.get("kind") === "like" ? "like" : "favorite";
   const rawGroup = params.get("group") ?? "all";
@@ -24,6 +27,7 @@ export default function Library() {
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [assigningIds, setAssigningIds] = useState<Set<number>>(new Set());
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
   const [groupFilter, setGroupFilter] = useState(urlGroup);
   const [query, setQuery] = useState(urlQ);
@@ -32,6 +36,7 @@ export default function Library() {
   const groupsRequest = useRef(0);
   const moreRef = useRef(false);
   const assignSeq = useRef(new Map<number, number>());
+  const assignPending = useRef(new Set<number>());
   const token = current?.token;
   const viewKey = current
     ? `${current.account.uid}:${current.token}:${profileId}:${kind}:${groupFilter}:${appliedQuery}`
@@ -182,10 +187,12 @@ export default function Library() {
   }
 
   async function assignGroup(item: LibraryItem, value: string) {
-    if (!current) return;
+    if (!current || assignPending.current.has(item.id)) return;
     const requestView = viewRef.current;
     const seq = (assignSeq.current.get(item.id) ?? 0) + 1;
     assignSeq.current.set(item.id, seq);
+    assignPending.current.add(item.id);
+    setAssigningIds((prev) => new Set(prev).add(item.id));
     setActionError("");
     try {
       await request(`/api/me/library/${item.id}/group`, {
@@ -212,16 +219,26 @@ export default function Library() {
         setPage(1);
         setReloadTick((v) => v + 1);
       }
+      toast.show(nextGroup === null ? "已移出分组" : "已移动到新分组");
       await loadGroups();
     } catch {
       if (assignSeq.current.get(item.id) !== seq) return;
       if (viewRef.current !== requestView) return;
       setActionError("移动分组失败，请重试");
+    } finally {
+      assignPending.current.delete(item.id);
+      setAssigningIds((prev) => {
+        if (!prev.has(item.id)) return prev;
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     }
   }
 
   return (
     <>
+      {toast.node}
       <div className="page-head">
         <div>
           <span className="kicker">我的</span>
@@ -314,8 +331,14 @@ export default function Library() {
           {actionError}
         </p>
       )}
-      {loading && <p className="hint">正在读取</p>}
-      {!loading && error && <p className="error-text">{error}</p>}
+      {loading && <CardGridSkeleton />}
+      {!loading && error && (
+        <LoadError
+          title="没能读到内容"
+          message={error}
+          onRetry={() => setReloadTick((v) => v + 1)}
+        />
+      )}
       {!loading && !error && items.length === 0 && (
         <div className="empty-block">
           {appliedQuery ? (
@@ -354,6 +377,7 @@ export default function Library() {
                 <select
                   className="group-select"
                   value={item.group_id ?? ""}
+                  disabled={assigningIds.has(item.id)}
                   onChange={(e) => assignGroup(item, e.target.value)}
                   aria-label={`${item.title} 的分组`}
                 >
