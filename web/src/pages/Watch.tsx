@@ -124,6 +124,10 @@ export default function Watch() {
   >(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
+  const accountUID = current?.account.uid ?? 0;
+  const accountQuality = String(
+    (current?.account.global_settings ?? {}).player_quality ?? "auto",
+  );
   useDocumentTitle(detail?.video.title ?? (loading ? "" : "稿件"));
 
   const [comments, setComments] = useState<Comment[]>([]);
@@ -160,9 +164,6 @@ export default function Watch() {
         } catch {
           saved = "";
         }
-        const accountQuality = String(
-          (current?.account.global_settings ?? {}).player_quality ?? "auto",
-        );
         const picked =
           direct.find((s) => s.quality === saved) ??
           (accountQuality !== "auto"
@@ -183,7 +184,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id, current]);
+  }, [id, accountUID, accountQuality]);
 
   useEffect(() => {
     const prose = document.querySelector(".prose");
@@ -261,7 +262,7 @@ export default function Watch() {
       document.removeEventListener("visibilitychange", onVisibility);
       send(true);
     };
-  }, [current, profileId, detail]);
+  }, [current?.token, profileId, detail]);
 
   useEffect(() => {
     let alive = true;
@@ -279,7 +280,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id, current, profileId, sortBy]);
+  }, [id, current?.token, profileId, sortBy]);
 
   useEffect(() => {
     let alive = true;
@@ -356,10 +357,8 @@ export default function Watch() {
   }, []);
 
   useEffect(() => {
-    if (!current) {
-      setViewer(null);
-      return;
-    }
+    setViewer(null);
+    if (!current) return;
     let alive = true;
     request<ViewerState>(`/api/videos/${id}/viewer`, {
       token: current.token,
@@ -372,7 +371,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [id, current, profileId]);
+  }, [id, current?.token, profileId]);
 
   useEffect(() => {
     let alive = true;
@@ -384,7 +383,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [current, profileId]);
+  }, [current?.token, profileId]);
 
   useEffect(() => {
     let alive = true;
