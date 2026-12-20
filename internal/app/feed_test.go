@@ -261,3 +261,55 @@ func TestFeedContentTypeFilter(t *testing.T) {
 		t.Fatalf("video filter = %+v err=%v", videos, err)
 	}
 }
+
+func TestSearchTokenFallback(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the search fallback test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	var accountID, uid int64
+	if err := db.Admin.QueryRow(ctx,
+		`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
+		"tsfallback_"+suffix).Scan(&accountID, &uid); err != nil {
+		t.Fatalf("insert account: %v", err)
+	}
+	defer func() {
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM videos WHERE uploader_uid = $1`, uid)
+		_, _ = db.Admin.Exec(context.Background(), `DELETE FROM accounts WHERE id = $1`, accountID)
+	}()
+	profileID := mustProfile(t, ctx, db, accountID)
+	a := New(db, config.Config{})
+	post, err := a.PublishPost(ctx, accountID, uid, profileID, PostInput{
+		ContentType: "text", Title: "go lang " + suffix + " 分词", BodyMD: "正文",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+
+	items, err := a.PublicFeedPage(ctx, 20, 0, "go-lang-"+suffix, "", Blacklist{}, nil)
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	found := false
+	for _, item := range items {
+		if item.ID == post.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("tsvector token fallback did not return %d: %+v", post.ID, items)
+	}
+	if normalizeSearchTSQuery("go-lang_") != "go lang" {
+		t.Fatalf("normalized query = %q", normalizeSearchTSQuery("go-lang_"))
+	}
+}

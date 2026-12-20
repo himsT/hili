@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -38,6 +39,28 @@ func clipSearchQuery(value string) string {
 
 func escapeLike(value string) string {
 	return likeEscaper.Replace(value)
+}
+
+// normalizeSearchTSQuery turns punctuation such as '-' or '%' into spaces so
+// the same term can still match the tsvector index when the raw ILIKE pattern
+// does not. Chinese characters are unicode letters and stay in one token;
+// word segmentation still depends on the installed text-search dictionary.
+func normalizeSearchTSQuery(value string) string {
+	var b strings.Builder
+	b.Grow(len(value))
+	space := false
+	for _, r := range value {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+			space = false
+			continue
+		}
+		if !space {
+			b.WriteByte(' ')
+			space = true
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func (a *App) PublicFeed(ctx context.Context, limit int, query string) ([]FeedVideo, error) {
@@ -148,6 +171,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 	domains := bl.domainList()
 	contains := "%" + escapeLike(query) + "%"
 	prefix := escapeLike(query) + "%"
+	tsQuery := normalizeSearchTSQuery(query)
 	sqlText := affinityCTE("$6") + `
 		SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
 		       coalesce(v.duration_seconds, 0),
@@ -188,7 +212,8 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 		  AND ($13 = '' OR $13 = ANY(v.tags))
 		  AND ($2 = '' OR v.title ILIKE $11 ESCAPE '\'
 		       OR coalesce(v.author_name,'') ILIKE $11 ESCAPE '\'
-		       OR coalesce(v.description,'') ILIKE $11 ESCAPE '\')
+		       OR coalesce(v.description,'') ILIKE $11 ESCAPE '\'
+		       OR ($14 <> '' AND v.search_vec @@ plainto_tsquery('simple', $14)))
 		ORDER BY
 		  CASE WHEN $2 <> '' THEN
 		    CASE WHEN lower(v.title) = lower($2) THEN 0
@@ -197,6 +222,9 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 		         WHEN coalesce(v.author_name, '') ILIKE $11 ESCAPE '\' THEN 3
 		         ELSE 4 END
 		  ELSE 0 END ASC,
+		  CASE WHEN $2 <> '' THEN
+		    ts_rank_cd(v.search_vec, plainto_tsquery('simple', $14))
+		  ELSE 0.0 END DESC,
 		  CASE WHEN $2 = '' AND $8::boolean THEN
 		    coalesce(ls.likes, 0) * 3.0 + coalesce(ls.comments, 0) * 5.0
 		      + coalesce(ls.favorites, 0) * 4.0 + coalesce(ls.coins, 0) * 3.0
@@ -225,7 +253,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 		  ELSE 0.0 END DESC,
 		  v.created_at DESC, v.id DESC
 		LIMIT $1 OFFSET $7`
-	rows, err := a.q(ctx).Query(ctx, sqlText, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType, contains, prefix, tag)
+	rows, err := a.q(ctx).Query(ctx, sqlText, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType, contains, prefix, tag, tsQuery)
 	if err != nil {
 		return nil, err
 	}

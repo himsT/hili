@@ -155,7 +155,7 @@
 
 ## 已知取舍
 
-- 搜索排序目前用 `ILIKE` 分层（标题完全、前缀、包含、作者、简介），`videos.search_vec` 和 pg_trgm 索引已经预留在迁移里，但查询还没切到全文检索；装了 zhparser 后可继续换实现不动接口。
+- 搜索排序仍以 `ILIKE` 分层为主（标题完全、前缀、包含、作者、简介），同时用 `videos.search_vec @@ plainto_tsquery('simple', 规范化查询)` 做 token 召回，并用 `ts_rank_cd` 作为同层排序；`videos.search_vec`、标题/简介/作者 trigram 索引都已使用。中文没有分词词典时仍依赖字面包含和 trigram，装了 zhparser 后可继续换实现不动接口。
 - 限流在单进程内存里。多实例部署要换成 Redis，接口形状已经按“按 key 计数”写好。
 - HTTP 写超时全局 90 秒，只有流和清单请求在请求内清除写期限，避免慢客户端长期占用连接，同时不影响长视频代理。
 - 静态前端由 Go 直接服务。CDN 部署时把 `server.static_dir` 指到空目录，前面挂反向代理即可。

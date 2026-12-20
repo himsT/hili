@@ -2,6 +2,14 @@
 
 记录每一轮真正查过的东西，不写口号。状态分为“已修”“待办”“接受的风险”。
 
+## 第十轮搜索检索补强
+
+- **`videos.search_vec` 和 pg_trgm 索引一直存在，但搜索查询只用 ILIKE，未使用全文检索。** `publicVideos` 现在把查询标点规范成空格后传给 `plainto_tsquery('simple')`，在保持 ILIKE 分层排序的同时增加 `search_vec @@ query` 召回，并用 `ts_rank_cd` 作为同层排序。`normalizeSearchTSQuery` 把 `-`、`_`、`%` 等标点统一成空格，既避免 tsquery 语法问题，也让 “go-lang” 能匹配 “go lang” 这类 token 标题；`TestSearchTokenFallback` 覆盖该路径，既有 `TestSearchOrderAndPaging` 的字面 `%`/`_` 用例继续通过。
+- **搜索索引覆盖不全。** 新增迁移 `0036_search_indexes`，给 `description` 和 `author_name` 补 GIN trigram 索引，和已有标题 trigram、`search_vec` GIN 一起服务字面包含和 token 召回；CI 在创建 `pg_trgm` 后应用迁移验证。
+- **文档更新。** 架构取舍、审计风险从“还没切到全文检索”改为“ILIKE 分层 + tsvector token 召回 + trigram 索引”，并保留中文分词词典仍可后续替换的说明。
+
+第十轮验证：`gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖）通过；前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建与全量 Vitest（34 文件 132 项）通过；Chrome 安全脚本、速度设置移动端回归通过；本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。残余风险与阻塞：中文没有分词词典时全文召回仍偏字面；外部 Gorse 未接入；B 站登录 Cookie 高清晰度、真实触屏手机横屏锁定仍需真实账号/设备验收。
+
 ## 第九轮运维与边界加固
 
 - **`WriteTimeout=0` 时慢客户端可以长期占用连接。** 全局 `WriteTimeout` 改为 90 秒；新增 `allowLongStreamWrite`，只有 `/api/stream/*` 和 `/api/manifest/*` 通过 `http.ResponseController` 清除本次请求的写期限，长视频和清单继续流式传输，其余接口恢复有限写超时。`TestLongStreamPathDetection` 覆盖路径判定和测试环境不支持期限时的安全降级。
@@ -627,7 +635,7 @@
 - **限流是单实例内存窗口。** 账号/IP 限流在单进程内有效且 map 有上限；多实例部署需要 Redis 或网关层共享限流，否则总请求额度会按实例数放大。
 - **`profile_comments` 和 `danmaku` 对 `hili_app` 是公开读。** 这是产品要求（未登录能看），但应用层查询必须继续按 `video_id` 过滤，不能列出全表。
 - **`accounts` 的 UPDATE 授权已收窄。** `hili_app` 只能更新账号名、密码哈希、设置、空间字段等列，`uid`、`is_admin`、`created_at` 不可改。
-- **搜索还是 ILIKE。** 已按标题完全匹配、前缀、包含分层排序，但没有中文词典分词和 tsvector 排名；稿件量上来后要换。
+- **搜索已使用 tsvector 召回和 trigram 索引。** 查询先把标点规范成空格再用 `plainto_tsquery('simple')` 匹配 `search_vec`，`ts_rank_cd` 在同层内排序；标题/简介/作者都补了 trigram 索引。中文没有分词词典时仍以字面包含为主，装了 zhparser 后可换词典不动接口。
 - **无限流/分页上限。** 列表接口有 limit 上限 48；日志 100；评论 100。可以接受，但缺少基于游标的分页。
 - **全局写超时已收紧。** `WriteTimeout` 设为 90 秒，`/api/stream/*` 和 `/api/manifest/*` 在请求内清除写期限；慢客户端仍建议由反向代理兜底。
 - **解析预览缓存在内存里。** 10 分钟、账号绑定、一次性 token，单实例够用；多实例要换 Redis 或数据库。

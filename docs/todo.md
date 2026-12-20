@@ -168,6 +168,21 @@
 - Chrome 安全脚本、速度/设置/移动端回归通过；curl 验证 CORS `Vary` 和长流写超时。
 - 本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。
 
+## 搜索检索补强（第十轮）
+
+### P0
+
+- [x] 使用 `search_vec` token 召回：查询先经 `normalizeSearchTSQuery` 把标点规范成空格，再通过 `plainto_tsquery('simple')` 匹配 `videos.search_vec`，和原有 ILIKE 分层召回并集；`ts_rank_cd` 在相同 ILIKE 层内排序。`TestSearchTokenFallback` 用 “go-lang” 匹配标题 “go lang” 覆盖标点/分词差异，`TestSearchOrderAndPaging` 的字面 `%`/`_` 用例保持。
+- [x] 搜索索引：新增迁移 `0036_search_indexes`，给 `description` 和 `author_name` 补 GIN trigram 索引，配合已有 `search_vec` GIN 和标题 trigram 索引，减少字面包含的顺扫。
+- [x] 边界与文档：空查询/纯标点查询不会构造空 tsquery 报错；架构、审计、todo 同步搜索实现和中文词典的后续方向。
+
+### 验证
+
+- Go 全量 `gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'` 通过。
+- 前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建和全量 Vitest 34 文件 132 项通过。
+- Chrome 安全脚本、速度/设置/移动端回归通过。
+- 本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态
