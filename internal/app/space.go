@@ -62,7 +62,7 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 		}
 	}
 
-	videos, err := a.publicVideos(ctx, 24, 0, "", "", uid, Blacklist{}, nil, false)
+	videos, err := a.publicVideos(ctx, 24, 0, "", "", "", uid, Blacklist{}, nil, false)
 	if err != nil {
 		return nil, err
 	}

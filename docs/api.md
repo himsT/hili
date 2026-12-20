@@ -543,13 +543,14 @@ X-Api-Key2: hk1_...
   "cover_url": "可选覆盖封面",
   "description": "可选覆盖简介",
   "author_name": "可选覆盖作者名",
+  "tags": ["教程", "golang"],
   "publish_at": "2026-12-20T12:00:00Z"
 }
 ```
 
 推荐先调 `/api/videos/parse`，把返回的 `parse_id` 带进来。这样发布不会再次请求源站，用户在预览里改的字段直接生效。也兼容直接传 `url`，但不推荐。
 
-`title`、`cover_url`、`description`、`author_name` 为空或省略时使用源平台的值。`parse_id` 只能使用一次，过期或被使用后返回 400，需要重新解析。`publish_at` 为空表示立即发布；未来的时间表示定时发布，到期前公开详情返回 404。
+`title`、`cover_url`、`description`、`author_name` 为空或省略时使用源平台的值。`tags` 可选，最多 10 个，每个 1 到 24 字，会转小写、去重并去掉开头的 `#`。`parse_id` 只能使用一次，过期或被使用后返回 400，需要重新解析。`publish_at` 为空表示立即发布；未来的时间表示定时发布，到期前公开详情返回 404。
 
 成功 `201`：
 
@@ -586,6 +587,7 @@ X-Api-Key2: hk1_...
   "body_md": "## 小标题\n\n正文 **加粗**。",
   "cover_url": "",
   "description": "可选简介，最多 300 字",
+  "tags": ["随笔"],
   "publish_at": "2026-12-20T12:00:00Z"
 }
 ```
@@ -595,6 +597,7 @@ X-Api-Key2: hk1_...
 - `cover_url` 必须是 http/https 外链。
 - 正文里的原始 HTML 不会输出。脚本、内联事件和 `javascript:` 链接会被过滤，外链自动加 `rel="nofollow noopener"`。
 - `publish_at` 为空表示立即发布，未来时间表示定时发布。
+- `tags` 可选，规则和视频发布一致。
 
 成功返回 `201 { "video": { ... } }`，结构与视频发布一致，`content_type` 为 `text` 或 `image_text`。
 
@@ -611,6 +614,7 @@ X-Api-Key2: hk1_...
     "body_md": "正文 Markdown",
     "cover_url": "",
     "description": "简介",
+    "tags": ["随笔"],
     "publish_at": null
   }
 }
@@ -677,9 +681,9 @@ X-Api-Key2: hk1_...
 { "following": true, "followers": 1, "following_count": 0 }
 ```
 
-### `GET /api/videos?limit=24&offset=0&q=关键词&type=video`
+### `GET /api/videos?limit=24&offset=0&q=关键词&type=video&tag=标签`
 
-公开列表。`q` 为空时是首页流；有值时匹配标题、作者名、简介，标题完全匹配、前缀匹配、包含匹配依次靠前，然后按时间倒序。`type` 可限定 `video`、`text`、`image_text`。`offset` 用于翻页，单次最多 48 条。返回 `{ "items": [...] }`。
+公开列表。`q` 为空时是首页流；有值时匹配标题、作者名、简介，标题完全匹配、前缀匹配、包含匹配依次靠前，然后按时间倒序。`type` 可限定 `video`、`text`、`image_text`。`tag` 可选，只返回带该标签的稿件，非法标签返回 `400 invalid_tag`。`offset` 用于翻页，单次最多 48 条。返回 `{ "items": [...] }`。
 
 带有效令牌且开启个性化时，首页按当前画像的推荐分排序：
 
@@ -693,6 +697,14 @@ X-Api-Key2: hk1_...
 ### `GET /api/videos/:id/related?limit=4`
 
 公开。返回当前公开稿件的相关推荐，`limit` 为 1 到 12，默认 4，不包含当前稿件。匿名时按同作者、同源平台、同内容类型和站内互动热度排序；带有效令牌和画像时再叠加当前画像的正向亲和度、关注、已看降权和“不感兴趣”负权重，并同样套黑名单。缺失或未公开稿件返回 `404`。匿名响应 `Cache-Control: public, max-age=10` 并带 `Vary: Authorization, X-Profile-Id`，登录态 `private, no-store`。
+
+### `GET /api/tags?limit=20`
+
+公开。返回公开稿件的热门标签，`limit` 为 1 到 50，默认 20，响应缓存 30 秒：
+
+```json
+{ "items": [ { "tag": "golang", "count": 3 } ] }
+```
 
 ### `GET /api/search/suggest?q=关键词`
 
@@ -949,6 +961,7 @@ X-Api-Key2: hk1_...
     "cover_url": "https://...",
     "description": "简介",
     "author_name": "作者",
+    "tags": ["golang"],
     "source_platform": "bilibili",
     "source_title": "源标题",
     "source_cover_url": "https://...",
@@ -969,11 +982,12 @@ X-Api-Key2: hk1_...
   "title": "新标题",
   "cover_url": "https://...",
   "description": "新简介",
-  "author_name": "新作者"
+  "author_name": "新作者",
+  "tags": ["golang"]
 }
 ```
 
-标题必填且最多 200 字；封面可为空或 HTTP(S) 链接（2048 以内）；简介最多 5000 字；作者名最多 100 字。封面、简介或作者名传空字符串会回落到源平台字段。写 `video.update` 审计，返回更新后的同一结构。
+标题必填且最多 200 字；封面可为空或 HTTP(S) 链接（2048 以内）；简介最多 5000 字；作者名最多 100 字；`tags` 规则和发布一致。封面、简介或作者名传空字符串会回落到源平台字段。写 `video.update` 审计，返回更新后的同一结构。
 
 ### `GET /api/me/library?kind=favorite&group=all&q=&page=1&page_size=24`
 

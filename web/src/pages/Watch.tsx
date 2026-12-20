@@ -1586,6 +1586,15 @@ export default function Watch() {
                   </>
                 )}
               </div>
+              {(video.tags ?? []).length > 0 && (
+                <div className="detail-tags" aria-label="标签">
+                  {(video.tags ?? []).map((tag) => (
+                    <Link key={tag} to={`/?tag=${encodeURIComponent(tag)}`} className="tag">
+                      #{tag}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </>
           )}
 

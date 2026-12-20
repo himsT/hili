@@ -20,6 +20,7 @@ type PostInput struct {
 	BodyMD      string
 	CoverURL    string
 	Description string
+	Tags        []string
 	PublishAt   *time.Time
 }
 
@@ -39,6 +40,7 @@ func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID u
 	}
 	contentType, title, body := normalized.ContentType, normalized.Title, normalized.BodyMD
 	cover, description := normalized.CoverURL, normalized.Description
+	tags := normalized.Tags
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -54,10 +56,10 @@ func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID u
 	var video Video
 	err = tx.QueryRow(ctx,
 		`INSERT INTO videos (
-		    uploader_uid, content_type, title, cover_url, description, author_name, body_md, publish_at
-		 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		    uploader_uid, content_type, title, cover_url, description, author_name, tags, body_md, publish_at
+		 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		 RETURNING id, created_at`,
-		uid, contentType, title, nullable(cover), nullable(description), username, body, in.PublishAt).
+		uid, contentType, title, nullable(cover), nullable(description), username, tags, body, in.PublishAt).
 		Scan(&video.ID, &video.CreatedAt)
 	if err != nil {
 		return nil, err
@@ -77,6 +79,7 @@ func (a *App) PublishPost(ctx context.Context, accountID, uid int64, profileID u
 	video.CoverURL = nullable(cover)
 	video.Description = nullable(description)
 	video.AuthorName = &username
+	video.Tags = tags
 	video.PublishAt = in.PublishAt
 	return &video, nil
 }
@@ -135,12 +138,18 @@ func normalizePostInput(contentType string, in PostInput) (PostInput, error) {
 		return in, Invalid("简介过长")
 	}
 
+	tags, err := normalizeTags(in.Tags)
+	if err != nil {
+		return in, err
+	}
+
 	return PostInput{
 		ContentType: contentType,
 		Title:       title,
 		BodyMD:      body,
 		CoverURL:    cover,
 		Description: description,
+		Tags:        tags,
 		PublishAt:   in.PublishAt,
 	}, nil
 }
@@ -154,6 +163,7 @@ type PostDraft struct {
 	BodyMD      string     `json:"body_md"`
 	CoverURL    string     `json:"cover_url"`
 	Description string     `json:"description"`
+	Tags        []string   `json:"tags"`
 	PublishAt   *time.Time `json:"publish_at"`
 }
 
@@ -161,11 +171,11 @@ func (a *App) PostDraft(ctx context.Context, uid, id int64) (*PostDraft, error) 
 	var draft PostDraft
 	var body, cover, desc *string
 	err := a.q(ctx).QueryRow(ctx,
-		`SELECT id, content_type, title, body_md, cover_url, description, publish_at
+		`SELECT id, content_type, title, body_md, cover_url, description, coalesce(tags, '{}'), publish_at
 		 FROM videos
 		 WHERE id = $1 AND uploader_uid = $2 AND deleted_at IS NULL
 		   AND content_type IN ('text','image_text')`, id, uid).
-		Scan(&draft.ID, &draft.ContentType, &draft.Title, &body, &cover, &desc, &draft.PublishAt)
+		Scan(&draft.ID, &draft.ContentType, &draft.Title, &body, &cover, &desc, &draft.Tags, &draft.PublishAt)
 	if isNoRows(err) {
 		return nil, ErrNotFound
 	}
@@ -218,10 +228,10 @@ func (a *App) UpdatePost(ctx context.Context, accountID, uid int64, profileID uu
 	tag, err := tx.Exec(ctx,
 		`UPDATE videos
 		 SET title = $1, cover_url = $2, description = $3, body_md = $4,
-		     publish_at = $5, updated_at = now()
-		 WHERE id = $6`,
+		     tags = $5, publish_at = $6, updated_at = now()
+		 WHERE id = $7`,
 		normalized.Title, nullable(normalized.CoverURL), nullable(normalized.Description),
-		normalized.BodyMD, normalized.PublishAt, id)
+		normalized.BodyMD, normalized.Tags, normalized.PublishAt, id)
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +254,7 @@ func (a *App) UpdatePost(ctx context.Context, accountID, uid int64, profileID uu
 		Title:       normalized.Title,
 		CoverURL:    nullable(normalized.CoverURL),
 		Description: nullable(normalized.Description),
+		Tags:        normalized.Tags,
 		PublishAt:   normalized.PublishAt,
 		CreatedAt:   createdAt,
 	}, nil

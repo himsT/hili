@@ -787,6 +787,74 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatal("alternate source delete audit was not recorded on the current profile")
 	}
 
+	// Tags are stored on the post and exposed through the public filter and tag cloud.
+	tag := "e2e" + suffix
+	res = send(http.MethodPost, "/api/posts", session.Token, map[string]any{
+		"content_type": "text", "title": "标签稿件 " + suffix, "body_md": "正文", "tags": []string{tag},
+	})
+	if res.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("tagged post = %d %s", res.StatusCode, body)
+	}
+	var tagged struct {
+		Video struct {
+			ID   int64    `json:"id"`
+			Tags []string `json:"tags"`
+		} `json:"video"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&tagged); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if len(tagged.Video.Tags) != 1 || tagged.Video.Tags[0] != tag {
+		t.Fatalf("tagged post tags = %#v", tagged.Video.Tags)
+	}
+	res = get("/api/videos?tag="+tag, "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("tag feed = %d", res.StatusCode)
+	}
+	var tagFeed struct {
+		Items []app.FeedVideo `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&tagFeed); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	foundTagged := false
+	for _, item := range tagFeed.Items {
+		if item.ID == tagged.Video.ID {
+			foundTagged = true
+		}
+	}
+	if !foundTagged {
+		t.Fatalf("tag feed = %+v", tagFeed.Items)
+	}
+	res = get("/api/videos?tag=bad%20tag", "")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid tag filter = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = get("/api/tags?limit=50", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("tags = %d", res.StatusCode)
+	}
+	var cloud struct {
+		Items []app.TagCount `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&cloud); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	foundCloud := false
+	for _, item := range cloud.Items {
+		if item.Tag == tag {
+			foundCloud = true
+		}
+	}
+	if !foundCloud {
+		t.Fatalf("tag cloud = %+v", cloud.Items)
+	}
+
 	// Fan groups share the interaction group endpoints without exposing
 	// follower grouping to non-owners.
 	res = send(http.MethodPost, "/api/me/groups", session.Token, map[string]any{

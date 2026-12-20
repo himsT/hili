@@ -30,6 +30,7 @@ type PublishVideoInput struct {
 	CoverURL    *string
 	Description *string
 	AuthorName  *string
+	Tags        []string
 	PublishAt   *time.Time
 }
 
@@ -41,6 +42,7 @@ type Video struct {
 	CoverURL        *string    `json:"cover_url"`
 	Description     *string    `json:"description"`
 	AuthorName      *string    `json:"author_name"`
+	Tags            []string   `json:"tags"`
 	SourcePlatform  *string    `json:"source_platform"`
 	SourceVideoID   *string    `json:"source_video_id"`
 	SourceURL       *string    `json:"source_url"`
@@ -156,6 +158,11 @@ func normalizePublishOverrides(in PublishVideoInput) (PublishVideoInput, error) 
 			in.AuthorName = &author
 		}
 	}
+	tags, err := normalizeTags(in.Tags)
+	if err != nil {
+		return in, err
+	}
+	in.Tags = tags
 	return in, nil
 }
 
@@ -234,13 +241,13 @@ func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID
 	var video Video
 	err = tx.QueryRow(ctx,
 		`INSERT INTO videos (
-		    uploader_uid, content_type, title, cover_url, description, author_name,
+		    uploader_uid, content_type, title, cover_url, description, author_name, tags,
 		    source_platform, source_video_id, source_url,
 		    source_title, source_cover_url, source_description, source_author_name,
 		    duration_seconds, publish_at
-		 ) VALUES ($1,'video',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		 ) VALUES ($1,'video',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		 RETURNING id, created_at`,
-		uid, title, nullable(cover), nullable(description), nullable(author),
+		uid, title, nullable(cover), nullable(description), nullable(author), in.Tags,
 		resolved.Platform, resolved.VideoID, resolved.SourceURL,
 		resolved.Title, resolved.CoverURL, resolved.Description, resolved.AuthorName,
 		resolved.DurationSeconds, in.PublishAt,
@@ -321,6 +328,7 @@ func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID
 	video.CoverURL = nullable(cover)
 	video.Description = nullable(description)
 	video.AuthorName = nullable(author)
+	video.Tags = in.Tags
 	video.SourcePlatform = &resolved.Platform
 	video.SourceVideoID = &resolved.VideoID
 	video.SourceURL = &resolved.SourceURL
@@ -341,14 +349,14 @@ func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 	var cover, desc, author, platform, sourceID, sourceURL, sourceTitle, sourceCover, sourceAuthor, sourceDesc, bodyMD *string
 	var duration *float64
 	err := a.DB.App.QueryRow(ctx,
-		`SELECT id, uploader_uid, content_type, title, cover_url, description, author_name,
+		`SELECT id, uploader_uid, content_type, title, cover_url, description, author_name, tags,
 		        source_platform, source_video_id, source_url, source_title, source_cover_url,
 		        source_description, source_author_name, duration_seconds, publish_at, created_at, body_md
 		 FROM videos
 		 WHERE id = $1 AND deleted_at IS NULL AND visibility = 'public'
 		   AND (publish_at IS NULL OR publish_at <= now())`, id).
 		Scan(&detail.Video.ID, &detail.Video.UploaderUID, &detail.Video.ContentType,
-			&detail.Video.Title, &cover, &desc, &author, &platform, &sourceID, &sourceURL,
+			&detail.Video.Title, &cover, &desc, &author, &detail.Video.Tags, &platform, &sourceID, &sourceURL,
 			&sourceTitle, &sourceCover, &sourceDesc, &sourceAuthor, &duration,
 			&detail.Video.PublishAt, &detail.Video.CreatedAt, &bodyMD)
 	if isNoRows(err) {

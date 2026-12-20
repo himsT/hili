@@ -47,6 +47,7 @@ export default function Publish() {
   const [cover, setCover] = useState("");
   const [description, setDescription] = useState("");
   const [author, setAuthor] = useState("");
+  const [tags, setTags] = useState("");
   const [publishAt, setPublishAt] = useState("");
   const [parsing, setParsing] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -127,6 +128,10 @@ export default function Publish() {
         cover_url: cover.trim(),
         description: description.trim(),
         author_name: author.trim(),
+        tags: tags
+          .split(/[,，]/)
+          .map((item) => item.trim())
+          .filter(Boolean),
       };
       if (publishAt) body.publish_at = new Date(publishAt).toISOString();
 
@@ -156,6 +161,7 @@ export default function Publish() {
     setResult(null);
     setUrl("");
     clearPreview();
+    setTags("");
     setPublishAt("");
     setParseError("");
     setPublishError("");
@@ -310,6 +316,18 @@ export default function Publish() {
                   onChange={(e) => setAuthor(e.target.value)}
                   maxLength={100}
                   placeholder="解析后自动填入"
+                  disabled={!preview}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="pub-tags">标签</label>
+                <input
+                  id="pub-tags"
+                  className="input"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  maxLength={240}
+                  placeholder="用逗号分隔，最多 10 个"
                   disabled={!preview}
                 />
               </div>

@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS videos_tags_idx;
+ALTER TABLE videos DROP COLUMN IF EXISTS tags;

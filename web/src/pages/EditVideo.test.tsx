@@ -104,6 +104,7 @@ describe("EditVideo page", () => {
             cover_url: "https://example.test/new.jpg",
             description: "新简介",
             author_name: "新作者",
+            tags: [],
           },
         }),
       ),

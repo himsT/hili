@@ -78,13 +78,14 @@ func (s *Server) parseVideo(c *gin.Context) {
 
 func (s *Server) publishVideo(c *gin.Context) {
 	var body struct {
-		ParseID     string  `json:"parse_id"`
-		URL         string  `json:"url"`
-		Title       *string `json:"title"`
-		CoverURL    *string `json:"cover_url"`
-		Description *string `json:"description"`
-		AuthorName  *string `json:"author_name"`
-		PublishAt   *string `json:"publish_at"`
+		ParseID     string   `json:"parse_id"`
+		URL         string   `json:"url"`
+		Title       *string  `json:"title"`
+		CoverURL    *string  `json:"cover_url"`
+		Description *string  `json:"description"`
+		AuthorName  *string  `json:"author_name"`
+		Tags        []string `json:"tags"`
+		PublishAt   *string  `json:"publish_at"`
 	}
 	if !bind(c, &body) {
 		return
@@ -112,6 +113,7 @@ func (s *Server) publishVideo(c *gin.Context) {
 		CoverURL:    body.CoverURL,
 		Description: body.Description,
 		AuthorName:  body.AuthorName,
+		Tags:        body.Tags,
 		PublishAt:   publishAt,
 	}
 
@@ -144,12 +146,13 @@ func (s *Server) publishVideo(c *gin.Context) {
 
 func (s *Server) publishPost(c *gin.Context) {
 	var body struct {
-		ContentType string  `json:"content_type"`
-		Title       string  `json:"title"`
-		BodyMD      string  `json:"body_md"`
-		CoverURL    string  `json:"cover_url"`
-		Description string  `json:"description"`
-		PublishAt   *string `json:"publish_at"`
+		ContentType string   `json:"content_type"`
+		Title       string   `json:"title"`
+		BodyMD      string   `json:"body_md"`
+		CoverURL    string   `json:"cover_url"`
+		Description string   `json:"description"`
+		Tags        []string `json:"tags"`
+		PublishAt   *string  `json:"publish_at"`
 	}
 	if !bind(c, &body) {
 		return
@@ -173,6 +176,7 @@ func (s *Server) publishPost(c *gin.Context) {
 			BodyMD:      body.BodyMD,
 			CoverURL:    body.CoverURL,
 			Description: body.Description,
+			Tags:        body.Tags,
 			PublishAt:   publishAt,
 		}, c.ClientIP())
 	if err != nil {
@@ -216,11 +220,12 @@ func (s *Server) updatePost(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Title       string  `json:"title"`
-		BodyMD      string  `json:"body_md"`
-		CoverURL    string  `json:"cover_url"`
-		Description string  `json:"description"`
-		PublishAt   *string `json:"publish_at"`
+		Title       string   `json:"title"`
+		BodyMD      string   `json:"body_md"`
+		CoverURL    string   `json:"cover_url"`
+		Description string   `json:"description"`
+		Tags        []string `json:"tags"`
+		PublishAt   *string  `json:"publish_at"`
 	}
 	if !bind(c, &body) {
 		return
@@ -243,6 +248,7 @@ func (s *Server) updatePost(c *gin.Context) {
 			BodyMD:      body.BodyMD,
 			CoverURL:    body.CoverURL,
 			Description: body.Description,
+			Tags:        body.Tags,
 			PublishAt:   publishAt,
 		}, c.ClientIP())
 	if err != nil {
@@ -272,10 +278,11 @@ func (s *Server) updateVideoMeta(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Title       string `json:"title"`
-		CoverURL    string `json:"cover_url"`
-		Description string `json:"description"`
-		AuthorName  string `json:"author_name"`
+		Title       string   `json:"title"`
+		CoverURL    string   `json:"cover_url"`
+		Description string   `json:"description"`
+		AuthorName  string   `json:"author_name"`
+		Tags        []string `json:"tags"`
 	}
 	if !bind(c, &body) {
 		return
@@ -287,6 +294,7 @@ func (s *Server) updateVideoMeta(c *gin.Context) {
 			CoverURL:    body.CoverURL,
 			Description: body.Description,
 			AuthorName:  body.AuthorName,
+			Tags:        body.Tags,
 		}, c.ClientIP())
 	if err != nil {
 		handleErr(c, err)
@@ -367,12 +375,17 @@ func (s *Server) publicFeed(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "invalid_type", "内容类型无效")
 		return
 	}
+	tag, ok := app.NormalizeTagFilter(c.Query("tag"))
+	if !ok {
+		fail(c, http.StatusBadRequest, "invalid_tag", "标签最多 24 个字符，不能包含空白")
+		return
+	}
 	var items []app.FeedVideo
 	var err error
 	if popular {
-		items, err = s.App.PublicFeedPopular(c.Request.Context(), limit, offset, query, contentType, bl)
+		items, err = s.App.PublicFeedPopularTag(c.Request.Context(), limit, offset, query, contentType, tag, bl)
 	} else {
-		items, err = s.App.PublicFeedPage(c.Request.Context(), limit, offset, query, contentType, bl, profileID)
+		items, err = s.App.PublicFeedPageTag(c.Request.Context(), limit, offset, query, contentType, tag, bl, profileID)
 	}
 	if err != nil {
 		handleErr(c, err)

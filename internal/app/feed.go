@@ -60,13 +60,23 @@ func (a *App) PublicFeedFor(ctx context.Context, limit int, query string, bl Bla
 
 // PublicFeedPage adds an offset for the home feed and search results.
 func (a *App) PublicFeedPage(ctx context.Context, limit, offset int, query, contentType string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
-	return a.publicVideos(ctx, limit, offset, query, contentType, 0, bl, profileID, false)
+	return a.PublicFeedPageTag(ctx, limit, offset, query, contentType, "", bl, profileID)
+}
+
+// PublicFeedPageTag adds a tag filter on top of the personalized feed.
+func (a *App) PublicFeedPageTag(ctx context.Context, limit, offset int, query, contentType, tag string, bl Blacklist, profileID *uuid.UUID) ([]FeedVideo, error) {
+	return a.publicVideos(ctx, limit, offset, query, contentType, tag, 0, bl, profileID, false)
 }
 
 // PublicFeedPopular is the fallback when a viewer turns personalization off:
 // interactions decide the order instead of publish time.
 func (a *App) PublicFeedPopular(ctx context.Context, limit, offset int, query, contentType string, bl Blacklist) ([]FeedVideo, error) {
-	return a.publicVideos(ctx, limit, offset, query, contentType, 0, bl, nil, true)
+	return a.PublicFeedPopularTag(ctx, limit, offset, query, contentType, "", bl)
+}
+
+// PublicFeedPopularTag keeps the tag filter in the non-personalized fallback.
+func (a *App) PublicFeedPopularTag(ctx context.Context, limit, offset int, query, contentType, tag string, bl Blacklist) ([]FeedVideo, error) {
+	return a.publicVideos(ctx, limit, offset, query, contentType, tag, 0, bl, nil, true)
 }
 
 type Suggestion struct {
@@ -126,7 +136,7 @@ func (a *App) SuggestionsFiltered(ctx context.Context, query string, limit int, 
 	return out, rows.Err()
 }
 
-func (a *App) publicVideos(ctx context.Context, limit, offset int, query, contentType string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID, popular bool) ([]FeedVideo, error) {
+func (a *App) publicVideos(ctx context.Context, limit, offset int, query, contentType, tag string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID, popular bool) ([]FeedVideo, error) {
 	query = clipSearchQuery(query)
 	if limit < 1 || limit > 48 {
 		limit = 24
@@ -175,6 +185,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 		      lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($9)
 		  ))
 		  AND ($10 = '' OR v.content_type = $10)
+		  AND ($13 = '' OR $13 = ANY(v.tags))
 		  AND ($2 = '' OR v.title ILIKE $11 ESCAPE '\'
 		       OR coalesce(v.author_name,'') ILIKE $11 ESCAPE '\'
 		       OR coalesce(v.description,'') ILIKE $11 ESCAPE '\')
@@ -214,7 +225,7 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 		  ELSE 0.0 END DESC,
 		  v.created_at DESC, v.id DESC
 		LIMIT $1 OFFSET $7`
-	rows, err := a.q(ctx).Query(ctx, sqlText, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType, contains, prefix)
+	rows, err := a.q(ctx).Query(ctx, sqlText, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType, contains, prefix, tag)
 	if err != nil {
 		return nil, err
 	}

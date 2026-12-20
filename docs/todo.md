@@ -128,6 +128,26 @@
 - 本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。
 - 决策：继续使用数据库内的内置推荐服务，不引入外部 Gorse 进程或独立推荐库；接口形状和画像身份已按 Gorse 的 `user_id=profile_id` 设计，后续接入时保持前端契约不变。
 
+## 内容标签与收尾（第八轮）
+
+### P0
+
+- [x] 稿件标签数据模型：新增迁移 `0035_video_tags`，给 `videos` 增加 `tags TEXT[] NOT NULL DEFAULT '{}'` 和 GIN 索引；旧数据默认空数组，不改已有字段。标签在写入前转小写、去重、去掉开头 `#`，每个 1 到 24 字、最多 10 个，拒绝空白和控制字符；`normalizeTags` 覆盖边界，`TestVideoTagsFlow` 覆盖发布、详情、筛选、标签云、草稿和编辑回写。
+- [x] 发布与编辑接入：视频发布、文字/图文发布、文字/图文编辑、视频信息编辑都支持可选标签；文字/图文本地草稿保存和恢复标签；`GET /api/posts/:id` 和 `GET /api/videos/:id/manage` 返回标签；详情页 `GET /api/videos/:id` 的 `video.tags` 输出标签。
+- [x] 首页标签筛选与标签云：`GET /api/videos` 支持 `tag` 参数，非法标签返回 `400 invalid_tag`；新增 `GET /api/tags?limit=20` 返回公开稿件热门标签（GIN 索引、缓存 30 秒）。首页内容类型圆片下新增热门标签圆片，点击筛选并写回 URL `?tag=`，再点取消；标题显示“标签 #xxx”，清除搜索时保留当前标签，继续观看只在无标签筛选时请求。
+- [x] 详情展示：播放页/文字稿详情在作者行下展示标签链接，点击回到首页对应标签筛选；标签链接同样只允许规范化后的已存值。
+
+### P1
+
+- [x] 文档与验收：更新 README、api、usage、design-notes、architecture、security、todo/audit，移除“标签分类未做”的过期说明；e2e 覆盖带标签发布、标签筛选、非法标签 400 和标签云；前端 Home 测试覆盖标签圆片筛选，Publish/PublishEdit 测试保持通过。
+
+### 验证
+
+- Go 全量 `gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'` 通过；`TestNormalizeTags`、`TestVideoTagsFlow` 和 e2e 标签流程通过。
+- 前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建和全量 Vitest 34 文件 132 项通过。
+- Chrome 安全脚本、速度/设置/移动端回归和本轮标签脚本通过：首页标签圆片、`?tag=` 筛选标题、带标签稿件卡片、播放页标签链接、无控制台错误。
+- 本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态
@@ -303,7 +323,7 @@
 - [x] 热度公式读取 `site_settings.heat_weights` 与半衰期；`/api/rank` 返回榜单缓存使用的 `half_life_days`，排行页标题区显示实际天数，不再写死 7 天。
 - [x] 排行结果缓存 60 秒，后台改权重后下一轮生效。
 - [x] 排行热度构成展开：每行新增可展开按钮（`aria-expanded`），展开后显示本站统计的点赞、评论、收藏、投币、转发、播放六项数字和口径说明（本站榜只算站内互动，合计榜还含源平台），展开有淡入动画、按钮旋转，切榜自动收起；移动端明细三列排列。新增 `Rank.test.tsx` 覆盖展开/收起和说明文案，前端测试 21 文件 41 项。
-- [x] 首页按内容类型筛选（视频 / 文字 / 图文）；标签分类未做。
+- [x] 首页按内容类型筛选（视频 / 文字 / 图文）；标签分类已在第八轮补齐。
 - [x] 黑名单过滤：屏蔽用户在首页、搜索、评论区和搜索建议中的可见性；`/api/search/suggest` 支持可选登录态，按当前账号的用户/关键词/来源域名黑名单过滤，匿名保持 10 秒公开缓存，登录态 `private, no-store` 且带 `Vary`。Go 测试覆盖建议过滤和域名过滤，Chrome 实测加入屏蔽词“示例”后搜索建议从“示例：花开的时候”变为空，恢复后还原。
 - [x] 关键词过滤：评论、标题、简介。
 - [x] 源域名屏蔽：账号级 `blacklist_domains`，首页与搜索生效。

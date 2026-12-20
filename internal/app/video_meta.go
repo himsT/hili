@@ -13,16 +13,17 @@ import (
 // VideoDraft is the editable metadata of a source video together with the
 // source snapshot values used when an optional field is cleared.
 type VideoDraft struct {
-	ID                int64  `json:"id"`
-	Title             string `json:"title"`
-	CoverURL          string `json:"cover_url"`
-	Description       string `json:"description"`
-	AuthorName        string `json:"author_name"`
-	SourcePlatform    string `json:"source_platform"`
-	SourceTitle       string `json:"source_title"`
-	SourceCoverURL    string `json:"source_cover_url"`
-	SourceDescription string `json:"source_description"`
-	SourceAuthorName  string `json:"source_author_name"`
+	ID                int64    `json:"id"`
+	Title             string   `json:"title"`
+	CoverURL          string   `json:"cover_url"`
+	Description       string   `json:"description"`
+	AuthorName        string   `json:"author_name"`
+	Tags              []string `json:"tags"`
+	SourcePlatform    string   `json:"source_platform"`
+	SourceTitle       string   `json:"source_title"`
+	SourceCoverURL    string   `json:"source_cover_url"`
+	SourceDescription string   `json:"source_description"`
+	SourceAuthorName  string   `json:"source_author_name"`
 }
 
 type VideoMetaInput struct {
@@ -30,6 +31,7 @@ type VideoMetaInput struct {
 	CoverURL    string
 	Description string
 	AuthorName  string
+	Tags        []string
 }
 
 func (a *App) VideoDraft(ctx context.Context, uid, id int64) (*VideoDraft, error) {
@@ -37,12 +39,12 @@ func (a *App) VideoDraft(ctx context.Context, uid, id int64) (*VideoDraft, error
 	var draft VideoDraft
 	err := q.QueryRow(ctx,
 		`SELECT id, title, coalesce(cover_url, ''), coalesce(description, ''),
-		        coalesce(author_name, ''), coalesce(source_platform, ''),
+		        coalesce(author_name, ''), coalesce(tags, '{}'), coalesce(source_platform, ''),
 		        coalesce(source_title, ''), coalesce(source_cover_url, ''),
 		        coalesce(source_description, ''), coalesce(source_author_name, '')
 		 FROM videos
 		 WHERE id = $1 AND uploader_uid = $2 AND content_type = 'video' AND deleted_at IS NULL`, id, uid).
-		Scan(&draft.ID, &draft.Title, &draft.CoverURL, &draft.Description, &draft.AuthorName,
+		Scan(&draft.ID, &draft.Title, &draft.CoverURL, &draft.Description, &draft.AuthorName, &draft.Tags,
 			&draft.SourcePlatform, &draft.SourceTitle, &draft.SourceCoverURL,
 			&draft.SourceDescription, &draft.SourceAuthorName)
 	if isNoRows(err) {
@@ -86,6 +88,10 @@ func (a *App) UpdateVideoMeta(ctx context.Context, accountID, uid int64, profile
 	if utf8.RuneCountInString(author) > maxVideoAuthor {
 		return nil, Invalid("作者名过长")
 	}
+	tags, err := normalizeTags(in.Tags)
+	if err != nil {
+		return nil, err
+	}
 
 	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
 	if err != nil {
@@ -126,16 +132,17 @@ func (a *App) UpdateVideoMeta(ctx context.Context, accountID, uid int64, profile
 		author = strings.TrimSpace(deref(sourceAuthor))
 	}
 	draft.AuthorName = author
+	draft.Tags = tags
 
 	if _, err := tx.Exec(ctx,
 		`UPDATE videos
-		 SET title = $1, cover_url = $2, description = $3, author_name = $4, updated_at = now()
-		 WHERE id = $5`,
-		draft.Title, nullable(draft.CoverURL), nullable(draft.Description), nullable(draft.AuthorName), id); err != nil {
+		 SET title = $1, cover_url = $2, description = $3, author_name = $4, tags = $5, updated_at = now()
+		 WHERE id = $6`,
+		draft.Title, nullable(draft.CoverURL), nullable(draft.Description), nullable(draft.AuthorName), draft.Tags, id); err != nil {
 		return nil, err
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "video.update", "video", id,
-		map[string]any{"fields": "title,cover_url,description,author_name"}, ip); err != nil {
+		map[string]any{"fields": "title,cover_url,description,author_name,tags"}, ip); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {

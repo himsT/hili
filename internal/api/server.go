@@ -58,6 +58,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/videos", s.optionalAuth(), s.optionalProfileScope(), s.publicFeed)
 	r.GET("/api/rank", s.rank)
 	r.GET("/api/search/suggest", s.optionalAuth(), s.optionalProfileScope(), s.suggest)
+	r.GET("/api/tags", s.popularTags)
 	r.GET("/api/videos/:id/related", s.optionalAuth(), s.optionalProfileScope(), s.relatedVideos)
 	r.GET("/api/videos/:id", s.publicVideo)
 	r.GET("/api/videos/:id/comments", s.optionalAuth(), s.optionalProfileScope(), s.comments)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Play } from "lucide-react";
-import { ApiError, request, type ContinueItem, type FeedVideo } from "../lib/api";
+import { ApiError, request, type ContinueItem, type FeedVideo, type TagCount } from "../lib/api";
 import { useSession } from "../lib/session";
 import { VideoCard } from "../components/VideoCard";
 import { CardGridSkeleton, LoadError } from "../components/Feedback";
@@ -14,12 +14,14 @@ export default function Home() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q")?.trim() ?? "";
   const type = params.get("type") ?? "";
+  const tag = params.get("tag")?.trim() ?? "";
   const popular = current
     ? (current.account.global_settings ?? {}).personalized_feed === false
     : false;
-  const feedTitle = q ? "搜索结果" : popular ? "热门" : current ? "为你推荐" : "最新发布";
+  const feedTitle = q ? "搜索结果" : tag ? `标签 #${tag}` : popular ? "热门" : current ? "为你推荐" : "最新发布";
   useDocumentTitle(q ? `搜索：${q}` : type === "text" ? "文字稿" : type === "image_text" ? "图文稿" : "首页");
   const [items, setItems] = useState<FeedVideo[]>([]);
+  const [tags, setTags] = useState<TagCount[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,7 +38,19 @@ export default function Home() {
     setItems([]);
     setContinueItems([]);
     setHasMore(false);
-  }, [q, type, current, profileId]);
+  }, [q, type, tag, current, profileId]);
+
+  useEffect(() => {
+    let alive = true;
+    request<{ items: TagCount[] }>("/api/tags?limit=12")
+      .then((data) => {
+        if (alive) setTags(data.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -48,8 +62,8 @@ export default function Home() {
       loadMoreRef.current = true;
       setLoadingMore(true);
     }
-    const includeContinue = Boolean(current) && offset === 0 && !q && !type;
-    const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}${type ? `&type=${type}` : ""}${includeContinue ? "&include=continue" : ""}`;
+    const includeContinue = Boolean(current) && offset === 0 && !q && !type && !tag;
+    const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}${type ? `&type=${type}` : ""}${tag ? `&tag=${encodeURIComponent(tag)}` : ""}${includeContinue ? "&include=continue" : ""}`;
     request<{ items: FeedVideo[]; continue?: ContinueItem[] }>(
       url,
       current ? { token: current.token, profileId } : {},
@@ -78,7 +92,7 @@ export default function Home() {
     return () => {
       alive = false;
     };
-  }, [q, type, current, profileId, offset, reloadTick]);
+  }, [q, type, tag, current, profileId, offset, reloadTick]);
 
   function loadMore() {
     if (loading || loadingMore || loadMoreRef.current) return;
@@ -132,7 +146,8 @@ export default function Home() {
       )}
 
       <div className="feed-bar">
-        <div className="chips" role="tablist" aria-label="稿件类型" onKeyDown={handleTabListKeys}>
+        <div className="feed-filters">
+          <div className="chips" role="tablist" aria-label="稿件类型" onKeyDown={handleTabListKeys}>
           {[
             ["", "全部"],
             ["video", "视频"],
@@ -155,13 +170,44 @@ export default function Home() {
               {label}
             </button>
           ))}
+          </div>
+          {tags.length > 0 && (
+            <div className="chips tag-chips" aria-label="热门标签">
+              {tags.map((item) => (
+                <button
+                  key={item.tag}
+                  type="button"
+                  className="chip"
+                  data-active={tag === item.tag}
+                  onClick={() => {
+                    const next = new URLSearchParams(params);
+                    if (tag === item.tag) next.delete("tag");
+                    else next.set("tag", item.tag);
+                    setParams(next, { replace: true });
+                  }}
+                >
+                  #{item.tag}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <h1 className="feed-title">{feedTitle}</h1>
         <div className="feed-right">
           {q && (
             <span className="feed-query">
               “{q}” 的搜索结果
-              <Link to={type ? `/?type=${encodeURIComponent(type)}` : "/"}>清除</Link>
+              <Link
+                to={(() => {
+                  const next = new URLSearchParams();
+                  if (type) next.set("type", type);
+                  if (tag) next.set("tag", tag);
+                  const qs = next.toString();
+                  return qs ? `/?${qs}` : "/";
+                })()}
+              >
+                清除
+              </Link>
             </span>
           )}
           <span className="feed-count">{loading ? "正在读取" : `${items.length} 条`}</span>

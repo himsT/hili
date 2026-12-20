@@ -23,6 +23,7 @@ type PostDraft = {
   body_md: string;
   cover_url: string;
   description: string;
+  tags: string[];
   publish_at: string | null;
 };
 
@@ -31,6 +32,7 @@ type SavedPostDraft = {
   title: string;
   cover: string;
   description: string;
+  tags: string;
   body: string;
   publishAt: string;
 };
@@ -51,6 +53,7 @@ function loadPostDraft(uid: number): SavedPostDraft | null {
       title: typeof data.title === "string" ? data.title : "",
       cover: typeof data.cover === "string" ? data.cover : "",
       description: typeof data.description === "string" ? data.description : "",
+      tags: typeof data.tags === "string" ? data.tags : "",
       body: typeof data.body === "string" ? data.body : "",
       publishAt: typeof data.publishAt === "string" ? data.publishAt : "",
     };
@@ -88,6 +91,7 @@ export default function PublishPost() {
   const [title, setTitle] = useState("");
   const [cover, setCover] = useState("");
   const [description, setDescription] = useState("");
+  const [tags, setTags] = useState("");
   const [body, setBody] = useState("");
   const [publishAt, setPublishAt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,6 +123,7 @@ export default function PublishPost() {
       setTitle(saved.title);
       setCover(saved.cover);
       setDescription(saved.description);
+      setTags(saved.tags);
       setBody(saved.body);
       setPublishAt(saved.publishAt);
       setDraftRestored(true);
@@ -127,6 +132,7 @@ export default function PublishPost() {
       setTitle("");
       setCover("");
       setDescription("");
+      setTags("");
       setBody("");
       setPublishAt("");
       setDraftRestored(false);
@@ -147,12 +153,12 @@ export default function PublishPost() {
     try {
       localStorage.setItem(
         draftKey(uid),
-        JSON.stringify({ type, title, cover, description, body, publishAt }),
+        JSON.stringify({ type, title, cover, description, tags, body, publishAt }),
       );
     } catch {
       // quota or private mode; publishing still works without local draft
     }
-  }, [editID, invalidEditID, current, draftReady, result, type, title, cover, description, body, publishAt]);
+  }, [editID, invalidEditID, current, draftReady, result, type, title, cover, description, tags, body, publishAt]);
 
   useEffect(() => {
     if (editorTab !== "preview" || !current) {
@@ -220,6 +226,7 @@ export default function PublishPost() {
         setBody(post.body_md);
         setCover(post.cover_url ?? "");
         setDescription(post.description ?? "");
+        setTags((post.tags ?? []).join(","));
         setPublishAt(post.publish_at ? toLocalInput(post.publish_at) : "");
         setLoadError("");
       })
@@ -252,6 +259,7 @@ export default function PublishPost() {
     setTitle("");
     setCover("");
     setDescription("");
+    setTags("");
     setBody("");
     setPublishAt("");
     setError("");
@@ -264,6 +272,7 @@ export default function PublishPost() {
     setTitle("");
     setCover("");
     setDescription("");
+    setTags("");
     setBody("");
     setPublishAt("");
     setError("");
@@ -295,6 +304,10 @@ export default function PublishPost() {
         body_md: body,
         cover_url: cover.trim(),
         description: description.trim(),
+        tags: tags
+          .split(/[,，]/)
+          .map((item) => item.trim())
+          .filter(Boolean),
       };
       if (!editID) payload.content_type = type;
       if (publishAt) payload.publish_at = new Date(publishAt).toISOString();
@@ -459,6 +472,17 @@ export default function PublishPost() {
                   placeholder="选填，列表页和分享时用"
                   rows={2}
                   maxLength={300}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="post-tags">标签</label>
+                <input
+                  id="post-tags"
+                  className="input"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  placeholder="用逗号分隔，最多 10 个"
+                  maxLength={240}
                 />
               </div>
               <div className="field">

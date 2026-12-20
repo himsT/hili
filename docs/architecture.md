@@ -75,7 +75,7 @@
 | danmaku | 画像 | 读公开、写按画像 | 本平台弹幕 |
 | trigger_rules | 画像 | 按画像 | CEL 条件与动作 |
 | audit_logs | 画像 | 按画像 | 与业务写入同事务 |
-| videos | 平台 | 无 | 覆盖值在行上，源值在快照 |
+| videos | 平台 | 无 | 覆盖值、标签数组在行上，源值在快照 |
 | source_snapshots | 平台 | 无 | JSON 原样保留，统计缺失为 null |
 | video_streams | 平台 | 无 | 指向本站代理，不指向源站 |
 | video_stats_daily | 平台 | 无 | 稿件统计的按天汇总 |

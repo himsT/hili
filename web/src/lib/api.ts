@@ -166,6 +166,7 @@ export type Video = {
   cover_url: string | null;
   description: string | null;
   author_name: string | null;
+  tags?: string[];
   source_platform: string | null;
   source_video_id: string | null;
   source_url: string | null;
@@ -484,6 +485,11 @@ export type InteractionGroup = {
   id: number;
   group_type: "favorite" | "follow" | "fan";
   name: string;
+  count: number;
+};
+
+export type TagCount = {
+  tag: string;
   count: number;
 };
 

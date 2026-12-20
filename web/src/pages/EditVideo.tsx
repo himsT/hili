@@ -13,6 +13,7 @@ type VideoDraft = {
   cover_url: string;
   description: string;
   author_name: string;
+  tags: string[];
   source_platform: string;
   source_title: string;
   source_cover_url: string;
@@ -25,6 +26,7 @@ type Fields = {
   cover: string;
   description: string;
   author: string;
+  tags: string;
 };
 
 function fieldsFrom(draft: VideoDraft): Fields {
@@ -33,6 +35,7 @@ function fieldsFrom(draft: VideoDraft): Fields {
     cover: draft.cover_url,
     description: draft.description,
     author: draft.author_name,
+    tags: (draft.tags ?? []).join(","),
   };
 }
 
@@ -41,7 +44,8 @@ function sameFields(a: Fields, b: Fields) {
     a.title === b.title &&
     a.cover === b.cover &&
     a.description === b.description &&
-    a.author === b.author
+    a.author === b.author &&
+    a.tags === b.tags
   );
 }
 
@@ -58,6 +62,7 @@ export default function EditVideo() {
   const [cover, setCover] = useState("");
   const [description, setDescription] = useState("");
   const [author, setAuthor] = useState("");
+  const [tags, setTags] = useState("");
   const [loading, setLoading] = useState(videoID !== null || invalidID);
   const [loadError, setLoadError] = useState("");
   const [loadTick, setLoadTick] = useState(0);
@@ -68,7 +73,7 @@ export default function EditVideo() {
   const submitBusy = useRef(false);
   useDocumentTitle(draft ? `编辑视频：${draft.title}` : "编辑视频信息");
 
-  const fields: Fields = { title, cover, description, author };
+  const fields: Fields = { title, cover, description, author, tags };
   const dirty = initial !== null && !sameFields(fields, initial);
 
   useEffect(() => {
@@ -109,6 +114,7 @@ export default function EditVideo() {
         setCover(loaded.cover);
         setDescription(loaded.description);
         setAuthor(loaded.author);
+        setTags(loaded.tags);
         setLoadError("");
         setError("");
         setSaved(false);
@@ -131,6 +137,7 @@ export default function EditVideo() {
     if (patch.cover !== undefined) setCover(patch.cover);
     if (patch.description !== undefined) setDescription(patch.description);
     if (patch.author !== undefined) setAuthor(patch.author);
+    if (patch.tags !== undefined) setTags(patch.tags);
     setSaved(false);
     setError("");
   }
@@ -183,6 +190,10 @@ export default function EditVideo() {
           cover_url: cover.trim(),
           description: description.trim(),
           author_name: author.trim(),
+          tags: tags
+            .split(/[,，]/)
+            .map((item) => item.trim())
+            .filter(Boolean),
         },
       });
       const next = data.video;
@@ -193,6 +204,7 @@ export default function EditVideo() {
       setCover(loaded.cover);
       setDescription(loaded.description);
       setAuthor(loaded.author);
+      setTags(loaded.tags);
       setSaved(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "保存失败，请稍后再试");
@@ -332,6 +344,17 @@ export default function EditVideo() {
                   onChange={(e) => updateFields({ author: e.target.value })}
                   maxLength={100}
                   placeholder="留空恢复源平台作者"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="edit-tags">标签</label>
+                <input
+                  id="edit-tags"
+                  className="input"
+                  value={tags}
+                  onChange={(e) => updateFields({ tags: e.target.value })}
+                  maxLength={240}
+                  placeholder="用逗号分隔，最多 10 个"
                 />
               </div>
               <div className="field">

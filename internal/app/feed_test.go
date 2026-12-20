@@ -145,11 +145,11 @@ func TestPopularFallbackOrder(t *testing.T) {
 		t.Fatalf("comment: %v", err)
 	}
 
-	chrono, err := a.publicVideos(ctx, 10, 0, "", "", uid, Blacklist{}, nil, false)
+	chrono, err := a.publicVideos(ctx, 10, 0, "", "", "", uid, Blacklist{}, nil, false)
 	if err != nil {
 		t.Fatalf("chrono feed: %v", err)
 	}
-	popular, err := a.publicVideos(ctx, 10, 0, "", "", uid, Blacklist{}, nil, true)
+	popular, err := a.publicVideos(ctx, 10, 0, "", "", "", uid, Blacklist{}, nil, true)
 	if err != nil {
 		t.Fatalf("popular feed: %v", err)
 	}

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request, type FeedVideo } from "../lib/api";
@@ -59,6 +59,9 @@ beforeEach(() => {
         ],
       });
     }
+    if (path.startsWith("/api/tags")) {
+      return Promise.resolve({ items: [{ tag: "go", count: 2 }] });
+    }
     return Promise.resolve({});
   });
 });
@@ -79,10 +82,29 @@ describe("Home page", () => {
     expect(continueLink.getAttribute("href")).toBe("/v/2?t=42");
 
     const paths = mockedRequest.mock.calls.map(([path]) => String(path));
-    expect(paths).toHaveLength(1);
-    expect(paths[0]).toContain("/api/videos?");
-    expect(paths[0]).toContain("include=continue");
+    const feedPaths = paths.filter((path) => path.startsWith("/api/videos?"));
+    expect(feedPaths).toHaveLength(1);
+    expect(feedPaths[0]).toContain("include=continue");
+    expect(paths).toContain("/api/tags?limit=12");
     expect(paths.some((path) => path.startsWith("/api/me/continue"))).toBe(false);
+  });
+
+  it("filters the feed by a hot tag", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Home />
+      </MemoryRouter>,
+    );
+    const chip = await screen.findByRole("button", { name: "#go" });
+    fireEvent.click(chip);
+    await waitFor(() =>
+      expect(
+        mockedRequest.mock.calls.some(
+          ([path]) => String(path).startsWith("/api/videos?") && String(path).includes("tag=go"),
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "标签 #go" })).toBeTruthy();
   });
 
   it("falls back to the popular heading when personalization is off", async () => {
@@ -105,7 +127,9 @@ describe("Home page", () => {
     expect(await screen.findByText("第一条稿件")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1, name: "搜索结果" })).toBeTruthy();
     expect(screen.queryByText("继续观看")).toBeNull();
-    const url = String(mockedRequest.mock.calls[0][0]);
+    const url = String(
+      mockedRequest.mock.calls.map(([path]) => String(path)).find((path) => path.startsWith("/api/videos?")) ?? "",
+    );
     expect(url).toContain("q=");
     expect(url).not.toContain("include=continue");
   });
