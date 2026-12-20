@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, request } from "../lib/api";
@@ -443,5 +443,261 @@ describe("Settings page", () => {
     renderPage();
     await waitFor(() => expect(document.querySelectorAll(".session-item")).toHaveLength(5));
     expect(document.querySelectorAll(".session-item")[4].textContent).toContain("当前");
+  });
+
+  it("shows retryable errors for settings lists instead of empty states", async () => {
+    const fails: Record<string, number> = { emojis: 1, triggers: 1, groups: 1, prefs: 1, keys: 1, sessions: 1, logs: 1 };
+    const failOnce = (key: string, message: string) => {
+      if ((fails[key] ?? 0) > 0) {
+        fails[key] -= 1;
+        return Promise.reject(new ApiError(503, "unavailable", message));
+      }
+      return null;
+    };
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/emojis") {
+        return failOnce("emojis", "表情离线") ?? Promise.resolve({
+          items: [{ id: 1, name: "wave", url: "https://cdn.example/wave.png", is_public: true, is_mine: true, owner_uid: 1 }],
+        });
+      }
+      if (path === "/api/me/triggers") {
+        return failOnce("triggers", "规则离线") ?? Promise.resolve({
+          items: [{ id: 1, name: "规则一", condition: 'action == "like"', action: "log", action_config: {}, enabled: true, video_id: null, last_fired: null, created_at: "2026-12-19T00:00:00Z" }],
+        });
+      }
+      if (path.startsWith("/api/me/groups")) {
+        return failOnce("groups", "分组离线") ?? Promise.resolve({
+          items: [{ id: 1, name: "稍后看", group_type: "favorite", count: 2, created_at: "2026-12-19T00:00:00Z" }],
+        });
+      }
+      if (path === "/api/me/not-interested") {
+        return failOnce("prefs", "偏好离线") ?? Promise.resolve({ count: 3 });
+      }
+      if (path === "/api/me/keys") {
+        return failOnce("keys", "密钥离线") ?? Promise.resolve({
+          keys: [{ slot: 1, present: true, note: "phone", created_at: "2026-12-19T00:00:00Z" }],
+        });
+      }
+      if (path === "/api/me/sessions") {
+        return failOnce("sessions", "设备离线") ?? Promise.resolve({
+          items: [{ id: "s1", user_agent: "Chrome/120", ip: "10.0.0.1", created_at: "2026-12-18T00:00:00Z", last_seen_at: "2026-12-19T00:00:00Z", current: true }],
+        });
+      }
+      if (path.startsWith("/api/logs")) {
+        return failOnce("logs", "日志离线") ?? Promise.resolve({
+          logs: [{ id: 1, action: "account.login", target_type: "account", target_id: 1, detail: {}, ip_address: "10.0.0.1", created_at: "2026-12-19T00:00:00Z" }],
+          total: 1,
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    renderPage();
+    for (const message of ["表情离线", "规则离线", "分组离线", "密钥离线", "设备离线", "日志离线"]) {
+      expect(await screen.findByText(message)).toBeTruthy();
+    }
+    expect(screen.getAllByText("暂时读不到").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("还没有分组。")).toBeNull();
+    expect(screen.queryByText("还没有规则。")).toBeNull();
+
+    const clickInlineRetry = (root: Element) => {
+      const button = root.querySelector<HTMLButtonElement>(".inline-error button");
+      expect(button).toBeTruthy();
+      fireEvent.click(button!);
+    };
+
+    clickInlineRetry(document.querySelector("#emoji")!);
+    expect(await screen.findByText(":wave:")).toBeTruthy();
+    clickInlineRetry(document.querySelector("#triggers")!);
+    expect(await screen.findByText("规则一")).toBeTruthy();
+    clickInlineRetry(document.querySelector("#groups")!);
+    expect(await screen.findByText("稍后看")).toBeTruthy();
+    fireEvent.click(within(document.querySelector("#privacy")!).getByRole("button", { name: /重试/ }));
+    await waitFor(() => expect(screen.getByText("3 条")).toBeTruthy());
+    clickInlineRetry(document.querySelector("#api")!);
+    expect(await screen.findByLabelText("第 1 把密钥备注")).toBeTruthy();
+    clickInlineRetry(document.querySelector("#account")!);
+    await waitFor(() => expect(document.querySelectorAll(".session-item")).toHaveLength(1));
+    clickInlineRetry(document.querySelector("#logs")!);
+    await waitFor(() => expect(document.querySelector("#logs .log-table td.action")?.textContent).toBe("登录"));
+    for (const message of ["表情离线", "规则离线", "分组离线", "密钥离线", "设备离线", "日志离线"]) {
+      expect(screen.queryByText(message)).toBeNull();
+    }
+  });
+
+  it("ignores a delayed triggers failure from the previous account", async () => {
+    const oldTriggers = deferred<{ items: unknown[] }>();
+    let oldCalls = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { token?: string }) => {
+      if (path === "/api/me/triggers") {
+        if (opts?.token === "token-a") {
+          oldCalls += 1;
+          return oldTriggers.promise;
+        }
+        return Promise.resolve({
+          items: [{ id: 2, name: "新账号规则", condition: "true", action: "log", action_config: {}, enabled: true, video_id: null, last_fired: null, created_at: "2026-12-19T00:00:00Z" }],
+        });
+      }
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path === "/api/me/keys") return Promise.resolve({ keys: [] });
+      if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+      if (path === "/api/me/sessions") return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+    const view = renderPage();
+    await waitFor(() => expect(oldCalls).toBe(1));
+    session.current = {
+      token: "token-b",
+      account: { uid: 2, username: "bob", global_settings: {} },
+      profiles: [],
+      default_profile_id: "p2",
+    };
+    view.rerender(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Settings />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("新账号规则")).toBeTruthy();
+    oldTriggers.reject(new ApiError(503, "unavailable", "旧账号规则读取失败"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText("旧账号规则读取失败")).toBeNull();
+    expect(screen.getByText("新账号规则")).toBeTruthy();
+  });
+
+  it("marks unsaved inline settings, restores drafts and warns before unload", () => {
+    session.current = {
+      token: "token-a",
+      account: {
+        uid: 1,
+        username: "alice",
+        email: "alice@example.com",
+        location_city: "杭州",
+        avatar_url: "",
+        bio: "旧简介",
+        space_settings: { upper_bg: "#eef3f8", lower_bg: "#fafcff", overall_bg: "", custom_css: "" },
+        global_settings: {
+          blacklist_users: ["spam"],
+          blacklist_keywords: ["剧透"],
+          blacklist_domains: [],
+          danmaku_block_words: ["广告"],
+        },
+      },
+      profiles: [],
+      default_profile_id: "p1",
+    };
+    renderPage();
+    expect(screen.queryAllByText("未保存")).toHaveLength(0);
+    const spaceSave = screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement;
+    expect(spaceSave.disabled).toBe(true);
+
+    const nameInput = screen.getByLabelText("账号名") as HTMLInputElement;
+    const nameForm = nameInput.closest("form") as HTMLFormElement;
+    const nameSave = within(nameForm).getByRole("button", { name: "保存" }) as HTMLButtonElement;
+    expect(nameSave.disabled).toBe(true);
+    fireEvent.change(nameInput, { target: { value: "alice2" } });
+    expect(document.querySelectorAll("#account .tag-dirty")).toHaveLength(1);
+    expect(nameSave.disabled).toBe(false);
+    const before = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(before)).toBe(false);
+    expect(before.defaultPrevented).toBe(true);
+    fireEvent.click(within(nameForm).getByRole("button", { name: "还原" }));
+    expect(nameInput.value).toBe("alice");
+    expect(nameSave.disabled).toBe(true);
+    expect(screen.queryAllByText("未保存")).toHaveLength(0);
+    const restored = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(restored)).toBe(true);
+    expect(restored.defaultPrevented).toBe(false);
+
+    const bioInput = screen.getByLabelText("空间简介") as HTMLTextAreaElement;
+    fireEvent.change(bioInput, { target: { value: "新简介" } });
+    expect(spaceSave.disabled).toBe(false);
+    expect(document.querySelectorAll("#space .tag-dirty")).toHaveLength(1);
+    fireEvent.click(within(document.querySelector("#space form")!).getByRole("button", { name: "还原" }));
+    expect(bioInput.value).toBe("旧简介");
+    expect(spaceSave.disabled).toBe(true);
+
+    const emailInput = screen.getByLabelText("邮箱") as HTMLInputElement;
+    const emailForm = emailInput.closest("form") as HTMLFormElement;
+    fireEvent.change(emailInput, { target: { value: "new@example.com" } });
+    expect(document.querySelectorAll("#account .tag-dirty")).toHaveLength(1);
+    expect(within(emailForm).getByRole("button", { name: "保存邮箱" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(within(emailForm).getByRole("button", { name: "还原" }));
+    expect(emailInput.value).toBe("alice@example.com");
+
+    const locationInput = screen.getByLabelText("位置") as HTMLInputElement;
+    const locationForm = locationInput.closest("form") as HTMLFormElement;
+    fireEvent.change(locationInput, { target: { value: "上海" } });
+    expect(within(locationForm).getByRole("button", { name: "保存" }).hasAttribute("disabled")).toBe(false);
+    fireEvent.click(within(locationForm).getByRole("button", { name: "还原" }));
+    expect(locationInput.value).toBe("杭州");
+
+    const blocked = screen.getByLabelText("屏蔽用户") as HTMLTextAreaElement;
+    const blacklistSave = screen.getByRole("button", { name: "保存黑名单" }) as HTMLButtonElement;
+    expect(blacklistSave.disabled).toBe(true);
+    fireEvent.change(blocked, { target: { value: "spam\nabuse" } });
+    expect(blacklistSave.disabled).toBe(false);
+    expect(document.querySelectorAll("#privacy .tag-dirty")).toHaveLength(1);
+    fireEvent.click(within(document.querySelector("#privacy")!).getByRole("button", { name: "还原" }));
+    expect(blocked.value).toBe("spam");
+    expect(blacklistSave.disabled).toBe(true);
+
+    const words = screen.getByLabelText("弹幕屏蔽词") as HTMLTextAreaElement;
+    const wordsForm = words.closest("form") as HTMLFormElement;
+    const wordsSave = within(wordsForm).getByRole("button", { name: "保存屏蔽词" }) as HTMLButtonElement;
+    expect(wordsSave.disabled).toBe(true);
+    fireEvent.change(words, { target: { value: "广告\n引战" } });
+    expect(wordsSave.disabled).toBe(false);
+    fireEvent.click(within(wordsForm).getByRole("button", { name: "还原" }));
+    expect(words.value).toBe("广告");
+    expect(wordsSave.disabled).toBe(true);
+    expect(screen.queryAllByText("未保存")).toHaveLength(0);
+  });
+
+  it("clears inline setting drafts after switching accounts", async () => {
+    session.current = {
+      token: "token-a",
+      account: {
+        uid: 1,
+        username: "alice",
+        email: "alice@example.com",
+        location_city: "杭州",
+        avatar_url: "",
+        bio: "旧简介",
+        space_settings: {},
+        global_settings: {},
+      },
+      profiles: [],
+      default_profile_id: "p1",
+    };
+    const view = renderPage();
+    fireEvent.change(screen.getByLabelText("账号名"), { target: { value: "alice2" } });
+    fireEvent.change(screen.getByLabelText("空间简介"), { target: { value: "草稿" } });
+    expect(screen.getAllByText("未保存").length).toBeGreaterThan(0);
+
+    session.current = {
+      token: "token-b",
+      account: {
+        uid: 2,
+        username: "bob",
+        email: null,
+        location_city: null,
+        avatar_url: null,
+        bio: null,
+        space_settings: {},
+        global_settings: {},
+      },
+      profiles: [],
+      default_profile_id: "p2",
+    };
+    view.rerender(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Settings />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect((screen.getByLabelText("账号名") as HTMLInputElement).value).toBe("bob"));
+    expect((screen.getByLabelText("空间简介") as HTMLTextAreaElement).value).toBe("");
+    expect(screen.queryAllByText("未保存")).toHaveLength(0);
   });
 });

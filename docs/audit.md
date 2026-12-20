@@ -4,6 +4,9 @@
 
 ## 这一轮修掉
 
+- **设置页的次级列表读取失败后静默吞掉错误，界面显示成“还没有规则/还没有分组/0 条”。** `Settings.tsx` 为表情、触发规则、分组、不感兴趣计数、密钥、登录设备和日志分别增加 loading/error 状态、请求号与账号/画像校验；失败时在对应分组显示统一 `InlineError`（或“暂时读不到 + 重试”），空列表文案只在非加载且无错误时出现，重试期间按钮禁用，旧账号迟到的拒绝不会覆盖新账号。`Settings.test.tsx` 新增七类列表失败→重试恢复、错误清除，以及旧账号 triggers 迟到失败隔离两项回归（文件共 16 项）。
+- **设置页六个内联表单改了内容没有“未保存”提示，离开页面直接丢改动，也没法统一还原。** 账号名、邮箱、位置、空间、黑名单和弹幕屏蔽词的状态初始值直接取当前账号，分别计算 dirty（列表按去空行/trim 归一化比较）；改动后标签旁出现“未保存”红字小标签，保存按钮只在 dirty 且通过原有校验时可用，六组表单统一提供“还原”，任意一组 dirty 时注册 `beforeunload` 提醒，保存成功后按服务端返回值归一化并清除 dirty，切换账号重置全部草稿。`Settings.test.tsx` 新增 dirty/还原/禁用/beforeunload 注册与卸载、切换账号清除草稿两项回归；`tsc --noEmit` 通过。Chrome 1440/390 实测空间简介和黑名单草稿出现“未保存”标签、启用保存、触发 `beforeunload` 取消，点击还原后恢复禁用与无未保存标签，移动端标签在视口内且无横向溢出。
+
 - **首屏要等主 JS 下载、执行和会话接口返回后才出现第一块内容。** `index.html` 的 `#root` 现在内置与 `App.tsx` `Boot` 同结构、同 CSS 的白底骨架（侧栏、顶栏、标题区、4 张卡片和可见“正在载入”，`role="status"`），CSS 到位即可出画，React 接管后无缝替换。Chrome 拦截主 bundle 延迟 1.1s 实测 FCP 188ms（此前只有空白），接管后无控制台错误且首页只有一个 `h1`。
 - **主 JS 下载期间会话和首页数据请求完全没有开始。** 新增 `public/boot.js`（HTML 中排在 module 入口之后，解析阶段执行），读取本机当前账号/画像后并行预取 `/api/site`、`/api/me`、首页首屏 feed（登录时带 `include=continue`）或 `/v/:id` 详情；`lib/api.ts` 只在 GET、无 body、未显式设置 `cache` 且 path/token/profile 精确匹配时消费一次预取响应，不匹配自动回退 `fetch`，401 处理逻辑原样复用。服务端为 `/boot.js` 加静态路由、gzip 和 `public, max-age=300`，仍在 CSP `script-src 'self'` 内。Chrome 确认各预取接口只请求一次；慢网模拟（150ms RTT、1.6Mbps、4x CPU）首个 API 从约 1.8s 提前到约 0.8–0.9s；`api.test.ts` 新增消费/回退/不消费缓存选项回归，Go e2e 加 `/boot.js` 检查。
 - **懒加载页面深链仍要等主包执行后才开始下载路由 chunk。** 开启 Vite `manifest: true`，新增 `internal/api/assets.go` 在服务端读取 `.vite/manifest.json`，按 URL 匹配懒加载页面模块，递归收集静态依赖并在 HTML head 注入 `<link rel="modulepreload" crossorigin>` 与路由 CSS（跳过入口本身和入口已含 CSS，过滤危险路径）；`main.tsx` 启动时也按 `location.pathname` 提前 import 当前路由 chunk，`/messages/:id` 纳入预取映射。`assets_test.go` 覆盖路由表、递归依赖、去重、入口跳过和 manifest 解析；Chrome `/v/1` HTML 含 Watch 及 7 个依赖的 preload，Watch chunk 请求从约 149ms 提前到约 37ms 与主包并行。
@@ -16,7 +19,7 @@
 - **通知“全部已读”失败时完全静默。** `Notifications.tsx` 的 `readAll` 失败改为 `role=alert` 错误 toast 并保留未读，新增同步 `readAllBusy` ref 阻止同一帧重复提交；`Notifications.test.tsx` 新增失败 toast、未读保留和按钮恢复回归。
 - **首页没有 `h1`，文档大纲从 `h2` 开始。** `feed-title` 改为主标题 `h1`（搜索结果/最新发布/热门），继续观看仍为 `h2`；`Home.test.tsx` 断言两级标题。
 
-前端全量测试 32 文件 116 项通过（`vitest run --maxWorkers=2`），`tsc --noEmit`、`check-images`、`check-contrast` 通过；`go vet ./...` 通过，Go 全量测试通过（本机 PGlite 超级用户无法验证 RLS，运行 `go test ./... -p 1 -skip TestProfileIsolation`，RLS 由 CI Postgres 18 覆盖）。
+前端全量测试 32 文件 120 项通过（`vitest run --maxWorkers=2`），`tsc --noEmit`、`check-images`、`check-contrast` 通过；`go vet ./...` 通过，Go 全量测试通过（本机 PGlite 超级用户无法验证 RLS，运行 `go test ./... -p 1 -skip TestProfileIsolation`，RLS 由 CI Postgres 18 覆盖）。
 
 
 - **后台设置页读取失败后仍显示一整页空输入框，用户看不出加载失败还可能把空值保存回去。** 原来初次加载只显示“正在读取配置”，失败后在底部红字提示但表单已经可编辑；保存错误也只挤在底部保存条。现在首次读取显示 6 行设置骨架和索引/统计条占位（`role="status"` 名称“正在读取全站配置”），读取失败整块替换成带原因的 `LoadError`，只保留“重试 / 返回后台”，不会露出空表单；成功读取后的刷新失败才在顶部显示行内错误并保留当前值。`AdminSettings.test.tsx` 新增骨架、失败重试和保存失败保留编辑断言。

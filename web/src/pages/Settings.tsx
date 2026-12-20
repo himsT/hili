@@ -25,6 +25,7 @@ import {
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CopyButton, ErrorLine, Modal, PasswordInput, useToast } from "../components/ui";
+import { InlineError } from "../components/Feedback";
 import { SpaceThemePicker } from "../components/SpaceThemePicker";
 import {
   backgroundStyle,
@@ -230,6 +231,20 @@ function normalizeSearchText(value: string) {
   return value.replace(/\s+/g, " ").trim();
 }
 
+function linesFromSetting(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string").join("\n")
+    : "";
+}
+
+function normalizedLines(value: string) {
+  return value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
 function collectSettingEntries(root: HTMLElement | null): SettingEntry[] {
   if (!root) return [];
   const entries: SettingEntry[] = [];
@@ -318,6 +333,9 @@ export default function Settings() {
   const location = useLocation();
   useDocumentTitle("设置");
 
+  const initialAccount = current?.account;
+  const initialGlobal = (initialAccount?.global_settings ?? {}) as Record<string, unknown>;
+  const initialSpace = (initialAccount?.space_settings ?? {}) as Record<string, unknown>;
   const [active, setActive] = useState<SectionId>("account");
   const settingsIndexRef = useRef<HTMLElement>(null);
   const settingsRootRef = useRef<HTMLDivElement>(null);
@@ -349,6 +367,8 @@ export default function Settings() {
   const [profileError, setProfileError] = useState("");
 
   const [keys, setKeys] = useState<APIKeyInfo[]>([]);
+  const [keysLoading, setKeysLoading] = useState(false);
+  const [keysError, setKeysError] = useState("");
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [keyReveal, setKeyReveal] = useState<{ slot: number; key: string } | null>(null);
   const [busySlot, setBusySlot] = useState(0);
@@ -358,48 +378,59 @@ export default function Settings() {
   const [logPage, setLogPage] = useState(1);
   const [logAction, setLogAction] = useState("");
   const [logsBusy, setLogsBusy] = useState(false);
+  const [logsError, setLogsError] = useState("");
 
-  const [blacklistUsers, setBlacklistUsers] = useState("");
-  const [blacklistKeywords, setBlacklistKeywords] = useState("");
-  const [blacklistDomains, setBlacklistDomains] = useState("");
+  const [blacklistUsers, setBlacklistUsers] = useState(() => linesFromSetting(initialGlobal.blacklist_users));
+  const [blacklistKeywords, setBlacklistKeywords] = useState(() => linesFromSetting(initialGlobal.blacklist_keywords));
+  const [blacklistDomains, setBlacklistDomains] = useState(() => linesFromSetting(initialGlobal.blacklist_domains));
   const [savingBlacklist, setSavingBlacklist] = useState(false);
-  const [danmakuBlockWords, setDanmakuBlockWords] = useState("");
+  const [danmakuBlockWords, setDanmakuBlockWords] = useState(() => linesFromSetting(initialGlobal.danmaku_block_words));
   const [savingDanmakuWords, setSavingDanmakuWords] = useState(false);
-  const [avatar, setAvatar] = useState("");
-  const [locationCity, setLocationCity] = useState("");
+  const [avatar, setAvatar] = useState(() => initialAccount?.avatar_url ?? "");
+  const [locationCity, setLocationCity] = useState(() => initialAccount?.location_city ?? "");
   const [savingLocation, setSavingLocation] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => initialAccount?.email ?? "");
   const [emailPassword, setEmailPassword] = useState("");
   const [emailError, setEmailError] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
   const [sendingVerify, setSendingVerify] = useState(false);
   const [loginSessions, setLoginSessions] = useState<LoginSession[]>([]);
   const [sessionsError, setSessionsError] = useState("");
+  const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsBusy, setSessionsBusy] = useState(false);
   const [showAllSessions, setShowAllSessions] = useState(false);
   const [triggers, setTriggers] = useState<TriggerRule[]>([]);
+  const [triggersLoading, setTriggersLoading] = useState(false);
+  const [triggersError, setTriggersError] = useState("");
   const [triggerName, setTriggerName] = useState("");
   const [triggerCondition, setTriggerCondition] = useState('action == "like" && likes >= 0');
   const [triggerAction, setTriggerAction] = useState<"log" | "notify">("log");
   const [triggerError, setTriggerError] = useState("");
   const [triggerBusy, setTriggerBusy] = useState(false);
-  const [bio, setBio] = useState("");
-  const [upperBg, setUpperBg] = useState("");
-  const [lowerBg, setLowerBg] = useState("");
-  const [overallBg, setOverallBg] = useState("");
-  const [customCss, setCustomCss] = useState("");
+  const [bio, setBio] = useState(() => initialAccount?.bio ?? "");
+  const [upperBg, setUpperBg] = useState(() => (typeof initialSpace.upper_bg === "string" ? initialSpace.upper_bg : ""));
+  const [lowerBg, setLowerBg] = useState(() => (typeof initialSpace.lower_bg === "string" ? initialSpace.lower_bg : ""));
+  const [overallBg, setOverallBg] = useState(() => (typeof initialSpace.overall_bg === "string" ? initialSpace.overall_bg : ""));
+  const [customCss, setCustomCss] = useState(() => (typeof initialSpace.custom_css === "string" ? initialSpace.custom_css : ""));
   const [savingSpace, setSavingSpace] = useState(false);
   const [emojis, setEmojis] = useState<Emoji[]>([]);
+  const [emojisLoading, setEmojisLoading] = useState(false);
+  const [emojisError, setEmojisError] = useState("");
   const [emojiName, setEmojiName] = useState("");
   const [emojiURL, setEmojiURL] = useState("");
   const [emojiPublic, setEmojiPublic] = useState(true);
   const [emojiBusy, setEmojiBusy] = useState(false);
   const [emojiError, setEmojiError] = useState("");
   const [notInterestedCount, setNotInterestedCount] = useState(0);
+  const [notInterestedLoading, setNotInterestedLoading] = useState(false);
+  const [notInterestedError, setNotInterestedError] = useState("");
   const [clearingPrefs, setClearingPrefs] = useState(false);
   const [groupType, setGroupType] = useState<"favorite" | "follow">("favorite");
   const groupTypeRef = useRef<"favorite" | "follow">("favorite");
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
+  const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groupsError, setGroupsError] = useState("");
+  const [groupsRetry, setGroupsRetry] = useState(0);
   const [groupName, setGroupName] = useState("");
   const [groupBusy, setGroupBusy] = useState(false);
   const [groupError, setGroupError] = useState("");
@@ -416,6 +447,8 @@ export default function Settings() {
   const triggersRequest = useRef(0);
   const sessionsRequest = useRef(0);
   const groupsRequest = useRef(0);
+  const emojisRequest = useRef(0);
+  const notInterestedRequest = useRef(0);
   const patchGeneration = useRef(0);
   const accountUIDRef = useRef(current?.account.uid ?? 0);
   accountUIDRef.current = current?.account.uid ?? 0;
@@ -507,7 +540,20 @@ export default function Settings() {
     setShowAllSessions(false);
     setTriggers([]);
     setEmojis([]);
+    setEmojisLoading(false);
+    setEmojisError("");
     setNotInterestedCount(0);
+    setNotInterestedLoading(false);
+    setNotInterestedError("");
+    setTriggersLoading(false);
+    setTriggersError("");
+    setGroupsLoading(false);
+    setGroupsError("");
+    setGroupsRetry(0);
+    setKeysLoading(false);
+    setKeysError("");
+    setLogsError("");
+    setSessionsLoading(false);
     patchQueue.current = {};
     patchGeneration.current += 1;
     patchPromise.current = null;
@@ -525,37 +571,72 @@ export default function Settings() {
     setCustomCss(typeof s.custom_css === "string" ? s.custom_css : "");
   }, [current]);
 
-  useEffect(() => {
+  const loadNotInterested = useCallback(async () => {
     if (!current) return;
-    let alive = true;
-    request<{ count: number }>("/api/me/not-interested", { token: current.token, profileId })
-      .then((data) => {
-        if (alive) setNotInterestedCount(data.count ?? 0);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
+    const uid = current.account.uid;
+    if (!sameView(uid, profileId)) return;
+    const requestID = ++notInterestedRequest.current;
+    setNotInterestedLoading(true);
+    try {
+      const data = await request<{ count: number }>("/api/me/not-interested", {
+        token: current.token,
+        profileId,
+      });
+      if (!sameView(uid, profileId) || requestID !== notInterestedRequest.current) return;
+      setNotInterestedCount(data.count ?? 0);
+      setNotInterestedError("");
+    } catch (err) {
+      if (sameView(uid, profileId) && requestID === notInterestedRequest.current) {
+        setNotInterestedError(err instanceof ApiError ? err.message : "读取不感兴趣记录失败");
+      }
+    } finally {
+      if (sameView(uid, profileId) && requestID === notInterestedRequest.current) {
+        setNotInterestedLoading(false);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, profileId]);
 
   useEffect(() => {
+    void loadNotInterested();
+  }, [loadNotInterested]);
+
+  const loadEmojis = useCallback(async () => {
     if (!current) return;
-    let alive = true;
-    request<{ items: Emoji[] }>("/api/emojis", { token: current.token, profileId })
-      .then((data) => {
-        if (alive) setEmojis(data.items ?? []);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
+    const uid = current.account.uid;
+    if (!sameView(uid, profileId)) return;
+    const requestID = ++emojisRequest.current;
+    setEmojisLoading(true);
+    try {
+      const data = await request<{ items: Emoji[] }>("/api/emojis", {
+        token: current.token,
+        profileId,
+      });
+      if (!sameView(uid, profileId) || requestID !== emojisRequest.current) return;
+      setEmojis(data.items ?? []);
+      setEmojisError("");
+    } catch (err) {
+      if (sameView(uid, profileId) && requestID === emojisRequest.current) {
+        setEmojisError(err instanceof ApiError ? err.message : "读取表情失败");
+      }
+    } finally {
+      if (sameView(uid, profileId) && requestID === emojisRequest.current) {
+        setEmojisLoading(false);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, profileId]);
+
+  useEffect(() => {
+    void loadEmojis();
+  }, [loadEmojis]);
 
   useEffect(() => {
     if (!current) return;
     const requestID = ++groupsRequest.current;
     const uid = current.account.uid;
     let alive = true;
+    setGroupsLoading(true);
     request<{ items: InteractionGroup[] }>(`/api/me/groups?type=${groupType}`, {
       token: current.token,
       profileId,
@@ -563,13 +644,24 @@ export default function Settings() {
       .then((data) => {
         if (alive && requestID === groupsRequest.current && sameView(uid, profileId)) {
           setGroups(data.items ?? []);
+          setGroupsError("");
         }
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (alive && requestID === groupsRequest.current && sameView(uid, profileId)) {
+          setGroupsError(err instanceof ApiError ? err.message : "读取分组失败");
+        }
+      })
+      .finally(() => {
+        if (alive && requestID === groupsRequest.current && sameView(uid, profileId)) {
+          setGroupsLoading(false);
+        }
+      });
     return () => {
       alive = false;
     };
-  }, [current, profileId, groupType]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, profileId, groupType, groupsRetry]);
 
   useEffect(() => {
     if (!current || savedUid.current === current.account.uid) return;
@@ -683,6 +775,7 @@ export default function Settings() {
     const uid = current.account.uid;
     if (!sameView(uid, profileId)) return;
     const requestID = ++keysRequest.current;
+    setKeysLoading(true);
     try {
       const data = await request<{ keys: APIKeyInfo[] }>("/api/me/keys", {
         token: current.token,
@@ -695,13 +788,18 @@ export default function Settings() {
         next[k.slot] = k.note ?? "";
       });
       setNotes(next);
+      setKeysError("");
     } catch (err) {
       if (sameView(uid, profileId) && requestID === keysRequest.current) {
-        toast.showError(err instanceof ApiError ? err.message : "读取密钥失败");
+        setKeysError(err instanceof ApiError ? err.message : "读取密钥失败");
+      }
+    } finally {
+      if (sameView(uid, profileId) && requestID === keysRequest.current) {
+        setKeysLoading(false);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, profileId, toast]);
+  }, [current, profileId]);
 
   useEffect(() => {
     loadKeys();
@@ -728,9 +826,10 @@ export default function Settings() {
         setLogs(data.logs);
         setLogTotal(data.total);
         setLogPage(page);
+        setLogsError("");
       } catch (err) {
         if (sameView(uid, profileId) && requestID === logsRequest.current) {
-          toast.showError(err instanceof ApiError ? err.message : "读取日志失败");
+          setLogsError(err instanceof ApiError ? err.message : "读取日志失败");
         }
       } finally {
         if (sameView(uid, profileId) && requestID === logsRequest.current) {
@@ -738,7 +837,7 @@ export default function Settings() {
         }
       }
     },
-    [current, profileId, toast],
+    [current, profileId],
   );
 
   useEffect(() => {
@@ -750,6 +849,7 @@ export default function Settings() {
     const uid = current.account.uid;
     if (!sameView(uid, profileId)) return;
     const requestID = ++triggersRequest.current;
+    setTriggersLoading(true);
     try {
       const data = await request<{ items: TriggerRule[] }>("/api/me/triggers", {
         token: current.token,
@@ -757,8 +857,15 @@ export default function Settings() {
       });
       if (!sameView(uid, profileId) || requestID !== triggersRequest.current) return;
       setTriggers(data.items ?? []);
-    } catch {
-      // leave the previous list in place
+      setTriggersError("");
+    } catch (err) {
+      if (sameView(uid, profileId) && requestID === triggersRequest.current) {
+        setTriggersError(err instanceof ApiError ? err.message : "读取触发规则失败");
+      }
+    } finally {
+      if (sameView(uid, profileId) && requestID === triggersRequest.current) {
+        setTriggersLoading(false);
+      }
     }
   }, [current, profileId]);
 
@@ -771,6 +878,7 @@ export default function Settings() {
     const uid = current.account.uid;
     if (!sameView(uid, profileId)) return;
     const requestID = ++sessionsRequest.current;
+    setSessionsLoading(true);
     try {
       const data = await request<{ items: LoginSession[] }>("/api/me/sessions", {
         token: current.token,
@@ -783,12 +891,55 @@ export default function Settings() {
       if (sameView(uid, profileId) && requestID === sessionsRequest.current) {
         setSessionsError(err instanceof ApiError ? err.message : "读取登录设备失败");
       }
+    } finally {
+      if (sameView(uid, profileId) && requestID === sessionsRequest.current) {
+        setSessionsLoading(false);
+      }
     }
   }, [current, profileId]);
 
   useEffect(() => {
     loadLoginSessions();
   }, [loadLoginSessions]);
+
+  const dirtyAccount = current?.account;
+  const savedGlobal = (dirtyAccount?.global_settings ?? {}) as Record<string, unknown>;
+  const savedSpace = (dirtyAccount?.space_settings ?? {}) as Record<string, unknown>;
+  const usernameDirty = Boolean(dirtyAccount) && username.trim() !== (dirtyAccount?.username ?? "");
+  const emailDirty =
+    Boolean(dirtyAccount) &&
+    (email.trim() !== (dirtyAccount?.email ?? "") || emailPassword.length > 0);
+  const locationDirty =
+    Boolean(dirtyAccount) && locationCity.trim() !== (dirtyAccount?.location_city ?? "");
+  const savedSpaceText = (key: string) => (typeof savedSpace[key] === "string" ? (savedSpace[key] as string) : "");
+  const spaceDirty =
+    Boolean(dirtyAccount) &&
+    (avatar.trim() !== (dirtyAccount?.avatar_url ?? "") ||
+      bio.trim() !== (dirtyAccount?.bio ?? "") ||
+      upperBg.trim() !== savedSpaceText("upper_bg") ||
+      lowerBg.trim() !== savedSpaceText("lower_bg") ||
+      overallBg.trim() !== savedSpaceText("overall_bg") ||
+      customCss.trim() !== savedSpaceText("custom_css"));
+  const blacklistDirty =
+    Boolean(dirtyAccount) &&
+    (normalizedLines(blacklistUsers) !== normalizedLines(linesFromSetting(savedGlobal.blacklist_users)) ||
+      normalizedLines(blacklistKeywords) !== normalizedLines(linesFromSetting(savedGlobal.blacklist_keywords)) ||
+      normalizedLines(blacklistDomains) !== normalizedLines(linesFromSetting(savedGlobal.blacklist_domains)));
+  const danmakuWordsDirty =
+    Boolean(dirtyAccount) &&
+    normalizedLines(danmakuBlockWords) !== normalizedLines(linesFromSetting(savedGlobal.danmaku_block_words));
+  const hasUnsavedSettings =
+    usernameDirty || emailDirty || locationDirty || spaceDirty || blacklistDirty || danmakuWordsDirty;
+
+  useEffect(() => {
+    if (!hasUnsavedSettings) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsavedSettings]);
 
   if (!current) return null;
   const account = current.account;
@@ -798,6 +949,7 @@ export default function Settings() {
 
   async function saveUsername(e: FormEvent) {
     e.preventDefault();
+    if (!usernameDirty) return;
     const uid = account.uid;
     setNameError("");
     setSavingName(true);
@@ -810,6 +962,7 @@ export default function Settings() {
       });
       if (!sameView(uid, profileId)) return;
       setAccount(data.account);
+      setUsername(data.account.username);
       toast.show("账号名已更新");
     } catch (err) {
       if (sameView(uid, profileId)) {
@@ -822,6 +975,7 @@ export default function Settings() {
 
   async function saveEmail(e: FormEvent) {
     e.preventDefault();
+    if (!emailDirty) return;
     const uid = account.uid;
     setEmailError("");
     if (!email.trim() || !emailPassword) {
@@ -838,6 +992,7 @@ export default function Settings() {
       });
       if (!sameView(uid, profileId)) return;
       setAccount(data.account);
+      setEmail(data.account.email ?? "");
       setEmailPassword("");
       toast.show(
         site?.email_verification_enabled ? "邮箱已更新，验证邮件已发出" : "邮箱已更新",
@@ -849,6 +1004,39 @@ export default function Settings() {
     } finally {
       setSavingEmail(false);
     }
+  }
+
+  function resetEmailForm() {
+    setEmail(account.email ?? "");
+    setEmailPassword("");
+    setEmailError("");
+  }
+
+  function resetLocationForm() {
+    setLocationCity(account.location_city ?? "");
+  }
+
+  function resetSpaceForm() {
+    setAvatar(account.avatar_url ?? "");
+    setBio(account.bio ?? "");
+    const saved = (account.space_settings ?? {}) as Record<string, unknown>;
+    setUpperBg(typeof saved.upper_bg === "string" ? saved.upper_bg : "");
+    setLowerBg(typeof saved.lower_bg === "string" ? saved.lower_bg : "");
+    setOverallBg(typeof saved.overall_bg === "string" ? saved.overall_bg : "");
+    setCustomCss(typeof saved.custom_css === "string" ? saved.custom_css : "");
+    setSpaceError("");
+  }
+
+  function resetBlacklistForm() {
+    const saved = (account.global_settings ?? {}) as Record<string, unknown>;
+    setBlacklistUsers(linesFromSetting(saved.blacklist_users));
+    setBlacklistKeywords(linesFromSetting(saved.blacklist_keywords));
+    setBlacklistDomains(linesFromSetting(saved.blacklist_domains));
+  }
+
+  function resetDanmakuWords() {
+    const saved = (account.global_settings ?? {}) as Record<string, unknown>;
+    setDanmakuBlockWords(linesFromSetting(saved.danmaku_block_words));
   }
 
   async function resendVerification() {
@@ -1159,7 +1347,7 @@ export default function Settings() {
 
   async function saveLocation(e: FormEvent) {
     e.preventDefault();
-    if (!current) return;
+    if (!current || !locationDirty) return;
     const uid = current.account.uid;
     setSavingLocation(true);
     try {
@@ -1171,6 +1359,7 @@ export default function Settings() {
       });
       if (!sameView(uid, profileId)) return;
       setAccount(data.account);
+      setLocationCity(data.account.location_city ?? "");
       toast.show("位置已保存");
     } catch (err) {
       if (sameView(uid, profileId)) {
@@ -1191,6 +1380,7 @@ export default function Settings() {
       setSpaceError("背景格式不支持：用 #色值、rgb()/hsl() 或 http(s) 图片链接");
       return;
     }
+    if (!spaceDirty) return;
     const uid = account.uid;
     setSpaceError("");
     setSavingSpace(true);
@@ -1212,6 +1402,13 @@ export default function Settings() {
       });
       if (!sameView(uid, profileId)) return;
       setAccount(data.account);
+      setAvatar(data.account.avatar_url ?? "");
+      setBio(data.account.bio ?? "");
+      const saved = (data.account.space_settings ?? {}) as Record<string, unknown>;
+      setUpperBg(typeof saved.upper_bg === "string" ? saved.upper_bg : "");
+      setLowerBg(typeof saved.lower_bg === "string" ? saved.lower_bg : "");
+      setOverallBg(typeof saved.overall_bg === "string" ? saved.overall_bg : "");
+      setCustomCss(typeof saved.custom_css === "string" ? saved.custom_css : "");
       toast.show("空间已保存");
     } catch (err) {
       if (sameView(uid, profileId)) {
@@ -1241,6 +1438,7 @@ export default function Settings() {
       });
       if (!sameView(uid, profileId)) return;
       setEmojis((prev) => [data.emoji, ...prev]);
+      setEmojisError("");
       setEmojiName("");
       setEmojiURL("");
       toast.show("表情已添加");
@@ -1277,6 +1475,7 @@ export default function Settings() {
     const uid = current.account.uid;
     if (!sameView(uid, profileId) || groupTypeRef.current !== type) return;
     const requestID = ++groupsRequest.current;
+    setGroupsLoading(true);
     try {
       const data = await request<{ items: InteractionGroup[] }>(
         `/api/me/groups?type=${type}`,
@@ -1286,8 +1485,15 @@ export default function Settings() {
         return;
       }
       setGroups(data.items ?? []);
-    } catch {
-      // keep the previous list on failure
+      setGroupsError("");
+    } catch (err) {
+      if (sameView(uid, profileId) && groupTypeRef.current === type && requestID === groupsRequest.current) {
+        setGroupsError(err instanceof ApiError ? err.message : "读取分组失败");
+      }
+    } finally {
+      if (sameView(uid, profileId) && groupTypeRef.current === type && requestID === groupsRequest.current) {
+        setGroupsLoading(false);
+      }
     }
   }
 
@@ -1383,36 +1589,47 @@ export default function Settings() {
 
   async function saveDanmakuWords(e: FormEvent) {
     e.preventDefault();
-    if (!current) return;
+    if (!current || !danmakuWordsDirty) return;
+    const words = danmakuBlockWords
+      .split("\n")
+      .map((word) => word.trim())
+      .filter(Boolean);
     setSavingDanmakuWords(true);
-    const ok = await patchGlobal({
-      danmaku_block_words: danmakuBlockWords
-        .split("\n")
-        .map((word) => word.trim())
-        .filter(Boolean),
-    });
+    const ok = await patchGlobal({ danmaku_block_words: words });
     setSavingDanmakuWords(false);
-    if (ok) toast.show("弹幕屏蔽词已保存");
+    if (ok) {
+      setDanmakuBlockWords(words.join("\n"));
+      toast.show("弹幕屏蔽词已保存");
+    }
   }
 
   async function saveBlacklist() {
+    if (!blacklistDirty) return;
+    const users = blacklistUsers
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const keywords = blacklistKeywords
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const domains = blacklistDomains
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
     setSavingBlacklist(true);
     const ok = await patchGlobal({
-      blacklist_users: blacklistUsers
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      blacklist_keywords: blacklistKeywords
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      blacklist_domains: blacklistDomains
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean),
+      blacklist_users: users,
+      blacklist_keywords: keywords,
+      blacklist_domains: domains,
     });
     setSavingBlacklist(false);
-    if (ok) toast.show("黑名单已保存");
+    if (ok) {
+      setBlacklistUsers(users.join("\n"));
+      setBlacklistKeywords(keywords.join("\n"));
+      setBlacklistDomains(domains.join("\n"));
+      toast.show("黑名单已保存");
+    }
   }
 
   function scrollToSetting(el: HTMLElement | null, block: ScrollLogicalPosition) {
@@ -1722,7 +1939,10 @@ export default function Settings() {
 
             <div className="setting-row">
               <div>
-                <div className="label">账号名</div>
+                <div className="label">
+                  账号名
+                  {usernameDirty && <span className="tag tag-dirty">未保存</span>}
+                </div>
                 <p className="desc">每 7 天可改一次。</p>
               </div>
               <form className="control" onSubmit={saveUsername}>
@@ -1744,7 +1964,7 @@ export default function Settings() {
                   </button>
                   <button
                     className="btn"
-                    disabled={savingName || username.trim() === account.username}
+                    disabled={savingName || !usernameDirty}
                   >
                     {savingName ? "保存中" : "保存"}
                   </button>
@@ -1771,7 +1991,16 @@ export default function Settings() {
                 <p className="desc">撤销后该设备需要重新登录；修改密码也会让其他设备失效。</p>
               </div>
               <div className="control">
-                <ErrorLine>{sessionsError}</ErrorLine>
+                {sessionsError && (
+                  <InlineError
+                    message={sessionsError}
+                    onRetry={() => void loadLoginSessions()}
+                    busy={sessionsLoading}
+                  />
+                )}
+                {sessionsLoading && loginSessions.length === 0 && !sessionsError && (
+                  <p className="hint" role="status">正在读取登录设备…</p>
+                )}
                 <div className="session-list">
                   {visibleLoginSessions.map((item) => (
                     <div className="session-item" key={item.id}>
@@ -1823,7 +2052,10 @@ export default function Settings() {
 
             <div className="setting-row">
               <div>
-                <div className="label">邮箱</div>
+                <div className="label">
+                  邮箱
+                  {emailDirty && <span className="tag tag-dirty">未保存</span>}
+                </div>
                 <p className="desc">
                   用于验证和找回密码。
                   {account.email
@@ -1865,7 +2097,18 @@ export default function Settings() {
                       {sendingVerify ? "发送中" : "重发验证邮件"}
                     </button>
                   )}
-                  <button className="btn" disabled={savingEmail || !email.trim() || !emailPassword}>
+                  <button
+                    className="btn btn-quiet"
+                    type="button"
+                    onClick={resetEmailForm}
+                    disabled={!emailDirty || savingEmail}
+                  >
+                    还原
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={savingEmail || !email.trim() || !emailPassword || !emailDirty}
+                  >
                     {savingEmail ? "保存中" : "保存邮箱"}
                   </button>
                 </div>
@@ -1875,10 +2118,13 @@ export default function Settings() {
             <form onSubmit={saveLocation}>
               <div className="setting-row">
                 <div>
-                  <div className="label">位置</div>
+                  <div className="label">
+                    位置
+                    {locationDirty && <span className="tag tag-dirty">未保存</span>}
+                  </div>
                   <p className="desc">城市级，显示在空间。留空不显示。</p>
                 </div>
-                <div className="control" style={{ display: "flex", gap: 8 }}>
+                <div className="control" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <input
                     className="input"
                     value={locationCity}
@@ -1886,8 +2132,17 @@ export default function Settings() {
                     maxLength={40}
                     placeholder="比如 杭州"
                     aria-label="位置"
+                    style={{ flex: 1, minWidth: 140 }}
                   />
-                  <button className="btn" disabled={savingLocation}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={resetLocationForm}
+                    disabled={!locationDirty || savingLocation}
+                  >
+                    还原
+                  </button>
+                  <button className="btn" disabled={savingLocation || !locationDirty}>
                     {savingLocation ? "保存中" : "保存"}
                   </button>
                 </div>
@@ -2062,16 +2317,30 @@ export default function Settings() {
 
               <div className="setting-row">
                 <div>
-                  <div className="label">预览</div>
+                  <div className="label">
+                    预览
+                    {spaceDirty && <span className="tag tag-dirty">未保存</span>}
+                  </div>
                   <p className="desc">保存后到空间查看。</p>
                 </div>
                 <div className="control">
                   <ErrorLine>{spaceError}</ErrorLine>
-                  <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                  <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
                     <Link to={`/u/${account.uid}`} className="btn btn-quiet">
                       查看空间
                     </Link>
-                    <button className="btn btn-primary" disabled={savingSpace || spaceBackgroundInvalid}>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={resetSpaceForm}
+                      disabled={!spaceDirty || savingSpace}
+                    >
+                      还原
+                    </button>
+                    <button
+                      className="btn btn-primary"
+                      disabled={savingSpace || spaceBackgroundInvalid || !spaceDirty}
+                    >
                       {savingSpace ? "保存中" : "保存空间"}
                     </button>
                   </div>
@@ -2154,6 +2423,16 @@ export default function Settings() {
               </div>
             </form>
 
+            {emojisError && (
+              <InlineError
+                message={emojisError}
+                onRetry={() => void loadEmojis()}
+                busy={emojisLoading}
+              />
+            )}
+            {emojisLoading && emojis.length === 0 && !emojisError && (
+              <p className="hint" role="status">正在读取表情…</p>
+            )}
             {emojis.some((item) => item.is_mine) && (
               <div className="emoji-manage">
                 {emojis
@@ -2259,6 +2538,16 @@ export default function Settings() {
               <p>两把密钥同时校验，只显示一次。</p>
             </header>
 
+            {keysError && (
+              <InlineError
+                message={keysError}
+                onRetry={() => void loadKeys()}
+                busy={keysLoading}
+              />
+            )}
+            {keysLoading && keys.length === 0 && !keysError && (
+              <p className="hint" role="status">正在读取密钥…</p>
+            )}
             {keys.map((k) => (
               <div className="setting-row" key={k.slot}>
                 <div>
@@ -2392,7 +2681,19 @@ export default function Settings() {
             </form>
 
             <div className="group-manage-list">
-              {groups.length === 0 && <p className="hint">还没有分组。</p>}
+              {groupsError && (
+                <InlineError
+                  message={groupsError}
+                  onRetry={() => setGroupsRetry((v) => v + 1)}
+                  busy={groupsLoading}
+                />
+              )}
+              {groupsLoading && groups.length === 0 && !groupsError && (
+                <p className="hint" role="status">正在读取分组…</p>
+              )}
+              {!groupsLoading && !groupsError && groups.length === 0 && (
+                <p className="hint">还没有分组。</p>
+              )}
               {groups.map((group) => (
                 <div className="group-manage-row" key={group.id}>
                   {editingGroup === group.id ? (
@@ -2490,7 +2791,19 @@ export default function Settings() {
             </form>
 
             <div className="trigger-list">
-              {triggers.length === 0 && <p className="hint">还没有规则。</p>}
+              {triggersError && (
+                <InlineError
+                  message={triggersError}
+                  onRetry={() => void loadTriggers()}
+                  busy={triggersLoading}
+                />
+              )}
+              {triggersLoading && triggers.length === 0 && !triggersError && (
+                <p className="hint" role="status">正在读取规则…</p>
+              )}
+              {!triggersLoading && !triggersError && triggers.length === 0 && (
+                <p className="hint">还没有规则。</p>
+              )}
               {triggers.map((rule) => (
                 <div className="trigger-item" key={rule.id}>
                   <div>
@@ -2630,7 +2943,10 @@ export default function Settings() {
             <form onSubmit={saveDanmakuWords}>
               <div className="setting-row">
                 <div>
-                  <div className="label">弹幕屏蔽词</div>
+                  <div className="label">
+                    弹幕屏蔽词
+                    {danmakuWordsDirty && <span className="tag tag-dirty">未保存</span>}
+                  </div>
                   <p className="desc">一行一个词，命中就不显示。</p>
                 </div>
                 <div className="control">
@@ -2642,8 +2958,16 @@ export default function Settings() {
                     aria-label="弹幕屏蔽词"
                     rows={3}
                   />
-                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <button className="btn" disabled={savingDanmakuWords}>
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={resetDanmakuWords}
+                      disabled={!danmakuWordsDirty || savingDanmakuWords}
+                    >
+                      还原
+                    </button>
+                    <button className="btn" disabled={savingDanmakuWords || !danmakuWordsDirty}>
                       {savingDanmakuWords ? "保存中" : "保存屏蔽词"}
                     </button>
                   </div>
@@ -2682,10 +3006,36 @@ export default function Settings() {
                 <p className="desc">只降低当前画像的推荐权重，不隐藏稿件，也不影响其他人。</p>
               </div>
               <div className="control inline">
-                <span className="hint">{notInterestedCount} 条</span>
+                {notInterestedError ? (
+                  <>
+                    <span className="hint" role="alert">暂时读不到</span>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={notInterestedLoading}
+                      onClick={() => void loadNotInterested()}
+                    >
+                      <RefreshCw
+                        size={12}
+                        strokeWidth={1.7}
+                        className={notInterestedLoading ? "spin" : ""}
+                      />
+                      {notInterestedLoading ? "重试中" : "重试"}
+                    </button>
+                  </>
+                ) : (
+                  <span className="hint">
+                    {notInterestedLoading ? "读取中" : `${notInterestedCount} 条`}
+                  </span>
+                )}
                 <button
                   className="btn btn-quiet"
-                  disabled={clearingPrefs || notInterestedCount === 0}
+                  disabled={
+                    clearingPrefs ||
+                    notInterestedLoading ||
+                    Boolean(notInterestedError) ||
+                    notInterestedCount === 0
+                  }
                   onClick={clearNotInterested}
                 >
                   {clearingPrefs ? "清除中" : "清除"}
@@ -2729,8 +3079,11 @@ export default function Settings() {
 
             <div className="setting-row">
               <div>
-                <div className="label">关键词过滤</div>
-                <p className="desc">一行一个词。</p>
+                <div className="label">
+                  关键词过滤
+                  {blacklistDirty && <span className="tag tag-dirty">未保存</span>}
+                </div>
+                <p className="desc">一行一个词；保存会同时保存上面的屏蔽用户和来源域名。</p>
               </div>
               <div className="control">
                 <textarea
@@ -2741,8 +3094,20 @@ export default function Settings() {
                   aria-label="关键词过滤"
                   rows={4}
                 />
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button className="btn" onClick={saveBlacklist} disabled={savingBlacklist}>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={resetBlacklistForm}
+                    disabled={!blacklistDirty || savingBlacklist}
+                  >
+                    还原
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={saveBlacklist}
+                    disabled={savingBlacklist || !blacklistDirty}
+                  >
                     {savingBlacklist ? "保存中" : "保存黑名单"}
                   </button>
                 </div>
@@ -2787,6 +3152,13 @@ export default function Settings() {
             </div>
 
             <div style={{ marginTop: 18 }}>
+              {logsError && (
+                <InlineError
+                  message={logsError}
+                  onRetry={() => void loadLogs(logPage, logAction)}
+                  busy={logsBusy}
+                />
+              )}
               <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
                 <button
                   className="btn btn-quiet"
@@ -2810,7 +3182,7 @@ export default function Settings() {
                   {logs.length === 0 && (
                     <tr>
                       <td colSpan={4} style={{ color: "var(--ink-3)" }}>
-                        {logsBusy ? "正在读" : "还没有记录"}
+                        {logsBusy ? "正在读" : logsError ? "暂时读不到" : "还没有记录"}
                       </td>
                     </tr>
                   )}
