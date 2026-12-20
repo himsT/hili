@@ -24,7 +24,7 @@ func (s *Server) userSpace(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 	} else {
 		c.Header("Cache-Control", "public, max-age=10")
-		c.Header("Vary", "Authorization, X-Profile-Id")
+		addVary(c.Writer.Header(), "Authorization, X-Profile-Id")
 	}
 	c.JSON(http.StatusOK, space)
 }

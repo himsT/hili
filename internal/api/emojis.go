@@ -13,6 +13,12 @@ func (s *Server) listEmojis(c *gin.Context) {
 		handleErr(c, err)
 		return
 	}
+	if currentAccount(c) != nil {
+		c.Header("Cache-Control", "private, no-store")
+	} else {
+		c.Header("Cache-Control", "public, max-age=10")
+		addVary(c.Writer.Header(), "Authorization, X-Profile-Id")
+	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 

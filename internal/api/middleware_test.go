@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -100,5 +101,33 @@ func TestAccountRateLimitKeyedByAccount(t *testing.T) {
 	}
 	if code := call("8"); code != http.StatusNoContent {
 		t.Fatalf("other account = %d", code)
+	}
+}
+
+func TestAccountWriteRateLimitSkipsReadsAndLimitsWrites(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		ctx := contextWithAccountValue(context.Background(), &app.Account{UID: 7})
+		c.Request = c.Request.WithContext(ctx)
+	})
+	s := &Server{}
+	limit := s.accountWriteRateLimit("write", 1)
+	r.GET("/read", limit, func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	r.POST("/write", limit, func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	call := func(method, path string) int {
+		req := httptest.NewRequest(method, path, nil)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if call(http.MethodGet, "/read") != http.StatusNoContent || call(http.MethodGet, "/read") != http.StatusNoContent {
+		t.Fatal("read requests were limited")
+	}
+	if call(http.MethodPost, "/write") != http.StatusNoContent {
+		t.Fatal("first write rejected")
+	}
+	if code := call(http.MethodPost, "/write"); code != http.StatusTooManyRequests {
+		t.Fatalf("second write = %d", code)
 	}
 }

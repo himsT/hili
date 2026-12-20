@@ -2,6 +2,16 @@
 
 记录每一轮真正查过的东西，不写口号。状态分为“已修”“待办”“接受的风险”。
 
+## 第五轮安全专项
+
+- **gzip/CORS/接口各自覆盖 `Vary` 响应头，且评论/表情匿名响应缺少缓存分隔头。** 新增 `addVary` 合并去重，替换所有 `Vary` 写入点；评论与表情匿名响应设置 `public, max-age=10` 和 `Vary: Authorization, X-Profile-Id`，登录态仍 `private, no-store`。新增 `TestAddVaryCombinesValues`，e2e 验证匿名/登录缓存头和 Vary。
+- **低值账号写接口没有统一兜底限流，可循环刷新设置、空间、分组、通知等写操作放大审计/数据库压力。** 新增 `accountWriteRateLimit`，读方法放行，非安全方法按账号 UID 300 次/分钟兜底，挂到发布/帖子/关注/互动/表情/评论/账号/私信/画像组，保留各接口更严格限额；`TestAccountWriteRateLimitSkipsReadsAndLimitsWrites` 覆盖。
+- **并发修改用户名可能同时通过 7 天冷却。** `ChangeUsername` 读取 `username_changed_at` 时增加 `FOR UPDATE` 行锁，使同账号改名串行；既有账号改名测试通过。
+- **外部源文本可能含 NUL，发布写入 PostgreSQL text 时会变成 500。** `source.clipSourceText` 清理 NUL，覆盖 yt-dlp/B 站标题、简介、作者、ID 等文本；`TestParseDumpStripsNULFromText` 覆盖。
+- **复核未改动的安全基线。** RLS/App 池最小权限、请求校验、CSP/Markdown/空间沙盒、媒体 MIME、netguard/guardProxy、HLS 签名、限流与日志脱敏全部回归；本轮无数据库迁移或数据模型变更。
+
+第五轮验证：`gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖）通过；前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建与全量 Vitest（34 文件 126 项）通过；Chrome 安全/速度设置移动端回归通过；本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。残余风险：自建空间自定义 CSS 仍可让访客浏览器加载外部图片/字体（带 no-referrer/沙盒限制）；找回密码同步发信耗时有差异；API Key 管理不二次输密码；单实例内存限流；旧 HLS 签名链接失效。
+
 ## 第四轮安全专项
 
 - **普通用户解析请求走了 Admin 连接池写 `parse_failures`，绕过账号级 RLS，违反最小权限。** `RecordParseFailure` 改为 `BeginAccountTx` + App 池写入，让 `parse_failures_own` 策略生效；`TestParseFailures` 增加失败行 `account_id` 校验。自检清单新增“普通请求只用 App 池”。

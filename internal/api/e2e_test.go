@@ -544,11 +544,41 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("comments = %d", res.StatusCode)
 	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "public") {
+		t.Fatalf("anonymous comments cache control = %q", cc)
+	}
+	if vary := res.Header.Get("Vary"); !strings.Contains(vary, "Authorization") || !strings.Contains(vary, "X-Profile-Id") {
+		t.Fatalf("anonymous comments vary = %q", vary)
+	}
 	commentsBody, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if !strings.Contains(string(commentsBody), "e2e 持久化评论") {
 		t.Fatalf("comment missing: %s", commentsBody)
 	}
+	res = get(postPath+"/comments", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("auth comments = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("auth comments cache control = %q", cc)
+	}
+	res.Body.Close()
+	res = get("/api/emojis", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("anonymous emojis = %d", res.StatusCode)
+	}
+	if vary := res.Header.Get("Vary"); !strings.Contains(vary, "Authorization") || !strings.Contains(vary, "X-Profile-Id") {
+		t.Fatalf("anonymous emojis vary = %q", vary)
+	}
+	res.Body.Close()
+	res = get("/api/emojis", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("auth emojis = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("auth emojis cache control = %q", cc)
+	}
+	res.Body.Close()
 
 	// Public v1 API: anonymous list/search, detail stats, comments and rank.
 	var originalRateLimit int

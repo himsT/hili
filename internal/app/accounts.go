@@ -295,7 +295,7 @@ func (a *App) ChangeUsername(ctx context.Context, accountID int64, profileID uui
 
 	var changedAt *time.Time
 	if err := tx.QueryRow(ctx,
-		`SELECT username_changed_at FROM accounts WHERE id = $1`, accountID).Scan(&changedAt); err != nil {
+		`SELECT username_changed_at FROM accounts WHERE id = $1 FOR UPDATE`, accountID).Scan(&changedAt); err != nil {
 		return nil, err
 	}
 	if changedAt != nil && time.Since(*changedAt) < 7*24*time.Hour {

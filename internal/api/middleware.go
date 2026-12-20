@@ -456,3 +456,29 @@ func (s *Server) accountRateLimit(kind string, perMinute int) gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// accountWriteRateLimit is a broad backstop for low-cost write endpoints. It
+// ignores safe read methods and caps all unsafe methods per account UID, while
+// route-specific limiters still enforce stricter limits on expensive actions.
+func (s *Server) accountWriteRateLimit(kind string, perMinute int) gin.HandlerFunc {
+	l := newLimiters(perMinute)
+	return func(c *gin.Context) {
+		switch c.Request.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			c.Next()
+			return
+		}
+		acc := currentAccount(c)
+		if acc == nil {
+			unauthorized(c)
+			return
+		}
+		if !l.allow(kind+":"+strconv.FormatInt(acc.UID, 10), time.Now()) {
+			c.Header("Retry-After", "60")
+			fail(c, http.StatusTooManyRequests, "rate_limited", "操作过于频繁，请稍后再试")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}

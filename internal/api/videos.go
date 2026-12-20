@@ -340,7 +340,7 @@ func (s *Server) publicFeed(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 	} else {
 		c.Header("Cache-Control", "public, max-age=10")
-		c.Header("Vary", "Authorization, X-Profile-Id")
+		addVary(c.Writer.Header(), "Authorization, X-Profile-Id")
 	}
 	response := gin.H{"items": items}
 	// The home page can ask for its continue-watching rail in the same request,
@@ -381,7 +381,7 @@ func (s *Server) suggest(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 	} else {
 		c.Header("Cache-Control", "public, max-age=10")
-		c.Header("Vary", "Authorization, X-Profile-Id")
+		addVary(c.Writer.Header(), "Authorization, X-Profile-Id")
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -563,6 +563,12 @@ func (s *Server) comments(c *gin.Context) {
 	if err != nil {
 		handleErr(c, err)
 		return
+	}
+	if currentAccount(c) != nil {
+		c.Header("Cache-Control", "private, no-store")
+	} else {
+		c.Header("Cache-Control", "public, max-age=10")
+		addVary(c.Writer.Header(), "Authorization, X-Profile-Id")
 	}
 	c.JSON(http.StatusOK, gin.H{"comments": items, "total": total, "page": page})
 }

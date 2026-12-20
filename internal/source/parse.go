@@ -115,7 +115,7 @@ func cleanSourceToken(value string, max int) string {
 }
 
 func clipSourceText(value string, max int) string {
-	value = strings.TrimSpace(value)
+	value = strings.TrimSpace(strings.ReplaceAll(value, "\x00", ""))
 	if max <= 0 || len([]rune(value)) <= max {
 		return value
 	}

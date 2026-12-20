@@ -68,7 +68,7 @@ CREATE POLICY ... TO hili_app
 - 账号 API：不走 IP 限流，按账号 UID 120 次/分钟；密钥失败请求按 IP 计数，1 分钟 20 次失败后直接返回 429，不再进入 argon2。
 - 单进程内存滑动窗口，最多保留 10000 个 key，source 缓存严格上限 256，多实例需要 Redis。
 - 失败请求同样计数，避免用失败重试绕过；默认不信任任何代理转发头，`server.trusted_proxies` / `HILI_TRUSTED_PROXIES` 显式配置后才采用 `X-Forwarded-For`/`X-Real-IP`，防止伪造 IP 绕过限流和污染审计/会话 IP。
-- 登录后高成本/写接口按账号 UID 限流：解析/备用源解析 10/分钟、API Key 签发 10/分钟、触发规则写 30/分钟、关注 30/分钟、表情创建 30/分钟、视频/文字发布 20/分钟、正文预览 30/分钟、评论/弹幕/私信 30/分钟、举报 20/分钟、互动 120/分钟、观看进度 120/分钟。
+- 登录后高成本/写接口按账号 UID 限流：解析/备用源解析 10/分钟、API Key 签发 10/分钟、触发规则写 30/分钟、关注 30/分钟、表情创建 30/分钟、视频/文字发布 20/分钟、正文预览 30/分钟、评论/弹幕/私信 30/分钟、举报 20/分钟、互动 120/分钟、观看进度 120/分钟；所有登录组非 GET/HEAD/OPTIONS 写方法另有账号 UID 300 次/分钟总闸。
 - 每个画像最多 50 条触发规则（创建时锁画像行防并发绕过）；事件评估的 CEL 程序设置成本上限 10000，避免无限规则或昂贵表达式拖慢互动。
 
 ## 建站引导
@@ -85,7 +85,8 @@ CREATE POLICY ... TO hili_app
 - 普通用户文本按 React 文本节点渲染，默认转义。通知列表只返回仍公开且已发布视频的标题/封面/ID；视频转私有或删除后保留通知但隐藏其元数据。
 - 稿件正文（文字稿/图文稿）由 goldmark 在服务端渲染，经 bluemonday 白名单过滤后输出：原始 HTML 丢弃，只放行安全标签、属性和 http/https 图片，外链加 `nofollow`。
 - 空间自定义 CSS 在 iframe 中渲染，`sandbox` 不加 `allow-same-origin`，父页面 CSP 不渗透；背景只接受颜色或 http/https 图片（拒绝 `;`、`{}`、反斜杠），拒绝 `javascript:`、`data:` 和 CSS 注入。空间设置从数据库读出时重新清洗，旧非法值不会进入 API 或页面。空间外链资源在访客浏览器加载，响应与 iframe 带 `no-referrer`，但自定义 CSS 仍可引用外部图片/字体，这是自建空间的表现能力与隐私取舍。
-- 安全响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`、`X-Permitted-Cross-Domain-Policies: none`，HTTPS/TLS 时加 `Strict-Transport-Security`，以及 CSP（默认同源，图片/媒体按白名单放行，禁止 object/base 和表单外跳）。
+- 安全响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`、`X-Permitted-Cross-Domain-Policies: none`，HTTPS/TLS 时加 `Strict-Transport-Security`，以及 CSP（默认同源，图片/媒体按白名单放行，禁止 object/base 和表单外跳）。`Vary` 使用合并去重，gzip/CORS/登录态维度不会互相覆盖。
+- 带可选登录态的评论和表情接口，匿名响应缓存 10 秒并带 `Vary: Authorization, X-Profile-Id`，登录响应 `private, no-store`，避免代理缓存混用个性化字段。
 - 令牌和密钥明文不写进 URL，不放日志；访问日志不记录查询串并清洗路径里的控制字符/换行，`X-Request-Id` 只接受安全字符否则生成 UUID；自定义 panic recovery 不 dump 请求头/查询串；`release` 模式禁止 `mail.mode=log`。错误响应不回传 SQL、堆栈或内部路径。
 - 未配置 `server.base_url` 的调试部署会校验 `Request.Host` 形态，异常 Host 回退 `localhost`；Vite manifest 注入的静态资源路径拒绝 `//`、`..`、反斜杠、冒号、查询片段和控制字符；视频编辑草稿对旧封面 URL 再次过滤。
 - 封面和头像外链只渲染为 `img`，失败时回退占位；服务端不抓取外链图片，避免引入图片代理 SSRF。源平台返回的封面/头像/音乐 URL 统一经 `SafeExternalURL` 只保留绝对 http(s) 并截断文本字段长度；`PublicVideo`、备用源、OG meta、视频草稿、公共头像输出和前端 Watch 都对外部链接再做白名单兜底。

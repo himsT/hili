@@ -8,6 +8,31 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// addVary merges a Vary value into existing headers instead of replacing it,
+// so gzip, CORS and authenticated public responses do not lose each other's
+// cache key dimensions.
+func addVary(h http.Header, values string) {
+	var parts []string
+	seen := map[string]bool{}
+	add := func(raw string) {
+		for _, item := range strings.Split(raw, ",") {
+			norm := strings.TrimSpace(item)
+			if norm == "" || seen[strings.ToLower(norm)] {
+				continue
+			}
+			seen[strings.ToLower(norm)] = true
+			parts = append(parts, norm)
+		}
+	}
+	for _, existing := range h.Values("Vary") {
+		add(existing)
+	}
+	add(values)
+	if len(parts) > 0 {
+		h.Set("Vary", strings.Join(parts, ", "))
+	}
+}
+
 type gzipResponseWriter struct {
 	gin.ResponseWriter
 	writer *gzip.Writer
@@ -25,7 +50,7 @@ func (w *gzipResponseWriter) ensure() {
 	w.writer = gz
 	w.Header().Del("Content-Length")
 	w.Header().Set("Content-Encoding", "gzip")
-	w.Header().Set("Vary", "Accept-Encoding")
+	addVary(w.Header(), "Accept-Encoding")
 }
 
 func (w *gzipResponseWriter) WriteHeader(code int) {
@@ -75,7 +100,7 @@ func responseGzip() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		c.Header("Vary", "Accept-Encoding")
+		addVary(c.Writer.Header(), "Accept-Encoding")
 		accepts := strings.Contains(strings.ToLower(c.GetHeader("Accept-Encoding")), "gzip")
 		if c.Request.Method != http.MethodGet || !accepts || c.GetHeader("Range") != "" {
 			c.Next()

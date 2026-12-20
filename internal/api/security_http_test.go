@@ -318,3 +318,19 @@ func TestBindRejectsNULInStrings(t *testing.T) {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAddVaryCombinesValues(t *testing.T) {
+	h := http.Header{}
+	h.Set("Vary", "Origin")
+	addVary(h, "Authorization, X-Profile-Id")
+	addVary(h, "Origin, Accept-Encoding")
+	joined := strings.Join(h.Values("Vary"), ", ")
+	for _, want := range []string{"Origin", "Authorization", "X-Profile-Id", "Accept-Encoding"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("Vary missing %q: %q", want, joined)
+		}
+	}
+	if strings.Count(joined, "Origin") != 1 {
+		t.Fatalf("Vary duplicated Origin: %q", joined)
+	}
+}

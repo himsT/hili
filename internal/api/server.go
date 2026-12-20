@@ -78,22 +78,23 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	recovery.POST("/forgot-password", s.forgotPassword)
 	recovery.POST("/reset-password", s.resetPassword)
 
-	publish := r.Group("/api/videos", s.requireAuth(), s.requireVerifiedEmail())
+	writeBackstop := s.accountWriteRateLimit("account-write", 300)
+	publish := r.Group("/api/videos", s.requireAuth(), writeBackstop, s.requireVerifiedEmail())
 	publish.POST("/parse", s.accountRateLimit("parse", 10), s.parseVideo)
 	publish.POST("", s.accountRateLimit("publish-video", 20), s.publishVideo)
 	publish.POST("/:id/sources", s.accountRateLimit("alternate-source", 10), s.addAlternateSource)
 	publish.DELETE("/:id/sources/:sourceID", s.deleteAlternateSource)
 
-	posts := r.Group("/api/posts", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
+	posts := r.Group("/api/posts", s.requireAuth(), writeBackstop, s.profileScope(), s.requireVerifiedEmail())
 	posts.POST("", s.accountRateLimit("publish-post", 20), s.publishPost)
 	posts.POST("/preview", s.accountRateLimit("post-preview", 30), s.previewPost)
 	posts.GET("/:id", s.postDraft)
 	posts.PATCH("/:id", s.updatePost)
 
-	users := r.Group("/api/users", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
+	users := r.Group("/api/users", s.requireAuth(), writeBackstop, s.profileScope(), s.requireVerifiedEmail())
 	users.POST("/:uid/follow", s.accountRateLimit("follow", 30), s.toggleFollow)
 
-	interactions := r.Group("/api/videos", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
+	interactions := r.Group("/api/videos", s.requireAuth(), writeBackstop, s.profileScope(), s.requireVerifiedEmail())
 	interactions.POST("/:id/reactions", s.accountRateLimit("reaction", 120), s.react)
 	interactions.POST("/:id/not-interested", s.markNotInterested)
 	interactions.GET("/:id/viewer", s.viewerState)
@@ -103,15 +104,15 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	interactions.POST("/:id/danmaku", s.accountRateLimit("danmaku", 30), s.sendDanmaku)
 	interactions.POST("/:id/watch", s.accountRateLimit("watch-progress", 120), s.saveWatch)
 
-	emojis := r.Group("/api/emojis", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
+	emojis := r.Group("/api/emojis", s.requireAuth(), writeBackstop, s.profileScope(), s.requireVerifiedEmail())
 	emojis.POST("", s.accountRateLimit("emoji-write", 30), s.createEmoji)
 	emojis.DELETE("/:id", s.deleteEmoji)
 
-	comments := r.Group("/api/comments", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
+	comments := r.Group("/api/comments", s.requireAuth(), writeBackstop, s.profileScope(), s.requireVerifiedEmail())
 	comments.DELETE("/:id", s.deleteComment)
 	comments.POST("/:id/like", s.toggleCommentLike)
 
-	me := r.Group("/api", s.requireAuth(), s.profileScope())
+	me := r.Group("/api", s.requireAuth(), writeBackstop, s.profileScope())
 	me.GET("/me", s.me)
 	me.GET("/me/badges", s.badgeCounts)
 	triggerWriteLimit := s.accountRateLimit("trigger-write", 30)
@@ -154,12 +155,12 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.DELETE("/me/keys/:slot", s.deleteKey)
 	me.GET("/logs", s.logs)
 
-	messages := r.Group("/api/messages", s.requireAuth(), s.profileScope())
+	messages := r.Group("/api/messages", s.requireAuth(), writeBackstop, s.profileScope())
 	messages.GET("", s.listConversations)
 	messages.GET("/:uid", s.openThread)
 	messages.POST("/:uid", s.requireVerifiedEmail(), s.accountRateLimit("message", 30), s.sendMessage)
 
-	profiles := r.Group("/api/profiles", s.requireAuth(), s.profileScope())
+	profiles := r.Group("/api/profiles", s.requireAuth(), writeBackstop, s.profileScope())
 	profiles.GET("", s.listProfiles)
 	profiles.POST("", s.createProfile)
 	profiles.PATCH("/:id", s.renameProfile)
@@ -270,7 +271,7 @@ func (s *Server) cors() gin.HandlerFunc {
 		origin := c.GetHeader("Origin")
 		if origin != "" && allowed[origin] {
 			c.Header("Access-Control-Allow-Origin", origin)
-			c.Header("Vary", "Origin")
+			addVary(c.Writer.Header(), "Origin")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 			c.Header("Access-Control-Allow-Headers",
 				"Authorization, Content-Type, X-Profile-Id, X-Uid, X-Api-Key, X-Api-Key2, X-Request-Id")

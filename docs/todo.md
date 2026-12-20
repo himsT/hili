@@ -75,6 +75,16 @@
 - [x] 会话数量上限：新建会话后保留当前会话与最近 49 个未撤销会话，其余标记撤销；`TestDeviceSessions` 插入 60 个旧会话后登录断言活跃数恰为 50 且新会话有效。
 - [x] 依赖与文档收尾：同步更新 `docs/security.md`、`docs/audit.md`、`docs/todo.md`，本地复跑 Go/前端/Chrome/依赖扫描并记录结果后提交推送等待 CI。残余风险：自建空间 CSS 外链资源给访客浏览器；同步找回邮件耗时差异；API Key 管理不二次输密码；单实例内存限流；旧 HLS 签名链接失效。
 
+## 安全专项（第五轮审计）
+
+继续按“先记录发现，再逐项修复和验收”推进：
+
+- [x] HTTP 缓存键与 Vary 合并：新增 `addVary` 合并去重，gzip/CORS/空间/feed/建议全部使用；评论与表情匿名响应设 `public, max-age=10` + `Vary: Authorization, X-Profile-Id`，登录态保持 `private, no-store`。验收：`TestAddVaryCombinesValues`、e2e 覆盖匿名/登录评论与表情缓存头。
+- [x] 账号写接口总闸：新增 `accountWriteRateLimit`，只对非 GET/HEAD/OPTIONS 方法按账号 UID 限流，作为发布/帖子/关注/互动/表情/评论/账号/私信/画像各组的 300 次/分钟兜底，保留现有更严格限额；`TestAccountWriteRateLimitSkipsReadsAndLimitsWrites` 验证读放行、写限流。
+- [x] 用户名修改并发串行：`ChangeUsername` 事务内查询 `username_changed_at` 加 `FOR UPDATE`，避免并发改名同时通过 7 天冷却；既有改名流程回归。
+- [x] 外部源文本 NUL 清理：`source.clipSourceText` 去除 NUL（B 站/yt-dlp 标题、简介、作者、ID 等），避免恶意源 JSON 让发布写库 500；`TestParseDumpStripsNULFromText` 覆盖。
+- [x] 依赖与文档收尾：本地复跑 `govulncheck`、`npm audit`，同步 `docs/security.md`、`docs/audit.md`、`docs/todo.md`，跑 Go 全量、前端 `tsc`/检查/构建/测试与 Chrome 回归后提交推送并等 CI。残余风险：自建空间 CSS 外链资源给访客浏览器；同步找回邮件耗时差异；API Key 管理不二次输密码；单实例内存限流；旧 HLS 签名链接失效。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态

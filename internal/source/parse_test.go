@@ -332,3 +332,18 @@ func TestParseDumpClipsHeaderValuesAndLabels(t *testing.T) {
 		t.Fatalf("header not sanitized: %q", ua)
 	}
 }
+
+func TestParseDumpStripsNULFromText(t *testing.T) {
+	data := []byte(`{"_type":"video","id":"nul\u0000id","title":"a\u0000b","description":"c\u0000d","uploader":"u\u0000v","formats":[{"url":"https://cdn.example/v.mp4","vcodec":"avc1","acodec":"mp4a"}]}`)
+	r, err := ParseDump(data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]string{
+		"id": r.VideoID, "title": r.Title, "description": r.Description, "author": r.AuthorName,
+	} {
+		if strings.ContainsRune(value, 0) {
+			t.Fatalf("%s still contains NUL: %q", name, value)
+		}
+	}
+}
