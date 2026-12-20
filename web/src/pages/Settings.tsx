@@ -1070,7 +1070,7 @@ export default function Settings() {
         profileId,
       });
       if (!sameView(uid, profileId)) return;
-      if (isCurrent) logout();
+      if (isCurrent) logout(false);
       else {
         toast.show("已撤销该设备");
         await loadLoginSessions();

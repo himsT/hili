@@ -40,6 +40,7 @@ import { useSession } from "../lib/session";
 import { Avatar, AvatarImage, ErrorLine, useToast } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { formatRelativeTime } from "../lib/time";
+import { isSafeHttpUrl } from "../lib/url";
 import { shouldLoadAnchorPage } from "../lib/commentAnchor";
 import { loadPlayer, preloadVideoPlayer } from "../lib/preload";
 import { CommentText } from "../components/CommentText";
@@ -1237,6 +1238,10 @@ export default function Watch() {
     );
   }
 
+  const sourceLink = isSafeHttpUrl(video.source_url) ? video.source_url : "";
+  const musicLink = isSafeHttpUrl(source.music_url) ? source.music_url : "";
+  const sourceAvatar = isSafeHttpUrl(source.author_avatar) ? source.author_avatar : "";
+
   return (
     <div className={theaterActive ? "watch watch-theater" : "watch"}>
       {toast.node}
@@ -1559,8 +1564,8 @@ export default function Watch() {
                     {authorFollowing ? "已关注" : "关注"}
                   </button>
                 )}
-                {video.source_url && (
-                  <a href={video.source_url} target="_blank" rel="noreferrer noopener">
+                {sourceLink && (
+                  <a href={sourceLink} target="_blank" rel="noreferrer noopener">
                     源站页面
                     <ExternalLink size={12} strokeWidth={1.7} />
                   </a>
@@ -1852,10 +1857,10 @@ export default function Watch() {
               <div className="side-title">
                 <span className="kicker">源信息</span>
               </div>
-              {source.author_avatar && (
+              {sourceAvatar && (
                 <div className="source-author">
                   <img
-                    src={source.author_avatar}
+                    src={sourceAvatar}
                     alt=""
                     loading="lazy"
                     decoding="async"
@@ -1879,12 +1884,12 @@ export default function Watch() {
                 <span>作者</span>
                 <span className="value">{video.source_author_name ?? "--"}</span>
               </div>
-              {source.music_url && (
+              {musicLink && (
                 <div className="side-row">
                   <span>源音乐</span>
                   <a
                     className="value"
-                    href={source.music_url}
+                    href={musicLink}
                     target="_blank"
                     rel="noreferrer noopener"
                   >

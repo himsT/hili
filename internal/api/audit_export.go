@@ -14,8 +14,12 @@ func csvSafe(value string) string {
 	if value == "" {
 		return value
 	}
-	switch value[0] {
-	case '=', '+', '-', '@':
+	candidate := value[0]
+	if trimmed := strings.TrimLeft(value, " \t\r\n"); trimmed != "" {
+		candidate = trimmed[0]
+	}
+	switch candidate {
+	case '=', '+', '-', '@', '\t', '\r':
 		return "'" + value
 	}
 	return value

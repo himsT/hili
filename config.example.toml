@@ -1,8 +1,8 @@
 # hili configuration
 # Copy to config.toml and edit. Environment variables override these values:
 #   HILI_DATABASE_URL, HILI_DATABASE_ADMIN_URL, HILI_JWT_SECRET, HILI_PORT,
-#   HILI_MAIL_MODE, HILI_SMTP_HOST, HILI_SMTP_PORT, HILI_SMTP_USERNAME,
-#   HILI_SMTP_PASSWORD, HILI_MAIL_FROM
+#   HILI_CORS_ORIGINS, HILI_TRUSTED_PROXIES, HILI_MAIL_MODE, HILI_SMTP_HOST,
+#   HILI_SMTP_PORT, HILI_SMTP_USERNAME, HILI_SMTP_PASSWORD, HILI_MAIL_FROM
 
 [server]
 host = "0.0.0.0"
@@ -11,6 +11,9 @@ port = 8080
 base_url = "http://localhost:8080"
 # "debug" prints route logs; "release" is for deployments.
 mode = "debug"
+# Optional reverse proxy IPs/CIDRs trusted for X-Forwarded-For. Empty means
+# never trust forwarded headers (use the direct peer address).
+# trusted_proxies = ["127.0.0.1"]
 
 [database]
 # Runtime role. Must NOT have BYPASSRLS.
@@ -49,7 +52,7 @@ public_rate_limit_per_minute = 3
 
 [mail]
 # "smtp" sends real mail. "log" prints messages to the server log for local
-# development only; do not use it in production.
+# development only and is rejected when server.mode is "release".
 mode = "smtp"
 host = ""
 port = 587

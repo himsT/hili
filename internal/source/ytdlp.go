@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -124,11 +125,31 @@ func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (*Result, error) {
 	parseCtx, cancel := context.WithTimeout(ctx, y.timeout)
 	defer cancel()
 
+	proxy, err := newGuardProxy(nil)
+	if err != nil {
+		return nil, fmt.Errorf("start parse proxy: %w", err)
+	}
+	defer proxy.Close()
+	proxyURL := proxy.URL()
+
 	cmd := ytdlp.New()
 	if y.binPath != "" {
 		cmd = cmd.SetExecutable(y.binPath)
 	}
+	// Do not inherit arbitrary proxy/NO_PROXY variables: all yt-dlp network
+	// traffic must pass through the local guard proxy. Keep the minimal
+	// environment the standalone binary needs to run Python and find temp dirs.
+	cmd = cmd.SetEnvVarInherit(false)
+	for _, key := range []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
+		if value := os.Getenv(key); value != "" {
+			cmd = cmd.SetEnvVar(key, value)
+		}
+	}
+	for _, key := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} {
+		cmd = cmd.SetEnvVar(key, proxyURL)
+	}
 	res, err := cmd.
+		Proxy(proxyURL).
 		DumpJSON().
 		NoPlaylist().
 		NoWarnings().

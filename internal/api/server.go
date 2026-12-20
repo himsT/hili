@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -34,7 +35,11 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	}
 
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), requestID(), securityHeaders(), s.cors(), responseGzip())
+	if err := applyTrustedProxies(r, cfg.Server.TrustedProxies); err != nil {
+		log.Printf("server.trusted_proxies rejected (%v); proxy headers disabled", err)
+		_ = applyTrustedProxies(r, nil)
+	}
+	r.Use(requestID(), accessLog(), recoverPanics(), securityHeaders(), s.cors(), responseGzip())
 	r.MaxMultipartMemory = 8 << 20
 
 	r.GET("/robots.txt", s.robots)
@@ -75,13 +80,13 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	recovery.POST("/reset-password", s.resetPassword)
 
 	publish := r.Group("/api/videos", s.requireAuth(), s.requireVerifiedEmail())
-	publish.POST("/parse", s.parseVideo)
-	publish.POST("", s.publishVideo)
+	publish.POST("/parse", s.accountRateLimit("parse", 10), s.parseVideo)
+	publish.POST("", s.accountRateLimit("publish-video", 20), s.publishVideo)
 	publish.POST("/:id/sources", s.addAlternateSource)
 	publish.DELETE("/:id/sources/:sourceID", s.deleteAlternateSource)
 
 	posts := r.Group("/api/posts", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
-	posts.POST("", s.publishPost)
+	posts.POST("", s.accountRateLimit("publish-post", 20), s.publishPost)
 	posts.POST("/preview", s.previewPost)
 	posts.GET("/:id", s.postDraft)
 	posts.PATCH("/:id", s.updatePost)
@@ -90,13 +95,13 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	users.POST("/:uid/follow", s.toggleFollow)
 
 	interactions := r.Group("/api/videos", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
-	interactions.POST("/:id/reactions", s.react)
+	interactions.POST("/:id/reactions", s.accountRateLimit("reaction", 120), s.react)
 	interactions.POST("/:id/not-interested", s.markNotInterested)
 	interactions.GET("/:id/viewer", s.viewerState)
 	interactions.GET("/:id/manage", s.videoManageDraft)
 	interactions.PATCH("/:id/manage", s.updateVideoMeta)
-	interactions.POST("/:id/comments", s.postComment)
-	interactions.POST("/:id/danmaku", s.sendDanmaku)
+	interactions.POST("/:id/comments", s.accountRateLimit("comment", 30), s.postComment)
+	interactions.POST("/:id/danmaku", s.accountRateLimit("danmaku", 30), s.sendDanmaku)
 	interactions.POST("/:id/watch", s.saveWatch)
 
 	emojis := r.Group("/api/emojis", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
@@ -128,7 +133,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.GET("/me/history", s.watchHistory)
 	me.DELETE("/me/history", s.clearHistory)
 	me.DELETE("/me/history/:id", s.removeHistory)
-	me.POST("/reports", s.requireVerifiedEmail(), s.createReport)
+	me.POST("/reports", s.requireVerifiedEmail(), s.accountRateLimit("report", 20), s.createReport)
 	me.GET("/me/groups", s.groups)
 	me.POST("/me/groups", s.requireVerifiedEmail(), s.createGroup)
 	me.PATCH("/me/groups/:id", s.requireVerifiedEmail(), s.renameGroup)
@@ -152,7 +157,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	messages := r.Group("/api/messages", s.requireAuth(), s.profileScope())
 	messages.GET("", s.listConversations)
 	messages.GET("/:uid", s.openThread)
-	messages.POST("/:uid", s.requireVerifiedEmail(), s.sendMessage)
+	messages.POST("/:uid", s.requireVerifiedEmail(), s.accountRateLimit("message", 30), s.sendMessage)
 
 	profiles := r.Group("/api/profiles", s.requireAuth(), s.profileScope())
 	profiles.GET("", s.listProfiles)
@@ -185,7 +190,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	// Account API. Both keys are checked; these requests skip the IP limiter.
 	v1 := r.Group("/api/v1", s.apiKeyScope(), s.profileScope())
 	v1.GET("/me", s.me)
-	v1.PATCH("/settings", s.changeGlobalSettings)
+	v1.PATCH("/settings", s.requireVerifiedEmail(), s.changeGlobalSettings)
 
 	// No-account API. Three calls per IP per minute.
 	public := r.Group("/api/v1/public", s.rateLimitSetting("public", "ip_rate_limit", cfg.HTTP.PublicRateLimitPerMin))

@@ -1,6 +1,9 @@
 package api
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"net/url"
 	"strings"
 	"testing"
@@ -75,5 +78,16 @@ func TestHLSManifestDetection(t *testing.T) {
 	}
 	if isHLSManifest("https://cdn.example/seg.ts", "video/mp2t") {
 		t.Fatal("segment misdetected as manifest")
+	}
+}
+
+func TestHLSKeyIsSeparatedFromJWTSecret(t *testing.T) {
+	secret := "shared-jwt-secret"
+	msg := "1|720p|video|https://cdn.example/a.ts"
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(msg))
+	rawSig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	if rawSig == hlsSignature(secret, 1, "720p", "video", "https://cdn.example/a.ts") {
+		t.Fatal("HLS signature used the raw JWT secret")
 	}
 }

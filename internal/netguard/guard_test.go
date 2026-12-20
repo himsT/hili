@@ -40,14 +40,24 @@ func TestSafeDialContextRefusesLoopback(t *testing.T) {
 }
 
 func TestIsBlocked(t *testing.T) {
-	blocked := []string{"127.0.0.1", "::1", "10.0.0.1", "169.254.1.1", "fe80::1", "0.0.0.0"}
+	blocked := []string{
+		"127.0.0.1", "::1", "10.0.0.1", "169.254.1.1", "fe80::1", "0.0.0.0",
+		"100.64.0.1", "100.127.255.254", "198.18.0.1", "198.19.255.254",
+		"192.0.0.1", "192.0.2.1", "198.51.100.1", "203.0.113.1",
+		"224.0.0.1", "240.0.0.1", "255.255.255.255",
+		"2001:db8::1", "2001::1", "2002:7f00:1::1", "64:ff9b::7f00:1",
+		"::ffff:127.0.0.1", "::ffff:10.0.0.1", "fc00::1", "ff02::1",
+	}
 	for _, raw := range blocked {
 		if !IsBlocked(parseIP(t, raw)) {
 			t.Errorf("%s not blocked", raw)
 		}
 	}
-	if IsBlocked(parseIP(t, "1.1.1.1")) {
-		t.Fatal("public address blocked")
+	public := []string{"1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:4700:4700::1111", "::ffff:1.1.1.1"}
+	for _, raw := range public {
+		if IsBlocked(parseIP(t, raw)) {
+			t.Errorf("public address %s blocked", raw)
+		}
 	}
 }
 

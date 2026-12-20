@@ -18,8 +18,12 @@ func (s *Server) addAlternateSource(c *gin.Context) {
 	if !bind(c, &body) {
 		return
 	}
+	profileID, ok := s.resolveRequestProfile(c)
+	if !ok {
+		return
+	}
 	acc := currentAccount(c)
-	source, err := s.App.AddAlternateSource(c.Request.Context(), acc.ID, acc.UID, currentProfile(c),
+	source, err := s.App.AddAlternateSource(c.Request.Context(), acc.ID, acc.UID, profileID,
 		id, body.URL, c.ClientIP())
 	if err != nil {
 		handleErr(c, err)
@@ -38,8 +42,12 @@ func (s *Server) deleteAlternateSource(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "invalid_id", "源 ID 无效")
 		return
 	}
+	profileID, ok := s.resolveRequestProfile(c)
+	if !ok {
+		return
+	}
 	acc := currentAccount(c)
-	if err := s.App.DeleteAlternateSource(c.Request.Context(), acc.ID, acc.UID, currentProfile(c),
+	if err := s.App.DeleteAlternateSource(c.Request.Context(), acc.ID, acc.UID, profileID,
 		id, sourceID, c.ClientIP()); err != nil {
 		handleErr(c, err)
 		return

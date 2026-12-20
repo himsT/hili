@@ -257,7 +257,11 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE accounts
-		 SET password_hash = $1, token_version = token_version + 1, updated_at = now()
+		 SET password_hash = $1, token_version = token_version + 1,
+		     apikey_hash = NULL, apikey2_hash = NULL,
+		     apikey_note = NULL, apikey2_note = NULL,
+		     apikey_created_at = NULL, apikey2_created_at = NULL,
+		     updated_at = now()
 		 WHERE id = $2 AND disabled_at IS NULL`, hash, accountID); err != nil {
 		return err
 	}
@@ -273,7 +277,7 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 		return err
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "account.reset_password", "account", accountID,
-		map[string]any{}, ip); err != nil {
+		map[string]any{"api_keys_revoked": true}, ip); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

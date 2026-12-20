@@ -1,0 +1,186 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"context"
+
+	"github.com/gin-gonic/gin"
+
+	"hili/internal/source"
+)
+
+func TestApplyTrustedProxiesIgnoresSpoofedForwardedFor(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	newEngine := func(proxies []string) *gin.Engine {
+		r := gin.New()
+		if err := applyTrustedProxies(r, proxies); err != nil {
+			t.Fatalf("applyTrustedProxies: %v", err)
+		}
+		r.GET("/ip", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+		return r
+	}
+	request := func(engine *gin.Engine, remote, forwarded string) string {
+		req := httptest.NewRequest(http.MethodGet, "/ip", nil)
+		req.RemoteAddr = remote
+		req.Header.Set("X-Forwarded-For", forwarded)
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, req)
+		return rec.Body.String()
+	}
+
+	direct := newEngine(nil)
+	if got := request(direct, "203.0.113.5:1234", "198.51.100.9"); got != "203.0.113.5" {
+		t.Fatalf("untrusted proxy used forwarded IP: %q", got)
+	}
+
+	behindProxy := newEngine([]string{"10.0.0.0/8"})
+	if got := request(behindProxy, "10.1.2.3:1234", "198.51.100.9"); got != "198.51.100.9" {
+		t.Fatalf("trusted proxy did not use forwarded IP: %q", got)
+	}
+	if got := request(behindProxy, "203.0.113.5:1234", "198.51.100.9"); got != "203.0.113.5" {
+		t.Fatalf("untrusted peer used forwarded IP: %q", got)
+	}
+}
+
+func TestSpoofedForwardedForCannotBypassRateLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	if err := applyTrustedProxies(r, nil); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{}
+	r.GET("/limited", s.rateLimit("test", 2), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	call := func(forwarded string) int {
+		req := httptest.NewRequest(http.MethodGet, "/limited", nil)
+		req.RemoteAddr = "203.0.113.7:9999"
+		req.Header.Set("X-Forwarded-For", forwarded)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := call("198.51.100.1"); code != http.StatusNoContent {
+		t.Fatalf("first = %d", code)
+	}
+	if code := call("198.51.100.2"); code != http.StatusNoContent {
+		t.Fatalf("second = %d", code)
+	}
+	if code := call("198.51.100.3"); code != http.StatusTooManyRequests {
+		t.Fatalf("spoofed header bypassed limiter: %d", code)
+	}
+}
+
+func TestAccessLogOmitsQueryAndTokens(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldWriter := gin.DefaultWriter
+	var buf bytes.Buffer
+	gin.DefaultWriter = &buf
+	defer func() { gin.DefaultWriter = oldWriter }()
+
+	r := gin.New()
+	r.Use(requestID(), accessLog())
+	r.GET("/reset-password", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+	req := httptest.NewRequest(http.MethodGet, "/reset-password?token=super-secret-token&q=private", nil)
+	req.RemoteAddr = "203.0.113.8:1234"
+	req.Header.Set("X-Request-Id", "req-test-1")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	logged := buf.String()
+	if !strings.Contains(logged, "/reset-password") || !strings.Contains(logged, "203.0.113.8") || !strings.Contains(logged, "req-test-1") {
+		t.Fatalf("log missing expected fields: %q", logged)
+	}
+	if strings.Contains(logged, "super-secret-token") || strings.Contains(logged, "token=") || strings.Contains(logged, "private") {
+		t.Fatalf("log leaked query: %q", logged)
+	}
+}
+
+func TestPanicRecoveryDoesNotLeakHeadersOrQuery(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldWriter := gin.DefaultErrorWriter
+	var buf bytes.Buffer
+	gin.DefaultErrorWriter = &buf
+	defer func() { gin.DefaultErrorWriter = oldWriter }()
+
+	r := gin.New()
+	r.Use(requestID(), accessLog(), recoverPanics())
+	r.GET("/boom", func(c *gin.Context) {
+		panic("test panic")
+	})
+	req := httptest.NewRequest(http.MethodGet, "/boom?token=top-secret", nil)
+	req.Header.Set("Authorization", "Bearer jwt-secret")
+	req.Header.Set("X-Api-Key", "hk1_secret")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, "/boom") {
+		t.Fatalf("panic log missing path: %q", logged)
+	}
+	for _, secret := range []string{"top-secret", "jwt-secret", "hk1_secret", "token="} {
+		if strings.Contains(logged, secret) {
+			t.Fatalf("panic log leaked %q: %q", secret, logged)
+		}
+	}
+}
+
+func TestBindRequiresJSONContentType(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	run := func(contentType string) (int, string) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		req := httptest.NewRequest(http.MethodPost, "/api/test", strings.NewReader(`{"name":"x"}`))
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		c.Request = req
+		var dst struct {
+			Name string `json:"name"`
+		}
+		if !bind(c, &dst) {
+			var body errorBody
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			return rec.Code, body.Error.Code
+		}
+		return http.StatusOK, dst.Name
+	}
+	if code, codeName := run("text/plain"); code != http.StatusUnsupportedMediaType || codeName != "unsupported_media_type" {
+		t.Fatalf("text/plain = %d %q", code, codeName)
+	}
+	if code, _ := run(""); code != http.StatusUnsupportedMediaType {
+		t.Fatalf("missing content type = %d", code)
+	}
+	if code, name := run("application/json; charset=utf-8"); code != http.StatusOK || name != "x" {
+		t.Fatalf("json = %d %q", code, name)
+	}
+	if code, name := run("application/vnd.api+json"); code != http.StatusOK || name != "x" {
+		t.Fatalf("+json = %d %q", code, name)
+	}
+}
+
+type staticSource struct {
+	results []*source.Result
+	next    int
+}
+
+func (s *staticSource) Resolve(context.Context, string) (*source.Result, error) {
+	if s.next >= len(s.results) {
+		return nil, ErrStaticSourceExhausted
+	}
+	result := s.results[s.next]
+	s.next++
+	return result, nil
+}
+
+var ErrStaticSourceExhausted = &staticSourceError{}
+
+type staticSourceError struct{}
+
+func (*staticSourceError) Error() string { return "static source exhausted" }

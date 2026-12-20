@@ -1,8 +1,15 @@
 package api
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"hili/internal/app"
 )
 
 func TestFailureLimiterBlocksAfterLimit(t *testing.T) {
@@ -48,5 +55,50 @@ func TestLimiterLimitCanChange(t *testing.T) {
 	l.setLimit(1)
 	if l.allow(key, now) {
 		t.Fatal("request allowed after lowering limit below current hits")
+	}
+}
+
+func TestLimiterKeyMapIsBounded(t *testing.T) {
+	l := newLimiters(1)
+	l.maxKeys = 64
+	now := time.Now()
+	for i := 0; i < 200; i++ {
+		if !l.allow("ip:"+strconv.Itoa(i), now) {
+			t.Fatalf("new key %d rejected", i)
+		}
+	}
+	if len(l.hits) > 64 {
+		t.Fatalf("limiter map grew to %d entries", len(l.hits))
+	}
+}
+
+func TestAccountRateLimitKeyedByAccount(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		uid, _ := strconv.ParseInt(c.GetHeader("X-Test-Uid"), 10, 64)
+		ctx := contextWithAccountValue(c.Request.Context(), &app.Account{UID: uid})
+		c.Request = c.Request.WithContext(ctx)
+	})
+	s := &Server{}
+	r.POST("/act", s.accountRateLimit("act", 1), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	call := func(uid string) int {
+		req := httptest.NewRequest(http.MethodPost, "/act", nil)
+		req.Header.Set("X-Test-Uid", uid)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code == http.StatusTooManyRequests && rec.Header().Get("Retry-After") != "60" {
+			t.Fatalf("missing Retry-After")
+		}
+		return rec.Code
+	}
+	if code := call("7"); code != http.StatusNoContent {
+		t.Fatalf("first = %d", code)
+	}
+	if code := call("7"); code != http.StatusTooManyRequests {
+		t.Fatalf("second same account = %d", code)
+	}
+	if code := call("8"); code != http.StatusNoContent {
+		t.Fatalf("other account = %d", code)
 	}
 }

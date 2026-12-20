@@ -20,6 +20,7 @@ import (
 	"hili/internal/auth"
 	"hili/internal/config"
 	"hili/internal/database"
+	"hili/internal/source"
 )
 
 func TestHTTPRoutesEndToEnd(t *testing.T) {
@@ -131,6 +132,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	res.Body.Close()
 
+	formSetup, err := http.Post(server.URL+"/api/setup", "application/x-www-form-urlencoded", strings.NewReader("site_name=x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if formSetup.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("form setup = %d, want 415", formSetup.StatusCode)
+	}
+	formSetup.Body.Close()
+
 	res = get("/api/site", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("site = %d", res.StatusCode)
@@ -147,6 +157,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	res.Body.Close()
 
 	loginBody, _ := json.Marshal(map[string]string{"username": username, "password": password})
+	res, err = http.Post(server.URL+"/api/auth/login", "text/plain", bytes.NewReader(loginBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("text/plain login = %d, want 415", res.StatusCode)
+	}
+	res.Body.Close()
+
 	res, err = http.Post(server.URL+"/api/auth/login", "application/json", bytes.NewReader(loginBody))
 	if err != nil {
 		t.Fatal(err)
@@ -647,6 +666,85 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	if active, _ := reaction("favorite"); active {
 		t.Fatal("unfavorite did not deactivate")
+	}
+
+	originalSource := a.Source
+	a.Source = &staticSource{results: []*source.Result{
+		{
+			Platform: "one", VideoID: "alt-main-" + suffix, SourceURL: "https://one.example/v",
+			Title: "主源", DurationSeconds: 30,
+			Streams: []source.Stream{{Quality: "720p", Mode: "direct", URL: "https://cdn.example/main.mp4"}},
+		},
+		{
+			Platform: "two", VideoID: "alt-copy-" + suffix, SourceURL: "https://two.example/v",
+			Title: "备用", DurationSeconds: 30,
+			Streams: []source.Stream{{Quality: "480p", Mode: "direct", URL: "https://cdn.example/alt.mp4"}},
+		},
+	}}
+	defer func() { a.Source = originalSource }()
+	res = send(http.MethodPost, "/api/videos", session.Token, map[string]string{"url": "https://one.example/v"})
+	if res.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("publish with stub source = %d %s", res.StatusCode, body)
+	}
+	var stubVideo struct {
+		Video struct {
+			ID int64 `json:"id"`
+		} `json:"video"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&stubVideo); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	res = send(http.MethodPost, "/api/videos/"+strconv.FormatInt(stubVideo.Video.ID, 10)+"/sources",
+		session.Token, map[string]string{"url": "https://two.example/v"})
+	if res.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("add alternate source = %d %s", res.StatusCode, body)
+	}
+	var alt struct {
+		Source struct {
+			ID int64 `json:"id"`
+		} `json:"source"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&alt); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if alt.Source.ID == 0 {
+		t.Fatal("alternate source id missing")
+	}
+	var defaultProfileID string
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT id::text FROM profiles WHERE account_id = $1 AND is_default`, accountID).Scan(&defaultProfileID); err != nil {
+		t.Fatalf("default profile: %v", err)
+	}
+	var logged int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM audit_logs
+		 WHERE action = 'video.source_add' AND target_id = $1 AND profile_id::text = $2`,
+		stubVideo.Video.ID, defaultProfileID).Scan(&logged); err != nil {
+		t.Fatal(err)
+	}
+	if logged == 0 {
+		t.Fatal("alternate source audit was not recorded on the current profile")
+	}
+	res = send(http.MethodDelete,
+		"/api/videos/"+strconv.FormatInt(stubVideo.Video.ID, 10)+"/sources/"+strconv.FormatInt(alt.Source.ID, 10),
+		session.Token, nil)
+	if res.StatusCode != http.StatusNoContent {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("delete alternate source = %d %s", res.StatusCode, body)
+	}
+	res.Body.Close()
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM audit_logs
+		 WHERE action = 'video.source_remove' AND target_id = $1 AND profile_id::text = $2`,
+		stubVideo.Video.ID, defaultProfileID).Scan(&logged); err != nil {
+		t.Fatal(err)
+	}
+	if logged == 0 {
+		t.Fatal("alternate source delete audit was not recorded on the current profile")
 	}
 
 	res = get("/api/me/sessions", session.Token)

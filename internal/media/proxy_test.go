@@ -82,3 +82,25 @@ func TestCopyResponseHeaders(t *testing.T) {
 		t.Fatalf("unexpected headers copied: %v", dst)
 	}
 }
+
+func TestSafeMediaContentTypeOnlyAllowsMedia(t *testing.T) {
+	cases := []struct {
+		kind, input, want string
+	}{
+		{"video", "video/mp4", "video/mp4"},
+		{"video", "video/webm; charset=binary", "video/webm"},
+		{"video", "video/mp2t", "video/mp2t"},
+		{"video", "text/html", "video/mp4"},
+		{"video", "image/svg+xml", "video/mp4"},
+		{"video", "", "video/mp4"},
+		{"audio", "audio/mp4", "audio/mp4"},
+		{"audio", "audio/mpeg", "audio/mpeg"},
+		{"audio", "application/xhtml+xml", "audio/mp4"},
+		{"audio", "video/mp4", "audio/mp4"},
+	}
+	for _, tc := range cases {
+		if got := SafeMediaContentType(tc.kind, tc.input); got != tc.want {
+			t.Errorf("SafeMediaContentType(%q, %q) = %q, want %q", tc.kind, tc.input, got, tc.want)
+		}
+	}
+}

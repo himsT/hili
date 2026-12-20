@@ -1,6 +1,7 @@
 package source
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"strings"
@@ -246,5 +247,57 @@ func TestParseDumpKeepsMuxedHLS(t *testing.T) {
 	}
 	if s.MimeType != "application/vnd.apple.mpegurl" {
 		t.Fatalf("mime = %q", s.MimeType)
+	}
+}
+
+func TestParseDumpSanitizesUntrustedMetadataURLsAndLengths(t *testing.T) {
+	longTitle := strings.Repeat("标", 260)
+	longDesc := strings.Repeat("简", 6000)
+	data, err := json.Marshal(map[string]any{
+		"_type":               "video",
+		"id":                  "safe-id",
+		"title":               longTitle,
+		"description":         longDesc,
+		"thumbnail":           "javascript:alert(1)",
+		"webpage_url":         "javascript:alert(2)",
+		"extractor_key":       "Example",
+		"uploader":            strings.Repeat("作", 130),
+		"uploader_thumbnail":  "data:image/svg+xml,<svg onload=alert(1)>",
+		"channel_thumbnail":   "http://user:pass@example.test/a.png",
+		"music_url":           "javascript:alert(3)",
+		"channel_description": strings.Repeat("介", 600),
+		"duration":            10,
+		"formats": []map[string]any{
+			{"url": "file:///etc/passwd", "vcodec": "avc1", "acodec": "mp4a", "format_id": "bad-file"},
+			{"url": "javascript:alert(1)", "vcodec": "avc1", "acodec": "none", "format_id": "bad-js"},
+			{"url": "https://user:pass@cdn.example/v.mp4", "vcodec": "avc1", "acodec": "mp4a", "height": 720},
+			{"url": "https://cdn.example/ok.mp4", "vcodec": "avc1", "acodec": "mp4a", "height": 480},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := ParseDump(data, "https://example.test/watch?v=1")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len([]rune(r.Title)) != 200 || len([]rune(r.Description)) != 5000 {
+		t.Fatalf("lengths title=%d desc=%d", len([]rune(r.Title)), len([]rune(r.Description)))
+	}
+	if len([]rune(r.AuthorName)) != 100 || len([]rune(r.AuthorBio)) != 500 {
+		t.Fatalf("author lengths = %d/%d", len([]rune(r.AuthorName)), len([]rune(r.AuthorBio)))
+	}
+	for name, value := range map[string]string{
+		"source_url": r.SourceURL, "cover": r.CoverURL, "avatar": r.AuthorAvatar, "music": r.MusicURL,
+	} {
+		if value != "https://example.test/watch?v=1" && name == "source_url" {
+			t.Fatalf("source_url = %q", value)
+		}
+		if name != "source_url" && value != "" {
+			t.Fatalf("%s survived unsafe URL: %q", name, value)
+		}
+	}
+	if len(r.Streams) != 1 || r.Streams[0].URL != "https://cdn.example/ok.mp4" || r.Streams[0].Quality != "480p" {
+		t.Fatalf("streams = %+v", r.Streams)
 	}
 }

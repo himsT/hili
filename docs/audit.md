@@ -4,6 +4,16 @@
 
 ## 这一轮修掉
 
+- **（安全）Gin 默认信任任意反向代理头，攻击者伪造 `X-Forwarded-For` 可绕过登录/公开接口/API Key 失败限流并污染审计与会话 IP。** 新增 `server.trusted_proxies` / `HILI_TRUSTED_PROXIES` 配置，默认 `SetTrustedProxies(nil)` 完全不信任转发头，仅显式配置的 IP/CIDR 才解析 `X-Forwarded-For`/`X-Real-IP`；非法配置启动时记录日志并安全回退为空；`config.Validate` 同时校验 `base_url` 必须为无凭据/查询/片段的 http(s) URL，并禁止 `release` 模式使用会把重置/验证链接写进日志的 `mail.mode=log`。`config_test.go` 覆盖配置/env 校验；`security_http_test.go` 覆盖伪造头无效、受信代理生效以及伪造不同 XFF 仍触发同一 IP 限流 429。
+- **（安全）Gin 默认访问日志记录完整查询串，`/verify-email?token=`、`/reset-password?token=` 和搜索词会进入服务日志；Gin Recovery 也会 dump 请求头/查询。** 新增 `logging.go`：`accessLog` 只记录时间、状态码、耗时、客户端 IP、方法、截断路径（不带查询串）和请求 ID；`recoverPanics` 只记录方法/路径/panic/堆栈并返回统一 500，不打印请求头、查询串或 body。Chrome/单测验证 token 不出现在日志；`TestAccessLogOmitsQueryAndTokens` 与 `TestPanicRecoveryDoesNotLeakHeadersOrQuery` 覆盖。
+- **（安全）无 Cookie 会话虽避免了传统 CSRF，但 JSON 接口不检查 `Content-Type`，跨站 `text/plain` fetch 或表单仍可触发 `/api/setup`、登录/找回密码等无认证入口。** `bind` 现在要求 `application/json` 或 `application/*+json`（允许 charset 参数），否则 415 `unsupported_media_type`；前端带 body 请求统一 JSON 头。`TestBindRequiresJSONContentType` 覆盖缺失/text/plain/charset/+json；e2e 验证 text/plain 登录和表单 setup 返回 415 且不产生副作用，正常 JSON 流程与全量 Go 测试保持通过。
+- **（安全）备用源增删接口缺画像上下文，`currentProfile(c)` 返回 `uuid.Nil` 导致审计外键失败（接口 500）或日志脱离当前画像。** 抽出 `resolveRequestProfile` 显式解析 `X-Profile-Id`，publish 与备用源增删共用，外部解析期间不持有事务；非上传者仍返回 404。`TestHTTPRoutesEndToEnd` 新增 stub 源发布 + 添加/删除备用源 HTTP 流程，并断言 `audit_logs` 落在默认画像。
+- **（安全）外部源元数据 URL/长度未校验：yt-dlp 的 `thumbnail`/`uploader_thumbnail`/`music_url` 可直接进入前端 `<a href>`（`javascript:` 注入）和 `<img>`，超长标题/简介/作者也会入库。** 新增 `source.SafeExternalURL`（仅绝对 http/https、禁 userinfo、2048 上限）清洗封面/头像/音乐/流 URL，并限制标题 200、简介 5000、作者 100、简介 500、ID 200、platform 64；B 站 `httpsURL` 同样白名单；`PublicVideo` 读取旧快照时再次过滤 `source_url`/`author_avatar`/`music_url`；前端新增 `isSafeHttpUrl`，Watch 对三个外链兜底。`parse_test.go` / `bilibili_test.go` / `url.test.ts` 覆盖恶意 URL、超长字段与非法流过滤。
+- **（安全）媒体代理透传任意上游 `Content-Type`，被投毒的源可返回同源 `text/html`/`image/svg+xml`；B 站 curl 兜底使用 `-L` 可跟随重定向、Cookie 出现在进程参数列表。** 新增 `media.SafeMediaContentType`，`/api/stream` 只保留白名单音视频类型，其余按 kind 回落 `video/mp4`/`audio/mp4`；B 站 curl 参数去掉 `-L`，加 `--proto =https`、`--max-redirs 0`、`--`，Cookie 通过 stdin `-K -` 配置传入，短链解析前调用 `netguard.ValidateURL`。`media/proxy_test.go` 与 `bilibili_test.go` 覆盖类型白名单、参数不含 Cookie/`-L`、配置转义和恶意 URL。
+- **（安全）SSRF 防护未覆盖 CGNAT/benchmark/文档/保留/IPv4-mapped 等地址段，yt-dlp 子进程重新解析 DNS/跟随重定向可绕过预检。** `netguard.IsBlocked` 扩充 IPv4/IPv6 特殊用途 CIDR 并先归约 IPv4-mapped；新增 `source.guardProxy` 本地 HTTP/CONNECT 代理，yt-dlp 强制 `--proxy` 与代理环境变量（不继承父环境）且每次 CONNECT/HTTP 目标都经 `netguard.SafeDialContext` 拨号，阻断 DNS rebinding/内网重定向；错误目录前预校验仍在。`netguard` 测试覆盖新网段/绕过/公网反例；`ytdlp_test.go` 覆盖 CONNECT 内网 403、阻塞 dialer 403 和伪 yt-dlp 确认收到代理参数/env。
+- **（安全）密码重置后旧 API Key 仍有效；“退出当前账号”只清 localStorage 不撤销服务端会话；未验证邮箱仍可用 API Key 改设置；CSV 公式注入检查只覆盖首字符。** 重置密码在同一事务清空两把 API Key 哈希/备注/时间戳并写审计；前端 logout 用 `keepalive` fetch 调 `DELETE /api/me/sessions/:session_id`（设置页已撤销时跳过）；`PATCH /api/v1/settings` 加 `requireVerifiedEmail`；`csvSafe` 检查前导空白/控制字符后的 `= + - @ \t \r`。`TestEmailVerificationAndPasswordReset` 验证 Key 失效与元数据清空，`TestEmailVerificationHTTP` 验证未验证 Key 写设置 403，`audit_export_test.go` 覆盖危险 CSV。
+- **（安全）高成本解析与写接口缺少账号级限流，limiter map 无上限；HLS 签名与 JWT 复用同一 Secret。** 新增 `accountRateLimit`：解析 10/分钟、视频/文字发布 20/分钟、评论/弹幕/私信 30/分钟、举报 20/分钟、互动 120/分钟，429 带 `Retry-After`；limiter 最多保留 10000 个 key，超限先清理过期再淘汰；HLS 签名使用 `sha256("hili-hls-signing-v1:"+jwtSecret)` 子密钥，旧 HLS 链接失效但新清单会重新签发。`middleware_test.go`、`hls_test.go` 覆盖。
+
 - **长页面（设置、通知、评论等）没有回到顶部入口，手机端部分筛选和图标按钮点击区偏小。** 新增 `BackToTop` 组件挂在 Shell：滚动超过 640px 在右下出现 40px 高“顶部”胶囊，按键/触摸点击平滑回到顶部（`prefers-reduced-motion` 下瞬时），聚焦输入/文本域/下拉框期间自动隐藏；≤960px 固定在底部导航上方并避让 safe-area，390 实测按钮底边距导航顶部 14px。≤640px 把设置索引按钮、设置搜索框、顶栏图标/账号按钮、首页类型圆片、排行/通知 `rank-switch`、分组筛选、评论排序、评论操作和稿件操作按钮提升到 38–40px，设置 sticky rail 变高后把分组 `scroll-margin-top` 调到 `topbar + 120px`。`BackToTop.test.tsx` 覆盖显隐、输入聚焦、平滑/减少动效滚动；Chrome 390 与 1440 实测各目标高度、回顶行为、输入隐藏、设置索引跳转与无横向溢出全部通过。
 
 - **空间编辑器的自定义 CSS 只有保存后才生效，写错闭合标签或 `@import` 也只能等保存报错。** 预览标题栏增加“默认 / 自定义 CSS”切换，自定义模式在 `sandbox=""` 的 `srcDoc` iframe 中用当前草稿（头像、简介、投稿卡片、三层背景之外的草稿 CSS）渲染，iframe 内带独立 CSP meta 和 `</style` 转义；草稿 CSS 250ms 防抖刷新，切换时立即显示，构建新文档前显示“正在更新预览…”，手机/桌面画框联动。新增共享 `validateSpaceCss` 与后端一致校验 8KB、`</style`、`@import`、`javascript:`，非法 CSS 在输入框下就地报错、`aria-invalid`、禁用保存与自定义预览；非法背景同样阻止预览并提示。`spaceThemes.test.ts` 新增校验用例，`Space.test.tsx` 覆盖 iframe 沙盒/CSP、样式生效、`<b>` 昵称转义、非法 CSS/背景阻止预览与保存；Chrome 1440/390 实测 iframe 内 `.name` 颜色生效、草稿转义为文本、非法 CSS 移除 iframe 并禁用保存、手机框 258px 无溢出。
@@ -11,6 +21,8 @@
 
 - **设置页的次级列表读取失败后静默吞掉错误，界面显示成“还没有规则/还没有分组/0 条”。** `Settings.tsx` 为表情、触发规则、分组、不感兴趣计数、密钥、登录设备和日志分别增加 loading/error 状态、请求号与账号/画像校验；失败时在对应分组显示统一 `InlineError`（或“暂时读不到 + 重试”），空列表文案只在非加载且无错误时出现，重试期间按钮禁用，旧账号迟到的拒绝不会覆盖新账号。`Settings.test.tsx` 新增七类列表失败→重试恢复、错误清除，以及旧账号 triggers 迟到失败隔离两项回归（文件共 16 项）。
 - **设置页六个内联表单改了内容没有“未保存”提示，离开页面直接丢改动，也没法统一还原。** 账号名、邮箱、位置、空间、黑名单和弹幕屏蔽词的状态初始值直接取当前账号，分别计算 dirty（列表按去空行/trim 归一化比较）；改动后标签旁出现“未保存”红字小标签，保存按钮只在 dirty 且通过原有校验时可用，六组表单统一提供“还原”，任意一组 dirty 时注册 `beforeunload` 提醒，保存成功后按服务端返回值归一化并清除 dirty，切换账号重置全部草稿。`Settings.test.tsx` 新增 dirty/还原/禁用/beforeunload 注册与卸载、切换账号清除草稿两项回归；`tsc --noEmit` 通过。Chrome 1440/390 实测空间简介和黑名单草稿出现“未保存”标签、启用保存、触发 `beforeunload` 取消，点击还原后恢复禁用与无未保存标签，移动端标签在视口内且无横向溢出。
+
+本轮安全专项验证：Go `gofmt`/`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 无法验证 RLS，CI Postgres 18 覆盖）全部通过；前端 34 文件 126 项测试、`tsc --noEmit`、`check-images`、`check-contrast` 通过。Chrome/curl 实测：`text/plain` 登录和表单 setup 返回 415、伪造 `X-Forwarded-For` 无法绕过公开接口第 4 次 429、`/reset-password?token=...` 服务日志不出现 token/查询串、点击退出当前账号后旧令牌调用 `/api/me` 返回 401 且前端无报错。既有安全基线（RLS/事务级 `set_config`/CSP/Markdown 过滤/空间 iframe 沙盒/HLS 签名/API Key 只显示一次/登录限流等）回归通过。
 
 - **首屏要等主 JS 下载、执行和会话接口返回后才出现第一块内容。** `index.html` 的 `#root` 现在内置与 `App.tsx` `Boot` 同结构、同 CSS 的白底骨架（侧栏、顶栏、标题区、4 张卡片和可见“正在载入”，`role="status"`），CSS 到位即可出画，React 接管后无缝替换。Chrome 拦截主 bundle 延迟 1.1s 实测 FCP 188ms（此前只有空白），接管后无控制台错误且首页只有一个 `h1`。
 - **主 JS 下载期间会话和首页数据请求完全没有开始。** 新增 `public/boot.js`（HTML 中排在 module 入口之后，解析阶段执行），读取本机当前账号/画像后并行预取 `/api/site`、`/api/me`、首页首屏 feed（登录时带 `include=continue`）或 `/v/:id` 详情；`lib/api.ts` 只在 GET、无 body、未显式设置 `cache` 且 path/token/profile 精确匹配时消费一次预取响应，不匹配自动回退 `fetch`，401 处理逻辑原样复用。服务端为 `/boot.js` 加静态路由、gzip 和 `public, max-age=300`，仍在 CSP `script-src 'self'` 内。Chrome 确认各预取接口只请求一次；慢网模拟（150ms RTT、1.6Mbps、4x CPU）首个 API 从约 1.8s 提前到约 0.8–0.9s；`api.test.ts` 新增消费/回退/不消费缓存选项回归，Go e2e 加 `/boot.js` 检查。
@@ -24,7 +36,7 @@
 - **通知“全部已读”失败时完全静默。** `Notifications.tsx` 的 `readAll` 失败改为 `role=alert` 错误 toast 并保留未读，新增同步 `readAllBusy` ref 阻止同一帧重复提交；`Notifications.test.tsx` 新增失败 toast、未读保留和按钮恢复回归。
 - **首页没有 `h1`，文档大纲从 `h2` 开始。** `feed-title` 改为主标题 `h1`（搜索结果/最新发布/热门），继续观看仍为 `h2`；`Home.test.tsx` 断言两级标题。
 
-前端全量测试 33 文件 125 项通过（`vitest run --maxWorkers=2`），`tsc --noEmit`、`check-images`、`check-contrast` 通过；`go vet ./...` 通过，Go 全量测试通过（本机 PGlite 超级用户无法验证 RLS，运行 `go test ./... -p 1 -skip TestProfileIsolation`，RLS 由 CI Postgres 18 覆盖）。
+前端全量测试 34 文件 126 项通过（`vitest run --maxWorkers=2`），`tsc --noEmit`、`check-images`、`check-contrast` 通过；`go vet ./...` 通过，Go 全量测试通过（本机 PGlite 超级用户无法验证 RLS，运行 `go test ./... -p 1 -skip TestProfileIsolation`，RLS 由 CI Postgres 18 覆盖）。
 
 
 - **后台设置页读取失败后仍显示一整页空输入框，用户看不出加载失败还可能把空值保存回去。** 原来初次加载只显示“正在读取配置”，失败后在底部红字提示但表单已经可编辑；保存错误也只挤在底部保存条。现在首次读取显示 6 行设置骨架和索引/统计条占位（`role="status"` 名称“正在读取全站配置”），读取失败整块替换成带原因的 `LoadError`，只保留“重试 / 返回后台”，不会露出空表单；成功读取后的刷新失败才在顶部显示行内错误并保留当前值。`AdminSettings.test.tsx` 新增骨架、失败重试和保存失败保留编辑断言。
@@ -518,6 +530,8 @@
 
 ### 中
 
+- **yt-dlp 代理防护依赖子进程遵守 `--proxy` 与环境变量。** 当前通过本地 `guardProxy` + 最小化环境强制其 HTTP/HTTPS 连接，常见提取器会走代理；若未来引入绕过代理的原生扩展，仍需在容器/网络层做出口隔离，且部署时不要把 `HILI_YTDLP_PATH` 指向不可信脚本。
+- **限流是单实例内存窗口。** 账号/IP 限流在单进程内有效且 map 有上限；多实例部署需要 Redis 或网关层共享限流，否则总请求额度会按实例数放大。
 - **`profile_comments` 和 `danmaku` 对 `hili_app` 是公开读。** 这是产品要求（未登录能看），但应用层查询必须继续按 `video_id` 过滤，不能列出全表。
 - **`accounts` 的 UPDATE 授权已收窄。** `hili_app` 只能更新账号名、密码哈希、设置、空间字段等列，`uid`、`is_admin`、`created_at` 不可改。
 - **搜索还是 ILIKE。** 已按标题完全匹配、前缀、包含分层排序，但没有中文词典分词和 tsvector 排名；稿件量上来后要换。

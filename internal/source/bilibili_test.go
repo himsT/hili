@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -71,5 +72,46 @@ func TestParseBiliDanmaku(t *testing.T) {
 	}
 	if items[1].Mode != "top" || items[2].Mode != "bottom" || items[2].Color != "#0000ff" {
 		t.Fatalf("modes = %+v", items)
+	}
+}
+
+func TestCurlRequestArgsKeepsCookieOutOfArgvAndDisablesRedirects(t *testing.T) {
+	args, cfg := curlRequestArgs("20", "SESSDATA=secret; buvid3=x",
+		"-A", biliUA, "-H", "Referer: https://www.bilibili.com/")
+	joined := strings.Join(args, " ")
+	for _, banned := range []string{"-L", "SESSDATA", "secret"} {
+		if strings.Contains(joined, banned) {
+			t.Fatalf("curl argv contains %q: %v", banned, args)
+		}
+	}
+	for _, want := range []string{"--proto", "=https", "--max-redirs", "0", "-K", "-"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("curl argv missing %q: %v", want, args)
+		}
+	}
+	if !strings.Contains(cfg, `header = "Cookie: SESSDATA=secret; buvid3=x"`) {
+		t.Fatalf("curl config = %q", cfg)
+	}
+	want := "header = \"Cookie: a=\\\"quoted\\\"\\\\path\"\n"
+	if got := curlConfigHeader("Cookie", "a=\"quoted\"\\path\r\n"); got != want {
+		t.Fatalf("escaped config = %q, want %q", got, want)
+	}
+}
+
+func TestBilibiliURLsAndRepliesAreSanitized(t *testing.T) {
+	if got := httpsURL("javascript:alert(1)"); got != "" {
+		t.Fatalf("javascript url survived: %q", got)
+	}
+	if got := httpsURL("http://i0.hdslb.com/a.jpg"); got != "https://i0.hdslb.com/a.jpg" {
+		t.Fatalf("http url = %q", got)
+	}
+	if got := httpsURL("https://user:pass@example.test/a.jpg"); got != "" {
+		t.Fatalf("credential url = %q", got)
+	}
+	replies, err := parseBiliReplies([]byte(`{"code":0,"data":{"replies":[
+	  {"rpid":1,"like":0,"ctime":1700000000,"content":{"message":"ok"},"member":{"uname":"u","avatar":"javascript:alert(1)"}}
+	]}}`))
+	if err != nil || len(replies) != 1 || replies[0].Avatar != "" {
+		t.Fatalf("replies = %+v err=%v", replies, err)
 	}
 }

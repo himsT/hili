@@ -26,7 +26,7 @@ type SessionContextValue = {
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string, email: string) => Promise<void>;
   completeSetup: (input: SetupInput) => Promise<void>;
-  logout: () => void;
+  logout: (revokeRemote?: boolean) => void;
   switchAccount: (uid: number) => void;
   selectProfile: (id: string) => void;
   refresh: () => Promise<void>;
@@ -232,15 +232,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("hili:unauthorized", onUnauthorized);
   }, [sessions, currentUid, persist]);
 
-  const logout = useCallback(() => {
+  const logout = useCallback((revokeRemote = true) => {
     if (!current) return;
+    if (revokeRemote && current.session_id) {
+      // Best effort: revoke the current server session so a copied token stops
+      // working after logout. Local state is cleared immediately either way.
+      void fetch(`/api/me/sessions/${encodeURIComponent(current.session_id)}`, {
+        method: "DELETE",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${current.token}`,
+          ...(profileId ? { "X-Profile-Id": profileId } : {}),
+        },
+        keepalive: true,
+      }).catch(() => undefined);
+    }
     const next = sessions.filter((s) => s.account.uid !== current.account.uid);
     persist(next);
     const fallback = next[0]?.account.uid ?? null;
     setCurrentUid(fallback);
     if (fallback) localStorage.setItem(storage.currentUid, String(fallback));
     else localStorage.removeItem(storage.currentUid);
-  }, [current, sessions, persist]);
+  }, [current, profileId, sessions, persist]);
 
   const switchAccount = useCallback((uid: number) => {
     setCurrentUid(uid);

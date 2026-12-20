@@ -66,6 +66,9 @@ func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Res
 
 	bv := bvPattern.FindString(rawURL)
 	if bv == "" && (strings.Contains(rawURL, "b23.tv") || strings.Contains(rawURL, "bili2233.cn")) {
+		if err := netguard.ValidateURL(ctx, rawURL); err != nil {
+			return nil, err
+		}
 		final, err := resolveShortLink(ctx, client, rawURL)
 		if err != nil {
 			return nil, err
@@ -98,16 +101,24 @@ func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Res
 	}
 
 	owner := view.Data.Owner
+	videoID := clipSourceText(view.Data.Bvid, maxSourceID)
+	if videoID == "" {
+		videoID = bv
+	}
+	sourceURL := SafeExternalURL(rawURL)
+	if sourceURL == "" {
+		sourceURL = "https://www.bilibili.com/video/" + videoID
+	}
 	return &Result{
 		Platform:        "bilibili",
-		VideoID:         view.Data.Bvid,
-		SourceURL:       rawURL,
-		Title:           view.Data.Title,
-		Description:     view.Data.Desc,
+		VideoID:         videoID,
+		SourceURL:       sourceURL,
+		Title:           clipSourceText(view.Data.Title, maxSourceTitle),
+		Description:     clipSourceText(view.Data.Desc, maxSourceDescription),
 		CoverURL:        httpsURL(view.Data.Pic),
-		AuthorName:      owner.Name,
+		AuthorName:      clipSourceText(owner.Name, maxSourceAuthor),
 		AuthorAvatar:    httpsURL(owner.Face),
-		AuthorBio:       owner.Sign,
+		AuthorBio:       clipSourceText(owner.Sign, maxSourceBio),
 		SourceAid:       view.Data.Aid,
 		SourceCid:       view.Data.Cid,
 		DurationSeconds: float64(view.Data.Duration),
@@ -224,17 +235,15 @@ func biliGet(ctx context.Context, client *http.Client, endpoint string, query ur
 	// OpenSSL handshake is accepted. Use curl when it is present and fall back
 	// to the Go client on hosts without it.
 	if path, err := exec.LookPath("curl"); err == nil {
-		args := []string{
-			"-sS", "--max-time", "20",
+		args, cfg := curlRequestArgs("20", cookie,
 			"-A", biliUA,
 			"-H", "Referer: https://www.bilibili.com/",
-			"-H", "Accept: application/json",
-		}
-		if cookie != "" {
-			args = append(args, "-H", "Cookie: "+cookie)
-		}
-		args = append(args, full)
+			"-H", "Accept: application/json")
+		args = append(args, "--", full)
 		cmd := exec.CommandContext(ctx, path, args...)
+		if cfg != "" {
+			cmd.Stdin = strings.NewReader(cfg)
+		}
 		if out, err := cmd.Output(); err == nil && len(out) > 0 {
 			if err := json.Unmarshal(out, dst); err == nil {
 				return nil
@@ -271,6 +280,27 @@ func biliGet(ctx context.Context, client *http.Client, endpoint string, query ur
 	return nil
 }
 
+// curlRequestArgs builds a locked-down curl invocation. API endpoints are
+// fixed HTTPS URLs; redirects are disabled, options are terminated with "--"
+// and cookies are supplied through stdin config so they never appear in the
+// process argument list.
+func curlRequestArgs(maxTime, cookie string, headers ...string) ([]string, string) {
+	args := []string{"-sS", "--max-time", maxTime, "--proto", "=https", "--max-redirs", "0"}
+	args = append(args, headers...)
+	cfg := ""
+	if cookie = strings.TrimSpace(cookie); cookie != "" {
+		args = append(args, "-K", "-")
+		cfg = curlConfigHeader("Cookie", cookie)
+	}
+	return args, cfg
+}
+
+func curlConfigHeader(name, value string) string {
+	value = strings.NewReplacer("\r", "", "\n", "").Replace(value)
+	value = strings.NewReplacer("\\", "\\\\", `"`, `\"`).Replace(value)
+	return fmt.Sprintf("header = \"%s: %s\"\n", name, value)
+}
+
 func biliStreams(play *biliPlay) ([]Stream, error) {
 	dash := play.Data.Dash
 	if dash == nil || len(dash.Video) == 0 {
@@ -305,6 +335,10 @@ func biliStreams(play *biliPlay) ([]Stream, error) {
 	}
 
 	bestAudio := biliBestAudio(dash.Audio)
+	bestAudioURL := ""
+	if bestAudio != nil {
+		bestAudioURL = SafeExternalURL(firstNonEmpty(bestAudio.BaseURL, bestAudio.BaseURL2))
+	}
 	headers := map[string]string{
 		"User-Agent": biliUA,
 		"Referer":    "https://www.bilibili.com/",
@@ -318,10 +352,14 @@ func biliStreams(play *biliPlay) ([]Stream, error) {
 
 	out := make([]Stream, 0, len(pieces))
 	for _, v := range pieces {
+		streamURL := SafeExternalURL(firstNonEmpty(v.BaseURL, v.BaseURL2))
+		if streamURL == "" {
+			continue
+		}
 		stream := Stream{
 			Quality:    fmt.Sprintf("%dp", v.Height),
 			Mode:       "dash",
-			URL:        firstNonEmpty(v.BaseURL, v.BaseURL2),
+			URL:        streamURL,
 			Headers:    headers,
 			Height:     v.Height,
 			Width:      v.Width,
@@ -331,15 +369,12 @@ func biliStreams(play *biliPlay) ([]Stream, error) {
 			InitRange:  v.SegmentBase.Initialization,
 			IndexRange: v.SegmentBase.IndexRange,
 		}
-		if bestAudio != nil {
-			stream.AudioURL = firstNonEmpty(bestAudio.BaseURL, bestAudio.BaseURL2)
+		if bestAudio != nil && bestAudioURL != "" {
+			stream.AudioURL = bestAudioURL
 			stream.AudioHeaders = headers
 			stream.AudioCodec = bestAudio.Codecs
 			stream.AudioInitRange = bestAudio.SegmentBase.Initialization
 			stream.AudioIndexRange = bestAudio.SegmentBase.IndexRange
-		}
-		if stream.URL == "" {
-			continue
 		}
 		out = append(out, stream)
 	}
@@ -383,10 +418,14 @@ func resolveShortLink(ctx context.Context, client *http.Client, raw string) (str
 }
 
 func httpsURL(raw string) string {
-	if strings.HasPrefix(raw, "http://") {
-		return "https://" + strings.TrimPrefix(raw, "http://")
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "//") {
+		raw = "https:" + raw
 	}
-	return raw
+	if strings.HasPrefix(raw, "http://") {
+		raw = "https://" + strings.TrimPrefix(raw, "http://")
+	}
+	return SafeExternalURL(raw)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -449,8 +488,8 @@ func parseBiliReplies(data []byte) ([]BiliReply, error) {
 			continue
 		}
 		out = append(out, BiliReply{
-			ID: r.Rpid, Author: r.Member.Uname, Avatar: httpsURL(r.Member.Avatar),
-			Message: message, Likes: r.Like, CreatedAt: time.Unix(r.Ctime, 0).UTC(),
+			ID: r.Rpid, Author: clipSourceText(r.Member.Uname, maxSourceAuthor), Avatar: httpsURL(r.Member.Avatar),
+			Message: clipSourceText(message, 2000), Likes: r.Like, CreatedAt: time.Unix(r.Ctime, 0).UTC(),
 		})
 	}
 	return out, nil
@@ -485,17 +524,16 @@ func FetchBilibiliReplies(ctx context.Context, aid int64, page int, cookie strin
 func biliRaw(ctx context.Context, client *http.Client, full, cookie string) ([]byte, error) {
 	cookie = strings.TrimSpace(cookie)
 	if path, err := exec.LookPath("curl"); err == nil {
-		args := []string{
-			"-sS", "--max-time", "20", "-L",
+		args, cfg := curlRequestArgs("20", cookie,
 			"-A", biliUA,
 			"-H", "Referer: https://www.bilibili.com/",
-			"-H", "Accept: application/json, text/plain, */*",
+			"-H", "Accept: application/json, text/plain, */*")
+		args = append(args, "--", full)
+		cmd := exec.CommandContext(ctx, path, args...)
+		if cfg != "" {
+			cmd.Stdin = strings.NewReader(cfg)
 		}
-		if cookie != "" {
-			args = append(args, "-H", "Cookie: "+cookie)
-		}
-		args = append(args, full)
-		if out, err := exec.CommandContext(ctx, path, args...).Output(); err == nil && len(out) > 0 && len(out) <= 8<<20 {
+		if out, err := cmd.Output(); err == nil && len(out) > 0 && len(out) <= 8<<20 {
 			return out, nil
 		}
 	}
@@ -570,7 +608,7 @@ func parseBiliDanmaku(data []byte) ([]BiliDanmaku, error) {
 		out = append(out, BiliDanmaku{
 			Time: seconds, Mode: mode,
 			Color:   fmt.Sprintf("#%06x", colorNum&0xffffff),
-			Content: text,
+			Content: clipSourceText(text, 200),
 		})
 		if len(out) >= 3000 {
 			break

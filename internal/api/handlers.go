@@ -3,8 +3,10 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -15,6 +17,17 @@ import (
 const maxJSONBody = 64 << 10
 
 func bind(c *gin.Context, dst any) bool {
+	rawType := strings.TrimSpace(c.GetHeader("Content-Type"))
+	mediaType := ""
+	if rawType != "" {
+		if parsed, _, err := mime.ParseMediaType(rawType); err == nil {
+			mediaType = strings.ToLower(parsed)
+		}
+	}
+	if mediaType != "application/json" && !strings.HasSuffix(mediaType, "+json") {
+		fail(c, http.StatusUnsupportedMediaType, "unsupported_media_type", "请求内容类型需要 application/json")
+		return false
+	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBody)
 	dec := json.NewDecoder(c.Request.Body)
 	dec.DisallowUnknownFields()

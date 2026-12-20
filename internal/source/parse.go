@@ -68,6 +68,42 @@ type Result struct {
 	Streams         []Stream `json:"streams"`
 }
 
+const (
+	maxSourceURL         = 2048
+	maxSourceTitle       = 200
+	maxSourceDescription = 5000
+	maxSourceAuthor      = 100
+	maxSourceBio         = 500
+	maxSourceID          = 200
+	maxSourcePlatform    = 64
+)
+
+// SafeExternalURL keeps only absolute http/https links without embedded
+// credentials. Source metadata is untrusted input even when it comes from a
+// well-known extractor, and can end up in an href or img src.
+func SafeExternalURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > maxSourceURL {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil {
+		return ""
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return ""
+	}
+	return raw
+}
+
+func clipSourceText(value string, max int) string {
+	value = strings.TrimSpace(value)
+	if max <= 0 || len([]rune(value)) <= max {
+		return value
+	}
+	return string([]rune(value)[:max])
+}
+
 type dump struct {
 	Type                string      `json:"_type"`
 	ID                  string      `json:"id"`
@@ -142,8 +178,9 @@ func ParseDump(data []byte, sourceURL string) (*Result, error) {
 		return nil, fmt.Errorf("%w: missing id", ErrBadPayload)
 	}
 
+	sourceURL = SafeExternalURL(sourceURL)
 	if sourceURL == "" {
-		sourceURL = d.WebpageURL
+		sourceURL = SafeExternalURL(d.WebpageURL)
 	}
 	title := d.Title
 	if title == "" {
@@ -152,6 +189,7 @@ func ParseDump(data []byte, sourceURL string) (*Result, error) {
 	if title == "" {
 		title = d.ID
 	}
+	title = clipSourceText(title, maxSourceTitle)
 
 	streams := selectStreams(d.Formats)
 	if len(streams) == 0 {
@@ -162,26 +200,29 @@ func ParseDump(data []byte, sourceURL string) (*Result, error) {
 	if author == "" {
 		author = d.Channel
 	}
+	author = clipSourceText(author, maxSourceAuthor)
 	avatar := d.ChannelThumbnail
 	if avatar == "" {
 		avatar = d.UploaderThumbnail
 	}
+	avatar = SafeExternalURL(avatar)
 	bio := d.ChannelDescription
 	if bio == "" {
 		bio = d.UploaderDescription
 	}
+	bio = clipSourceText(bio, maxSourceBio)
 
 	return &Result{
-		Platform:        normalizePlatform(d.ExtractorKey, d.Extractor, d.WebpageURL),
-		VideoID:         d.ID,
+		Platform:        clipSourceText(normalizePlatform(d.ExtractorKey, d.Extractor, d.WebpageURL), maxSourcePlatform),
+		VideoID:         clipSourceText(d.ID, maxSourceID),
 		SourceURL:       sourceURL,
 		Title:           title,
-		Description:     d.Description,
-		CoverURL:        d.Thumbnail,
+		Description:     clipSourceText(d.Description, maxSourceDescription),
+		CoverURL:        SafeExternalURL(d.Thumbnail),
 		AuthorName:      author,
 		AuthorAvatar:    avatar,
 		AuthorBio:       bio,
-		MusicURL:        d.MusicURL,
+		MusicURL:        SafeExternalURL(d.MusicURL),
 		DurationSeconds: number(d.Duration),
 		Stats: Stats{
 			View:     intPtr(d.ViewCount),
@@ -260,12 +301,17 @@ func selectStreams(formats []rawFormat) []Stream {
 			return sortWeight(videos[i]) > sortWeight(videos[j])
 		})
 		for _, v := range videos {
+			streamURL := SafeExternalURL(v.URL)
+			audioURL := SafeExternalURL(bestAudio.URL)
+			if streamURL == "" || audioURL == "" {
+				continue
+			}
 			add(Stream{
 				Quality:      qualityLabel(v),
 				Mode:         "dash",
-				URL:          v.URL,
+				URL:          streamURL,
 				Headers:      safeHeaders(v.HTTPHeaders),
-				AudioURL:     bestAudio.URL,
+				AudioURL:     audioURL,
 				AudioHeaders: safeHeaders(bestAudio.HTTPHeaders),
 				Height:       int(number(v.Height)),
 				Width:        int(number(v.Width)),
@@ -282,10 +328,14 @@ func selectStreams(formats []rawFormat) []Stream {
 			return sortWeight(muxed[i]) > sortWeight(muxed[j])
 		})
 		for _, m := range muxed {
+			streamURL := SafeExternalURL(m.URL)
+			if streamURL == "" {
+				continue
+			}
 			add(Stream{
 				Quality:    qualityLabel(m),
 				Mode:       "direct",
-				URL:        m.URL,
+				URL:        streamURL,
 				Headers:    safeHeaders(m.HTTPHeaders),
 				Height:     int(number(m.Height)),
 				Width:      int(number(m.Width)),
@@ -302,10 +352,14 @@ func selectStreams(formats []rawFormat) []Stream {
 			return sortWeight(hlsFormats[i]) > sortWeight(hlsFormats[j])
 		})
 		for _, h := range hlsFormats {
+			streamURL := SafeExternalURL(h.URL)
+			if streamURL == "" {
+				continue
+			}
 			add(Stream{
 				Quality:    qualityLabel(h),
 				Mode:       "hls",
-				URL:        h.URL,
+				URL:        streamURL,
 				Headers:    safeHeaders(h.HTTPHeaders),
 				Height:     int(number(h.Height)),
 				Width:      int(number(h.Width)),
@@ -337,10 +391,10 @@ func selectStreams(formats []rawFormat) []Stream {
 // manifests, DASH manifests and storyboard images cannot be used as one
 // SegmentList entry in the manifest this server builds.
 func usableMediaURL(f rawFormat) bool {
-	u := strings.ToLower(strings.TrimSpace(f.URL))
-	if u == "" {
+	if SafeExternalURL(f.URL) == "" {
 		return false
 	}
+	u := strings.ToLower(strings.TrimSpace(f.URL))
 	p := strings.ToLower(f.Protocol)
 	if strings.Contains(p, "m3u8") || strings.Contains(p, "mhtml") || strings.Contains(p, "f4m") {
 		return false
@@ -354,13 +408,10 @@ func usableMediaURL(f rawFormat) bool {
 }
 
 func usableHLSURL(f rawFormat) bool {
+	if SafeExternalURL(f.URL) == "" {
+		return false
+	}
 	u := strings.ToLower(strings.TrimSpace(f.URL))
-	if u == "" {
-		return false
-	}
-	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
-		return false
-	}
 	p := strings.ToLower(f.Protocol)
 	if strings.Contains(p, "mhtml") || strings.Contains(u, "storyboard") {
 		return false

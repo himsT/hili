@@ -12,6 +12,24 @@
 - 白色极简前端，桌面侧栏 + 手机底部导航，Video.js 10 播放器。
 - CI：Go 检查、Postgres 迁移、RLS、发布/互动/空间测试、前端构建。
 
+## 安全专项（本轮审计）
+
+审计发现先记录在此，按优先级修复并逐项验收：
+
+- [x] 受信代理与真实客户端 IP：Gin 默认信任任意 `X-Forwarded-For`/`X-Real-IP`，可伪造 IP 绕过登录/公开接口/密钥失败限流并污染审计和会话 IP。新增 `server.trusted_proxies` / `HILI_TRUSTED_PROXIES`，默认不信任任何代理（`SetTrustedProxies(nil)`），仅信任显式 IP/CIDR；非法配置启动时安全回退为空；`c.ClientIP()` 只取直连 RemoteAddr 或受信代理链。验收：`config_test.go` 覆盖空/合法/非法配置与 env 覆盖；`security_http_test.go` 覆盖默认忽略伪造头、受信代理生效、伪造头无法绕过 429 限流。
+- [x] 访问日志与 panic 日志脱敏：替换 Gin 默认 Logger（会记录完整 `?query`），`accessLog` 只记录方法、路径（截断、不含查询串）、状态码、耗时、请求 ID 和客户端 IP；`recoverPanics` 不再使用会 dump 全部请求头的 Gin Recovery，只记录方法/路径/panic/堆栈并返回统一 500。邮件验证/重置链接 token、查询词、API Key 和 Authorization 不再进日志。验收：`security_http_test.go` 覆盖 `/reset-password?token=secret` 日志无 token/查询、panic 日志不泄漏 Authorization/X-Api-Key/query；正常请求日志可读。
+- [x] JSON 请求内容类型与 CSRF：`bind` 强制 `Content-Type: application/json`（也接受 `application/*+json`，允许参数），缺失或非 JSON 返回 415 `unsupported_media_type`，阻止跨站表单和 `no-cors` `text/plain` 对 `/api/setup`、认证和写接口的 CSRF；前端带 body 请求已统一发送 JSON 头。验收：`TestBindRequiresJSONContentType` 覆盖 text/plain、缺失、charset 和 +json；e2e 覆盖 `text/plain` 登录与表单 setup 返回 415、正常 JSON 登录与全部 API 测试通过。
+- [x] 备用源接口补齐画像上下文：`/api/videos/:id/sources` 增删路由缺 `currentProfile` 解析，导致 App 收到 `uuid.Nil`，审计日志外键失败且日志无法归到正确画像。抽出 `resolveRequestProfile`（显式解析 `X-Profile-Id`，不在外部解析期间持有事务），publish/备用源增删共用，非上传者仍 404。验收：`TestHTTPRoutesEndToEnd` 新增 HTTP 级测试验证用 stub 源发布、添加/删除备用源成功且 `audit_logs` 落在默认画像；全量 Go 测试通过。
+- [x] 外部源元数据 URL 与长度边界：统一 `source.SafeExternalURL`（仅绝对 http/https、禁止 userinfo、2048 上限）清洗 yt-dlp/B 站返回的封面、头像、音乐 URL 和全部流 URL，拒绝 `javascript:`、`data:`、`file:`；截断标题 200、简介 5000、作者 100、简介 500、ID/platform，B 站头像/封面同样清洗；`PublicVideo` 读取旧快照时再次过滤 source URL、author_avatar 和 music_url；前端新增 `lib/url.ts` 的 `isSafeHttpUrl`，Watch 对 `source_url`、`music_url`、`source.author_avatar` 做 http(s) 兜底。验收：`parse_test.go` 新增恶意 URL/超长文本/非法流用例，`bilibili_test.go` 覆盖 `httpsURL` 与源评论头像过滤，`url.test.ts` 覆盖前端安全 URL 判断。
+- [x] 媒体代理响应头与 B 站 curl 加固：新增 `media.SafeMediaContentType`，`/api/stream` 只保留白名单音视频类型（video/mp4、webm、mp2t、ogg、quicktime、matroska 及对应 audio），`text/html`、`image/svg+xml` 等一律按 kind 回落，防止同源 HTML/SVG 注入；B 站 curl 兜底去掉 `-L`，加 `--proto =https`、`--max-redirs 0`、`--` 终止选项，Cookie 通过 stdin `-K -` 配置传入不出现在进程参数；短链解析前调用 `netguard.ValidateURL`。验收：`proxy_test.go` 覆盖内容类型允许/回落；`bilibili_test.go` 覆盖参数不含 `-L`/Cookie、配置转义和恶意 URL 过滤。
+- [x] SSRF 特殊地址段与 yt-dlp 出口防护：`netguard.IsBlocked` 改为 IPv4/IPv6 CIDR 列表（新增 CGNAT、benchmark、文档、保留、组播、NAT64、6to4/Teredo、IPv4-mapped 等）并保留公网反例测试；新增 `source.guardProxy` 本地 HTTP/CONNECT 代理，所有 yt-dlp 请求经 `--proxy`、代理环境变量（禁用父环境继承）强制走 `netguard.SafeDialContext`，TLS CONNECT 和 HTTP 转发都拒绝内网/特殊地址，防 DNS rebinding 和重定向绕过。验收：`guard_test.go` 覆盖新网段和 `::ffff:127.0.0.1` 等绕过；`ytdlp_test.go` 覆盖 CONNECT 内网 403、阻塞 dialer 403、伪造可执行文件收到 `--proxy` 和强制代理 env。
+- [x] 凭据回收：密码重置在撤销全部会话之外清空两把 API Key 哈希、备注和时间戳，审计只记录 `api_keys_revoked`；前端 `logout` 在清理本地状态前通过 `fetch(..., keepalive: true)` 调用 `DELETE /api/me/sessions/:session_id` 撤销当前服务端会话（设置页已自行撤销当前设备时传 `remote=false`，失败不阻塞本地退出）。验收：`TestEmailVerificationAndPasswordReset` 新增重置前签发并认证两把 Key、重置后认证失败且密钥元数据全部清空；类型检查与全量前端测试通过。
+- [x] 权限与导出细节：`PATCH /api/v1/settings` 补 `requireVerifiedEmail`，邮箱变更未验证时 API Key 只可读不可改设置；`csvSafe` 检查前导空白/控制字符后的 `= + - @ \t \r` 并统一加 `'` 前缀防公式注入。验收：`TestEmailVerificationHTTP` 覆盖签发 Key→改邮箱未验证→v1 写设置 403 `email_unverified`；`audit_export_test.go` 覆盖危险单元格。
+- [x] 滥用防护与配置：新增 `accountRateLimit` 按账号 UID 限流，解析 10/分钟，视频/文字发布 20/分钟，评论与弹幕 30/分钟，私信 30/分钟，举报 20/分钟，互动 120/分钟，响应 429 + `Retry-After: 60`；limiter map 上限 10000 key，超限先清理过期再淘汰并测试；`config.Validate` 校验 trusted proxies、`base_url` 为 http(s) 且无凭据/查询/片段，并拒绝 `release` 模式使用 `mail.mode=log`。验收：`middleware_test.go` 覆盖账号隔离限流与 map 上限，`config_test.go` 覆盖新校验；全量 e2e/Go 测试通过。
+- [x] 密钥隔离与残留审查：HLS 签名使用 `sha256("hili-hls-signing-v1:" + jwtSecret)` 派生子密钥，不再直接复用 JWT 密钥；`PublicVideo` 和前端 Watch 的输出 URL 再做白名单过滤；检查确认安全头/CORS/no-store 保持，记录 HLS 签名 URL 切换后旧链接失效需由新清单重新签发的兼容影响，以及依赖扫描/Dependabot 残余风险。验收：`TestHLSKeyIsSeparatedFromJWTSecret` 与既有 HLS 测试通过，文档记录决策。
+
+安全专项验证：Go `vet` 与全量测试通过（本机跳过 RLS，CI Postgres 18 覆盖），前端 34 文件 126 项测试、`tsc --noEmit`、`check-images`、`check-contrast` 通过；Chrome 实测 JSON Content-Type 拒绝、伪造代理头限流不可绕过、重置链接日志无 token、退出账号撤销服务端会话。未改动数据模型；HLS 签名子密钥切换会让旧签名链接失效，但播放页会重新拉取清单签发。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态

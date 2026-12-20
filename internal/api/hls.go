@@ -22,8 +22,13 @@ func isHLSManifest(targetURL, contentType string) bool {
 		strings.Contains(u, "/manifest/hls")
 }
 
+func hlsSigningKey(secret string) []byte {
+	sum := sha256.Sum256([]byte("hili-hls-signing-v1:" + secret))
+	return sum[:]
+}
+
 func hlsSignature(secret string, videoID int64, quality, kind, targetURL string) string {
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, hlsSigningKey(secret))
 	fmt.Fprintf(mac, "%d|%s|%s|%s", videoID, quality, kind, targetURL)
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }

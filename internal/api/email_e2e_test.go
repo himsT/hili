@@ -134,8 +134,9 @@ func TestEmailVerificationHTTP(t *testing.T) {
 		t.Fatalf("register = %d", res.StatusCode)
 	}
 	var session struct {
-		Token   string `json:"token"`
-		Account struct {
+		Token            string `json:"token"`
+		DefaultProfileID string `json:"default_profile_id"`
+		Account          struct {
 			ID              int64   `json:"-"`
 			UID             int64   `json:"uid"`
 			EmailVerifiedAt *string `json:"email_verified_at"`
@@ -226,6 +227,12 @@ func TestEmailVerificationHTTP(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("new password login = %d", res.StatusCode)
 	}
+	var loginSession struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&loginSession); err != nil {
+		t.Fatal(err)
+	}
 	res.Body.Close()
 
 	res = send(http.MethodPost, "/api/auth/forgot-password", "", map[string]string{"email": "none-" + suffix + "@example.test"})
@@ -233,4 +240,54 @@ func TestEmailVerificationHTTP(t *testing.T) {
 		t.Fatalf("unknown forgot = %d", res.StatusCode)
 	}
 	res.Body.Close()
+
+	// Issue two API keys while the address is verified, then change to an
+	// unverified address. API-key writes must require a verified email too.
+	var keys [2]string
+	for i := 1; i <= 2; i++ {
+		res = send(http.MethodPost, "/api/me/keys/"+strconv.Itoa(i), loginSession.Token, nil)
+		if res.StatusCode != http.StatusCreated {
+			t.Fatalf("issue key %d = %d", i, res.StatusCode)
+		}
+		var issued struct {
+			Key string `json:"key"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&issued); err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		keys[i-1] = issued.Key
+	}
+	res = send(http.MethodPatch, "/api/me/email", loginSession.Token, map[string]string{
+		"email": "new-" + email, "password": newPassword,
+	})
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("change email = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	req, err := http.NewRequest(http.MethodPatch, server.URL+"/api/v1/settings", strings.NewReader(`{"player_autoplay":false}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Uid", strconv.FormatInt(session.Account.UID, 10))
+	req.Header.Set("X-Api-Key", keys[0])
+	req.Header.Set("X-Api-Key2", keys[1])
+	req.Header.Set("X-Profile-Id", session.DefaultProfileID)
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusForbidden {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("unverified api-key write = %d %s", res.StatusCode, body)
+	}
+	var deniedKey errorBody
+	if err := json.NewDecoder(res.Body).Decode(&deniedKey); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if deniedKey.Error.Code != "email_unverified" {
+		t.Fatalf("unverified api-key code = %q", deniedKey.Error.Code)
+	}
 }

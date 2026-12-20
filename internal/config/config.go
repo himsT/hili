@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -22,11 +24,12 @@ type Config struct {
 }
 
 type Server struct {
-	Host      string `toml:"host"`
-	Port      int    `toml:"port"`
-	BaseURL   string `toml:"base_url"`
-	Mode      string `toml:"mode"`
-	StaticDir string `toml:"static_dir"`
+	Host           string   `toml:"host"`
+	Port           int      `toml:"port"`
+	BaseURL        string   `toml:"base_url"`
+	Mode           string   `toml:"mode"`
+	StaticDir      string   `toml:"static_dir"`
+	TrustedProxies []string `toml:"trusted_proxies"`
 }
 
 type Database struct {
@@ -147,6 +150,9 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("HILI_CORS_ORIGINS"); v != "" {
 		cfg.HTTP.CORSOrigins = splitList(v)
 	}
+	if v := os.Getenv("HILI_TRUSTED_PROXIES"); v != "" {
+		cfg.Server.TrustedProxies = splitList(v)
+	}
 	if v := os.Getenv("HILI_GEOIP_DB"); v != "" {
 		cfg.GeoIP.DBPath = v
 	}
@@ -202,8 +208,29 @@ func (c Config) Validate() error {
 	if c.Mail.Mode != "smtp" && c.Mail.Mode != "log" {
 		return errors.New(`mail.mode must be "smtp" or "log"`)
 	}
+	if c.Server.Mode == "release" && c.Mail.Mode == "log" {
+		return errors.New(`mail.mode="log" is not allowed when server.mode is "release"`)
+	}
 	if c.Mail.Port < 1 || c.Mail.Port > 65535 {
 		return errors.New("mail.port out of range")
+	}
+	if base := strings.TrimSpace(c.Server.BaseURL); base != "" {
+		u, err := url.Parse(base)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("server.base_url must be an http(s) URL without credentials, query or fragment")
+		}
+	}
+	for _, raw := range c.Server.TrustedProxies {
+		proxy := strings.TrimSpace(raw)
+		if proxy == "" {
+			return errors.New("server.trusted_proxies contains an empty entry")
+		}
+		if net.ParseIP(proxy) == nil {
+			if _, _, err := net.ParseCIDR(proxy); err != nil {
+				return fmt.Errorf("server.trusted_proxies has invalid entry %q", raw)
+			}
+		}
 	}
 	return nil
 }

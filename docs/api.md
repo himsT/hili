@@ -1,5 +1,7 @@
 # 接口
 
+> 所有带请求体的 `POST`/`PATCH` 接口都必须带 `Content-Type: application/json`（可带 charset），否则返回 `415 unsupported_media_type`；这是无 Cookie 会话下的 CSRF 纵深防御。
+
 所有接口返回 JSON。错误统一：
 
 ```json

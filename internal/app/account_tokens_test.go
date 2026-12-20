@@ -116,6 +116,18 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 		t.Fatal("bogus verification token accepted")
 	}
 
+	plain1, err := a.IssueAPIKey(ctx, accountID, session.DefaultProfileID, 1, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("issue key 1: %v", err)
+	}
+	plain2, err := a.IssueAPIKey(ctx, accountID, session.DefaultProfileID, 2, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("issue key 2: %v", err)
+	}
+	if _, err := a.AuthenticateKeys(ctx, session.Account.UID, plain1, plain2); err != nil {
+		t.Fatalf("api keys before reset: %v", err)
+	}
+
 	beforeReset := len(mailer.sent)
 	if err := a.ForgotPassword(ctx, strings.ToUpper(email), "127.0.0.1"); err != nil {
 		t.Fatalf("forgot: %v", err)
@@ -136,6 +148,18 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	}
 	if err := a.ResetPassword(ctx, resetToken, "another-password-789", "127.0.0.1"); err == nil {
 		t.Fatal("reset token reused")
+	}
+	if _, err := a.AuthenticateKeys(ctx, session.Account.UID, plain1, plain2); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("api keys survived password reset: %v", err)
+	}
+	keys, err := a.ListAPIKeys(ctx, accountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys {
+		if key.Present || key.Note != nil || key.CreatedAt != nil {
+			t.Fatalf("api key metadata survived reset: %+v", key)
+		}
 	}
 
 	// Unknown addresses must not reveal anything and must not send mail.

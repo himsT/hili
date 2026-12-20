@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -302,15 +303,35 @@ func (s *Server) apiKeyScope() gin.HandlerFunc {
 // limiters is a small in-memory sliding window. One process only; a multi-node
 // deployment should move this to Redis.
 type limiters struct {
-	mu    sync.Mutex
-	hits  map[string][]time.Time
-	limit int
+	mu      sync.Mutex
+	hits    map[string][]time.Time
+	limit   int
+	maxKeys int
 }
 
+const defaultLimiterKeys = 10000
+
 func newLimiters(perMinute int) *limiters {
-	l := &limiters{hits: map[string][]time.Time{}, limit: perMinute}
+	l := &limiters{hits: map[string][]time.Time{}, limit: perMinute, maxKeys: defaultLimiterKeys}
 	go l.janitor()
 	return l
+}
+
+func (l *limiters) pruneLocked(now time.Time) {
+	cutoff := now.Add(-time.Minute)
+	for key, times := range l.hits {
+		kept := times[:0]
+		for _, t := range times {
+			if t.After(cutoff) {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(l.hits, key)
+		} else {
+			l.hits[key] = kept
+		}
+	}
 }
 
 func (l *limiters) setLimit(perMinute int) {
@@ -352,6 +373,18 @@ func (l *limiters) allow(key string, now time.Time) bool {
 		l.hits[key] = kept
 		return false
 	}
+	if _, exists := l.hits[key]; !exists && l.maxKeys > 0 && len(l.hits) >= l.maxKeys {
+		// The IP is not trusted from proxy headers, but a flood of real peers
+		// must not grow this map without bound. Prune expired keys first, then
+		// evict arbitrary entries to make room.
+		l.pruneLocked(now)
+		for len(l.hits) >= l.maxKeys {
+			for victim := range l.hits {
+				delete(l.hits, victim)
+				break
+			}
+		}
+	}
 	l.hits[key] = append(kept, now)
 	return true
 }
@@ -361,19 +394,7 @@ func (l *limiters) janitor() {
 	defer ticker.Stop()
 	for now := range ticker.C {
 		l.mu.Lock()
-		for key, times := range l.hits {
-			kept := times[:0]
-			for _, t := range times {
-				if t.After(now.Add(-time.Minute)) {
-					kept = append(kept, t)
-				}
-			}
-			if len(kept) == 0 {
-				delete(l.hits, key)
-			} else {
-				l.hits[key] = kept
-			}
-		}
+		l.pruneLocked(now)
 		l.mu.Unlock()
 	}
 }
@@ -408,6 +429,27 @@ func (s *Server) rateLimitSetting(kind, setting string, fallback int) gin.Handle
 		if !l.allow(kind+":"+c.ClientIP(), time.Now()) {
 			c.Header("Retry-After", "60")
 			fail(c, http.StatusTooManyRequests, "rate_limited", "请求过于频繁，请一分钟后再试")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// accountRateLimit is a sliding-window limiter keyed by authenticated account
+// UID rather than IP, so users behind a shared NAT do not interfere and one
+// account cannot hammer expensive or write endpoints.
+func (s *Server) accountRateLimit(kind string, perMinute int) gin.HandlerFunc {
+	l := newLimiters(perMinute)
+	return func(c *gin.Context) {
+		acc := currentAccount(c)
+		if acc == nil {
+			unauthorized(c)
+			return
+		}
+		if !l.allow(kind+":"+strconv.FormatInt(acc.UID, 10), time.Now()) {
+			c.Header("Retry-After", "60")
+			fail(c, http.StatusTooManyRequests, "rate_limited", "操作过于频繁，请稍后再试")
 			c.Abort()
 			return
 		}

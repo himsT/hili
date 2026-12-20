@@ -108,6 +108,46 @@ func CopyResponseHeaders(dst, src http.Header) {
 	}
 }
 
+var safeVideoTypes = map[string]bool{
+	"video/mp4":        true,
+	"video/webm":       true,
+	"video/mp2t":       true,
+	"video/ogg":        true,
+	"video/quicktime":  true,
+	"video/x-matroska": true,
+}
+
+var safeAudioTypes = map[string]bool{
+	"audio/mp4":  true,
+	"audio/webm": true,
+	"audio/mpeg": true,
+	"audio/ogg":  true,
+	"audio/aac":  true,
+	"audio/flac": true,
+	"audio/wav":  true,
+}
+
+// SafeMediaContentType never forwards arbitrary upstream Content-Type values
+// (an attacker-controlled source could return text/html or image/svg+xml on
+// our origin). Only known audio/video types survive; otherwise the element kind
+// decides the fallback.
+func SafeMediaContentType(kind, contentType string) string {
+	base := strings.ToLower(strings.TrimSpace(contentType))
+	if idx := strings.IndexByte(base, ';'); idx >= 0 {
+		base = strings.TrimSpace(base[:idx])
+	}
+	if kind == "audio" {
+		if safeAudioTypes[base] {
+			return base
+		}
+		return "audio/mp4"
+	}
+	if safeVideoTypes[base] {
+		return base
+	}
+	return "video/mp4"
+}
+
 func safeHeaders(in map[string]string) map[string]string {
 	if len(in) == 0 {
 		return nil

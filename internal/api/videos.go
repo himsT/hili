@@ -35,6 +35,27 @@ func parseVideoID(c *gin.Context) (int64, bool) {
 	return id, true
 }
 
+// resolveRequestProfile resolves the X-Profile-Id header for handlers that
+// are outside profileScope (so slow external parsing does not hold a database
+// transaction) but still need a validated profile for RLS and audit rows.
+func (s *Server) resolveRequestProfile(c *gin.Context) (uuid.UUID, bool) {
+	acc := currentAccount(c)
+	if acc == nil {
+		unauthorized(c)
+		return uuid.Nil, false
+	}
+	profileID, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id"))
+	if err != nil {
+		if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
+			fail(c, http.StatusForbidden, "profile_not_found", "画像不存在")
+			return uuid.Nil, false
+		}
+		internal(c, err)
+		return uuid.Nil, false
+	}
+	return profileID, true
+}
+
 func (s *Server) parseVideo(c *gin.Context) {
 	var body struct {
 		URL string `json:"url"`
@@ -77,13 +98,8 @@ func (s *Server) publishVideo(c *gin.Context) {
 	}
 
 	acc := currentAccount(c)
-	profileID, err := s.App.ResolveProfile(c.Request.Context(), acc.ID, c.GetHeader("X-Profile-Id"))
-	if err != nil {
-		if errors.Is(err, app.ErrForbidden) || errors.Is(err, app.ErrNotFound) {
-			fail(c, http.StatusForbidden, "profile_not_found", "画像不存在")
-			return
-		}
-		internal(c, err)
+	profileID, ok := s.resolveRequestProfile(c)
+	if !ok {
 		return
 	}
 
@@ -480,13 +496,11 @@ func (s *Server) stream(c *gin.Context) {
 	}
 
 	media.CopyResponseHeaders(c.Writer.Header(), resp.Header)
-	// Some CDNs label audio-only m4s as video/mp4. The element kind is more
-	// trustworthy here; dash.js already knows the track from the manifest.
-	if kind == "audio" {
-		c.Writer.Header().Set("Content-Type", "audio/mp4")
-	} else if c.Writer.Header().Get("Content-Type") == "" {
-		c.Writer.Header().Set("Content-Type", "video/mp4")
-	}
+	// Never forward an arbitrary upstream Content-Type: some CDNs label
+	// audio-only m4s as video/mp4 and a hostile source could return HTML/SVG on
+	// our origin. The element kind plus a small media allowlist decides.
+	c.Writer.Header().Set("Content-Type",
+		media.SafeMediaContentType(kind, resp.Header.Get("Content-Type")))
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Accel-Buffering", "no")
 	c.Status(resp.StatusCode)
