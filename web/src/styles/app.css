@@ -9197,3 +9197,128 @@
   color: var(--accent);
   vertical-align: 2px;
 }
+/* ============================================================
+   Back to top + mobile touch targets
+   ============================================================ */
+
+.back-to-top {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 20px rgba(15, 15, 16, 0.1);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  backdrop-filter: blur(8px);
+  animation: back-to-top-in 0.18s var(--ease) both;
+  transition: border-color var(--fast), color var(--fast), transform 0.16s var(--ease),
+    box-shadow var(--fast);
+}
+
+.back-to-top:hover {
+  border-color: var(--ink);
+  box-shadow: 0 8px 24px rgba(15, 15, 16, 0.14);
+  color: var(--ink);
+  transform: translateY(-2px);
+}
+
+.back-to-top:active {
+  transform: translateY(0);
+}
+
+@keyframes back-to-top-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 960px) {
+  .back-to-top {
+    right: 14px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    height: 42px;
+  }
+}
+
+@media (max-width: 640px) {
+  .settings-index button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 13px;
+  }
+
+  .settings-search-field {
+    height: 40px;
+  }
+
+  .settings-search-clear {
+    width: 30px;
+    height: 30px;
+  }
+
+  .setting-section {
+    scroll-margin-top: calc(var(--topbar) + 120px);
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .account-btn {
+    min-height: 40px;
+  }
+
+  .chip {
+    height: 40px;
+    padding: 0 15px;
+  }
+
+  .rank-switch button {
+    min-height: 40px;
+    padding: 6px 14px;
+  }
+
+  .group-bar button {
+    min-height: 38px;
+    padding: 7px 13px;
+  }
+
+  .comment-sort button {
+    min-height: 38px;
+    padding: 6px 12px;
+  }
+
+  .comment-actions .comment-like,
+  .comment-actions .comment-reply,
+  .comment-actions .comment-delete {
+    min-height: 40px;
+    padding: 4px 2px;
+  }
+
+  .action-btn {
+    min-height: 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back-to-top {
+    animation: none;
+    transition: none;
+  }
+}

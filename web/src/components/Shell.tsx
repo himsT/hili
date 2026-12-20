@@ -25,6 +25,7 @@ import { ShortcutHelp } from "./ShortcutHelp";
 import { UNREAD_REFRESH_EVENT } from "../lib/unread";
 import { preloadRoute } from "../lib/preload";
 import { PageLoading } from "./Feedback";
+import { BackToTop } from "./BackToTop";
 
 export function BrandMark({ name }: { name: string }) {
   return <span className="brand-mark">{[...name][0] ?? "H"}</span>;
@@ -799,6 +800,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </Suspense>
         </main>
+        <BackToTop />
       </div>
     </div>
   );
