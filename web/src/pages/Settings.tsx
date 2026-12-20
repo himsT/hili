@@ -32,6 +32,7 @@ import {
   isSpaceImageBackground,
   isValidSpaceBackground,
   normalizePickerColor,
+  validateSpaceCss,
 } from "../lib/spaceThemes";
 import { formatDate } from "../lib/format";
 import { useDocumentTitle } from "../lib/title";
@@ -1380,6 +1381,10 @@ export default function Settings() {
       setSpaceError("背景格式不支持：用 #色值、rgb()/hsl() 或 http(s) 图片链接");
       return;
     }
+    if (customCssError) {
+      setSpaceError(customCssError);
+      return;
+    }
     if (!spaceDirty) return;
     const uid = account.uid;
     setSpaceError("");
@@ -1745,6 +1750,7 @@ export default function Settings() {
     !isValidSpaceBackground(upperBg) ||
     !isValidSpaceBackground(lowerBg) ||
     !isValidSpaceBackground(overallBg);
+  const customCssError = validateSpaceCss(customCss);
   const currentLoginSession = loginSessions.find((item) => item.current);
   let visibleLoginSessions = loginSessions;
   if (!showAllSessions && loginSessions.length > 5) {
@@ -2310,7 +2316,13 @@ export default function Settings() {
                     maxLength={8192}
                     placeholder={".space { padding: 48px 24px; }\n.header { border-bottom: 0; }\n.name { font-size: 30px; }"}
                     aria-label="空间自定义 CSS"
+                    aria-invalid={customCssError ? true : undefined}
                   />
+                  {customCssError && (
+                    <span className="bg-invalid" role="alert">
+                      {customCssError}
+                    </span>
+                  )}
                   <span className="hint">{customCss.length} / 8192</span>
                 </div>
               </div>
@@ -2339,7 +2351,12 @@ export default function Settings() {
                     </button>
                     <button
                       className="btn btn-primary"
-                      disabled={savingSpace || spaceBackgroundInvalid || !spaceDirty}
+                      disabled={
+                        savingSpace ||
+                        spaceBackgroundInvalid ||
+                        Boolean(customCssError) ||
+                        !spaceDirty
+                      }
                     >
                       {savingSpace ? "保存中" : "保存空间"}
                     </button>

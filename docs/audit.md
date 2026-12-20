@@ -4,6 +4,9 @@
 
 ## 这一轮修掉
 
+- **空间编辑器的自定义 CSS 只有保存后才生效，写错闭合标签或 `@import` 也只能等保存报错。** 预览标题栏增加“默认 / 自定义 CSS”切换，自定义模式在 `sandbox=""` 的 `srcDoc` iframe 中用当前草稿（头像、简介、投稿卡片、三层背景之外的草稿 CSS）渲染，iframe 内带独立 CSP meta 和 `</style` 转义；草稿 CSS 250ms 防抖刷新，切换时立即显示，构建新文档前显示“正在更新预览…”，手机/桌面画框联动。新增共享 `validateSpaceCss` 与后端一致校验 8KB、`</style`、`@import`、`javascript:`，非法 CSS 在输入框下就地报错、`aria-invalid`、禁用保存与自定义预览；非法背景同样阻止预览并提示。`spaceThemes.test.ts` 新增校验用例，`Space.test.tsx` 覆盖 iframe 沙盒/CSP、样式生效、`<b>` 昵称转义、非法 CSS/背景阻止预览与保存；Chrome 1440/390 实测 iframe 内 `.name` 颜色生效、草稿转义为文本、非法 CSS 移除 iframe 并禁用保存、手机框 258px 无溢出。
+- **设置页的空间自定义 CSS 也缺少保存前校验。** 设置页“空间自定义样式”复用 `validateSpaceCss`，非法时字段下报错并禁用“保存空间”，`saveSpace` 在请求前拦截；`Settings.test.tsx` 新增校验回归。Chrome 390/1440 回归无横向溢出。
+
 - **设置页的次级列表读取失败后静默吞掉错误，界面显示成“还没有规则/还没有分组/0 条”。** `Settings.tsx` 为表情、触发规则、分组、不感兴趣计数、密钥、登录设备和日志分别增加 loading/error 状态、请求号与账号/画像校验；失败时在对应分组显示统一 `InlineError`（或“暂时读不到 + 重试”），空列表文案只在非加载且无错误时出现，重试期间按钮禁用，旧账号迟到的拒绝不会覆盖新账号。`Settings.test.tsx` 新增七类列表失败→重试恢复、错误清除，以及旧账号 triggers 迟到失败隔离两项回归（文件共 16 项）。
 - **设置页六个内联表单改了内容没有“未保存”提示，离开页面直接丢改动，也没法统一还原。** 账号名、邮箱、位置、空间、黑名单和弹幕屏蔽词的状态初始值直接取当前账号，分别计算 dirty（列表按去空行/trim 归一化比较）；改动后标签旁出现“未保存”红字小标签，保存按钮只在 dirty 且通过原有校验时可用，六组表单统一提供“还原”，任意一组 dirty 时注册 `beforeunload` 提醒，保存成功后按服务端返回值归一化并清除 dirty，切换账号重置全部草稿。`Settings.test.tsx` 新增 dirty/还原/禁用/beforeunload 注册与卸载、切换账号清除草稿两项回归；`tsc --noEmit` 通过。Chrome 1440/390 实测空间简介和黑名单草稿出现“未保存”标签、启用保存、触发 `beforeunload` 取消，点击还原后恢复禁用与无未保存标签，移动端标签在视口内且无横向溢出。
 
@@ -19,7 +22,7 @@
 - **通知“全部已读”失败时完全静默。** `Notifications.tsx` 的 `readAll` 失败改为 `role=alert` 错误 toast 并保留未读，新增同步 `readAllBusy` ref 阻止同一帧重复提交；`Notifications.test.tsx` 新增失败 toast、未读保留和按钮恢复回归。
 - **首页没有 `h1`，文档大纲从 `h2` 开始。** `feed-title` 改为主标题 `h1`（搜索结果/最新发布/热门），继续观看仍为 `h2`；`Home.test.tsx` 断言两级标题。
 
-前端全量测试 32 文件 120 项通过（`vitest run --maxWorkers=2`），`tsc --noEmit`、`check-images`、`check-contrast` 通过；`go vet ./...` 通过，Go 全量测试通过（本机 PGlite 超级用户无法验证 RLS，运行 `go test ./... -p 1 -skip TestProfileIsolation`，RLS 由 CI Postgres 18 覆盖）。
+前端全量测试 32 文件 123 项通过（`vitest run --maxWorkers=2`），`tsc --noEmit`、`check-images`、`check-contrast` 通过；`go vet ./...` 通过，Go 全量测试通过（本机 PGlite 超级用户无法验证 RLS，运行 `go test ./... -p 1 -skip TestProfileIsolation`，RLS 由 CI Postgres 18 覆盖）。
 
 
 - **后台设置页读取失败后仍显示一整页空输入框，用户看不出加载失败还可能把空值保存回去。** 原来初次加载只显示“正在读取配置”，失败后在底部红字提示但表单已经可编辑；保存错误也只挤在底部保存条。现在首次读取显示 6 行设置骨架和索引/统计条占位（`role="status"` 名称“正在读取全站配置”），读取失败整块替换成带原因的 `LoadError`，只保留“重试 / 返回后台”，不会露出空表单；成功读取后的刷新失败才在顶部显示行内错误并保留当前值。`AdminSettings.test.tsx` 新增骨架、失败重试和保存失败保留编辑断言。

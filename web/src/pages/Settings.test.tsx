@@ -700,4 +700,18 @@ describe("Settings page", () => {
     expect((screen.getByLabelText("空间简介") as HTMLTextAreaElement).value).toBe("");
     expect(screen.queryAllByText("未保存")).toHaveLength(0);
   });
+
+  it("validates custom space CSS before saving", () => {
+    renderPage();
+    const css = screen.getByLabelText("空间自定义 CSS") as HTMLTextAreaElement;
+    const save = screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(css, { target: { value: "@import url('x.css');" } });
+    expect(screen.getByText(/不能引用外部样式表/)).toBeTruthy();
+    expect(css.getAttribute("aria-invalid")).toBe("true");
+    expect(save.disabled).toBe(true);
+    fireEvent.change(css, { target: { value: ".name { font-weight: 700; }" } });
+    expect(screen.queryByText(/不能引用外部样式表/)).toBeNull();
+    expect(save.disabled).toBe(false);
+  });
 });

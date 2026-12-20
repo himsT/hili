@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, request } from "../lib/api";
@@ -351,5 +351,51 @@ describe("Space loading and error states", () => {
     } finally {
       if (original) mockedRequest.mockImplementation(original);
     }
+  });
+
+  it("previews draft custom CSS in a sandboxed iframe and validates CSS", async () => {
+    render(
+      <MemoryRouter initialEntries={["/u/1"]}>
+        <Routes>
+          <Route path="/u/:uid" element={<Space />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /编辑空间/ }));
+    const css = (await screen.findByLabelText("样式代码")) as HTMLTextAreaElement;
+    fireEvent.change(css, { target: { value: ".name { color: #cf3035; }" } });
+    fireEvent.click(screen.getByRole("button", { name: "自定义 CSS" }));
+    await waitFor(() => expect(document.querySelector(".space-preview-iframe")).toBeTruthy());
+    const frame = document.querySelector(".space-preview-iframe") as HTMLIFrameElement;
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("title")).toBe("自定义 CSS 预览");
+    expect(frame.getAttribute("srcdoc")).toContain(".name { color: #cf3035; }");
+    expect(frame.getAttribute("srcdoc")).toContain("Content-Security-Policy");
+
+    const bio = screen.getByLabelText("简介") as HTMLTextAreaElement;
+    fireEvent.change(bio, { target: { value: "<b>草稿</b>" } });
+    await waitFor(() =>
+      expect(
+        (document.querySelector(".space-preview-iframe") as HTMLIFrameElement)?.getAttribute("srcdoc"),
+      ).toContain("&lt;b&gt;草稿&lt;/b&gt;"),
+    );
+
+    fireEvent.change(css, { target: { value: "@import url('x.css');" } });
+    expect((await screen.findAllByText(/不能引用外部样式表/)).length).toBeGreaterThanOrEqual(1);
+    expect(css.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector(".space-preview-iframe")).toBeNull();
+    expect((screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(css, { target: { value: ".name { font-weight: 800; }" } });
+    await waitFor(() =>
+      expect(
+        (document.querySelector(".space-preview-iframe") as HTMLIFrameElement)?.getAttribute("srcdoc"),
+      ).toContain(".name { font-weight: 800; }"),
+    );
+
+    fireEvent.change(screen.getByLabelText("上部背景"), { target: { value: "not-a-color" } });
+    await waitFor(() => expect(document.querySelector(".space-preview-iframe")).toBeNull());
+    expect(screen.getAllByText(/背景格式不支持/).length).toBeGreaterThanOrEqual(1);
+    expect((screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

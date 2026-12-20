@@ -5,6 +5,7 @@ import {
   isValidSpaceBackground,
   normalizePickerColor,
   spaceThemeMatches,
+  validateSpaceCss,
 } from "./spaceThemes";
 
 describe("spaceThemes", () => {
@@ -43,5 +44,15 @@ describe("spaceThemes", () => {
     expect(normalizePickerColor("#abc")).toBe("#aabbcc");
     expect(normalizePickerColor(" #A1B2C3 ")).toBe("#a1b2c3");
     expect(normalizePickerColor("rgba(0,0,0,0.5)")).toBe("#ffffff");
+  });
+
+  it("validates custom space CSS with the same rules as the server", () => {
+    expect(validateSpaceCss("")).toBe("");
+    expect(validateSpaceCss(" .name { color: #cf3035; } ")).toBe("");
+    expect(validateSpaceCss("</style><script>alert(1)</script>")).toContain("闭合标签");
+    expect(validateSpaceCss("@import url('https://evil.test/x.css');")).toContain("外部样式表");
+    expect(validateSpaceCss("background: url(javascript:alert(1))")).toContain("地址");
+    expect(validateSpaceCss("a".repeat(8 * 1024 + 1))).toContain("8KB");
+    expect(validateSpaceCss("@IMPORT 'x.css';")).toContain("外部样式表");
   });
 });

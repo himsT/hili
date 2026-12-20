@@ -26,6 +26,17 @@ export function isValidSpaceBackground(value: string): boolean {
   return trimmed === "" || SPACE_BACKGROUND_PATTERN.test(trimmed);
 }
 
+export function validateSpaceCss(raw: string): string {
+  const css = raw.trim();
+  if (!css) return "";
+  if (css.length > 8 * 1024) return "自定义 CSS 最多 8KB";
+  const lower = css.toLowerCase();
+  if (lower.includes("</style")) return "自定义 CSS 包含不允许的闭合标签";
+  if (lower.includes("@import")) return "自定义 CSS 不能引用外部样式表";
+  if (lower.includes("javascript:")) return "自定义 CSS 包含不允许的地址";
+  return "";
+}
+
 export function isSpaceImageBackground(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
 }

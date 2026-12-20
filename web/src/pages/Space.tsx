@@ -43,6 +43,7 @@ import {
   isSpaceImageBackground,
   isValidSpaceBackground,
   normalizePickerColor,
+  validateSpaceCss,
   type SpaceTheme,
 } from "../lib/spaceThemes";
 import { SpaceThemePicker } from "../components/SpaceThemePicker";
@@ -66,6 +67,75 @@ const EMPTY_SPACE_EDIT: SpaceEditSnapshot = {
   overall: "",
   css: "",
 };
+
+const SPACE_PREVIEW_BASE_CSS = `
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #0f0f10; font-family: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif; }
+a { color: inherit; }
+.space { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+.header { display: flex; align-items: center; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid #e8e8ec; }
+.avatar { width: 72px; height: 72px; flex: none; border-radius: 50%; object-fit: cover; background: #f0f0f2; }
+.avatar-fallback { display: grid; place-items: center; color: #4d4d55; font-size: 26px; font-weight: 600; }
+.name { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.bio { margin: 6px 0 0; color: #4d4d55; font-size: 13px; line-height: 1.6; }
+.stats { display: flex; gap: 16px; margin-top: 8px; color: #5a5a63; font-size: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; margin-top: 24px; }
+.card { display: block; color: inherit; text-decoration: none; }
+.cover { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: #f0f0f2; }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-empty { display: grid; place-items: center; width: 100%; height: 100%; color: #5a5a63; font-size: 12px; }
+.title { margin: 8px 0 2px; font-size: 13px; font-weight: 500; line-height: 1.45; }
+.meta { margin: 0; color: #5a5a63; font-size: 11px; }
+.empty { margin-top: 32px; color: #5a5a63; font-size: 13px; }
+`;
+
+function escapePreviewText(value: string) {
+  return value.replace(/[&<>"']/g, (ch) =>
+    ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === '"' ? "&quot;" : "&#39;",
+  );
+}
+
+function escapePreviewCss(value: string) {
+  return value.replace(/<\/style/gi, "<\\/style");
+}
+
+function buildSpacePreviewDoc({
+  username,
+  avatar,
+  bio,
+  css,
+  videos,
+  videoCount,
+  followers,
+  following,
+}: {
+  username: string;
+  avatar: string;
+  bio: string;
+  css: string;
+  videos: FeedVideo[];
+  videoCount: number;
+  followers: number;
+  following: number;
+}) {
+  const initial = [...username.trim()][0]?.toUpperCase() ?? "?";
+  const avatarHtml = avatar
+    ? `<img class="avatar" src="${escapePreviewText(avatar)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : `<span class="avatar avatar-fallback">${escapePreviewText(initial)}</span>`;
+  const cards = videos
+    .slice(0, 6)
+    .map((video) => {
+      const cover = video.cover_url
+        ? `<img src="${escapePreviewText(video.cover_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+        : `<span class="cover-empty">${video.content_type === "text" ? "文字稿" : "图文"}</span>`;
+      const author = video.author_name ? `${escapePreviewText(video.author_name)} · ` : "";
+      return `<a class="card" href="/v/${video.id}" target="_top"><div class="cover">${cover}</div><h2 class="title">${escapePreviewText(video.title)}</h2><p class="meta">${author}${escapePreviewText(String(video.views))} 次播放</p></a>`;
+    })
+    .join("");
+  const bodyVideos = cards ? `<section class="grid">${cards}</section>` : `<p class="empty">还没有投稿。</p>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline'; font-src http: https: data:; media-src http: https:; base-uri 'none'; form-action 'none'"><title>${escapePreviewText(username)}</title><style>${SPACE_PREVIEW_BASE_CSS}</style><style>${escapePreviewCss(css)}</style></head><body><main class="space"><header class="header">${avatarHtml}<div><h1 class="name">${escapePreviewText(username)}</h1>${bio ? `<p class="bio">${escapePreviewText(bio)}</p>` : ""}<div class="stats"><span>${videoCount} 条投稿</span><span>${followers} 粉丝</span><span>${following} 关注</span></div></div></header>${bodyVideos}</main></body></html>`;
+}
 
 function layerLabel(value: string) {
   const v = value.trim();
@@ -211,6 +281,8 @@ export default function Space() {
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
+  const [previewView, setPreviewView] = useState<"default" | "custom">("default");
+  const [previewCss, setPreviewCss] = useState("");
   const [frameVersion, setFrameVersion] = useState(0);
   const postRequest = useRef(0);
   const followRequest = useRef(0);
@@ -229,6 +301,7 @@ export default function Space() {
     !isValidSpaceBackground(editOverall) ||
     !isValidSpaceBackground(editUpper) ||
     !isValidSpaceBackground(editLower);
+  const editCssError = validateSpaceCss(editCss);
   const editDirty =
     editAvatar !== editBaseline.avatar ||
     editBio !== editBaseline.bio ||
@@ -237,6 +310,16 @@ export default function Space() {
     editOverall !== editBaseline.overall ||
     editCss !== editBaseline.css;
   useDocumentTitle(space?.user.username ?? "");
+
+  useEffect(() => {
+    if (previewView !== "custom") return;
+    if (!editCss.trim() || editBackgroundInvalid || editCssError) {
+      setPreviewCss("");
+      return;
+    }
+    const timer = window.setTimeout(() => setPreviewCss(editCss), 250);
+    return () => window.clearTimeout(timer);
+  }, [editCss, editBackgroundInvalid, editCssError, previewView]);
 
   useEffect(() => {
     setFollowing(space?.is_following ?? false);
@@ -676,6 +759,8 @@ export default function Space() {
     setEditCss(next.css);
     setEditBaseline(next);
     setPreviewDevice("desktop");
+    setPreviewView("default");
+    setPreviewCss("");
     setEditError("");
     setEditOpen(true);
   }
@@ -693,6 +778,7 @@ export default function Space() {
     setEditLower(editBaseline.lower);
     setEditOverall(editBaseline.overall);
     setEditCss(editBaseline.css);
+    if (previewView === "custom") setPreviewCss(editBaseline.css);
     setEditError("");
   }
 
@@ -715,6 +801,10 @@ export default function Space() {
     if (!current || editSaveBusy.current) return;
     if (editBackgroundInvalid) {
       setEditError("背景格式不支持：用 #色值、rgb()/hsl() 或 http(s) 图片链接");
+      return;
+    }
+    if (editCssError) {
+      setEditError(editCssError);
       return;
     }
     editSaveBusy.current = true;
@@ -1029,32 +1119,93 @@ export default function Space() {
                     <Eye size={14} strokeWidth={1.7} />
                     实时预览
                   </span>
-                  <div className="space-preview-device" role="group" aria-label="预览设备">
-                    <button
-                      type="button"
-                      data-active={previewDevice === "desktop"}
-                      aria-pressed={previewDevice === "desktop"}
-                      onClick={() => setPreviewDevice("desktop")}
-                    >
-                      <Monitor size={13} strokeWidth={1.7} />
-                      桌面
-                    </button>
-                    <button
-                      type="button"
-                      data-active={previewDevice === "mobile"}
-                      aria-pressed={previewDevice === "mobile"}
-                      onClick={() => setPreviewDevice("mobile")}
-                    >
-                      <Smartphone size={13} strokeWidth={1.7} />
-                      手机
-                    </button>
+                  <div className="space-preview-tools">
+                    <div className="space-preview-device" role="group" aria-label="预览视图">
+                      <button
+                        type="button"
+                        data-active={previewView === "default"}
+                        aria-pressed={previewView === "default"}
+                        onClick={() => setPreviewView("default")}
+                      >
+                        默认
+                      </button>
+                      <button
+                        type="button"
+                        data-active={previewView === "custom"}
+                        aria-pressed={previewView === "custom"}
+                        disabled={editBackgroundInvalid || Boolean(editCssError)}
+                        onClick={() => {
+                          setPreviewView("custom");
+                          setPreviewCss(editCss);
+                        }}
+                      >
+                        自定义 CSS
+                      </button>
+                    </div>
+                    <div className="space-preview-device" role="group" aria-label="预览设备">
+                      <button
+                        type="button"
+                        data-active={previewDevice === "desktop"}
+                        aria-pressed={previewDevice === "desktop"}
+                        onClick={() => setPreviewDevice("desktop")}
+                      >
+                        <Monitor size={13} strokeWidth={1.7} />
+                        桌面
+                      </button>
+                      <button
+                        type="button"
+                        data-active={previewDevice === "mobile"}
+                        aria-pressed={previewDevice === "mobile"}
+                        onClick={() => setPreviewDevice("mobile")}
+                      >
+                        <Smartphone size={13} strokeWidth={1.7} />
+                        手机
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <div
                   className="space-preview"
                   data-device={previewDevice}
+                  data-view={previewView}
                   style={backgroundStyle(editOverall) ?? { background: "#fff" }}
                 >
+                  {previewView === "custom" ? (
+                    editBackgroundInvalid ? (
+                      <div className="space-preview-empty" role="status">
+                        背景格式不支持，修正后才能预览自定义样式。
+                      </div>
+                    ) : editCssError ? (
+                      <div className="space-preview-empty" role="status">
+                        {editCssError}
+                      </div>
+                    ) : !editCss.trim() ? (
+                      <div className="space-preview-empty" role="status">
+                        写点自定义 CSS 后，可以在这里预览自定义视图。
+                      </div>
+                    ) : !previewCss.trim() ? (
+                      <div className="space-preview-empty" role="status">
+                        正在更新预览…
+                      </div>
+                    ) : (
+                      <iframe
+                        className="space-preview-iframe"
+                        title="自定义 CSS 预览"
+                        sandbox=""
+                        srcDoc={buildSpacePreviewDoc({
+                          username: user.username,
+                          avatar: editAvatar.trim(),
+                          bio: editBio.trim(),
+                          css: previewCss,
+                          videos: postItems,
+                          videoCount: video_count,
+                          followers,
+                          following: followingCount,
+                        })}
+                      />
+                    )
+                  ) : (
+                    <>
                   <div
                     className={[
                       "space-preview-upper",
@@ -1102,6 +1253,8 @@ export default function Space() {
                       ))}
                     </div>
                   </div>
+                    </>
+                  )}
                 </div>
                 <div className="space-layer-status">
                   <span data-on={Boolean(editOverall.trim())}>
@@ -1219,7 +1372,13 @@ export default function Space() {
                       value={editCss}
                       onChange={(e) => setEditCss(e.target.value)}
                       placeholder={".space { padding: 48px 24px; }"}
+                      aria-invalid={editCssError ? true : undefined}
                     />
+                    {editCssError && (
+                      <span className="bg-invalid" role="alert">
+                        {editCssError}
+                      </span>
+                    )}
                   </div>
                 </div>
               </section>
@@ -1260,7 +1419,10 @@ export default function Space() {
                 >
                   取消
                 </button>
-                <button className="btn btn-primary" disabled={savingEdit || editBackgroundInvalid}>
+                <button
+                  className="btn btn-primary"
+                  disabled={savingEdit || editBackgroundInvalid || Boolean(editCssError)}
+                >
                   {savingEdit && <LoaderCircle className="spin" size={14} strokeWidth={1.8} />}
                   {savingEdit ? "保存中" : "保存空间"}
                 </button>
