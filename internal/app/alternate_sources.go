@@ -32,6 +32,9 @@ func (a *App) AddAlternateSource(ctx context.Context, accountID, uid int64, prof
 	if a.Source == nil {
 		return nil, Invalid("源解析服务未配置")
 	}
+	if err := a.requireParsing(ctx); err != nil {
+		return nil, err
+	}
 	// Check ownership before spending an external parse on the URL. The scoped
 	// transaction below re-checks under lock before writing.
 	var preOwner int64

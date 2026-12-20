@@ -19,6 +19,7 @@ func TestValidateSiteSettingValue(t *testing.T) {
 		value any
 	}{
 		{"site_name", " 站点 "},
+		{"parsing_enabled", false},
 		{"audit_log_retention_days", nil},
 		{"audit_log_retention_days", float64(0)},
 		{"audit_log_retention_days", float64(30)},
@@ -58,6 +59,7 @@ func TestValidateSiteSettingValue(t *testing.T) {
 		{"default_profile_template", map[string]any{"custom_css": "@import url(x)"}},
 		{"unknown_key", true},
 		{"registration_open", "yes"},
+		{"parsing_enabled", "no"},
 	}
 	for _, tc := range invalid {
 		if err := validateSiteSettingValue(tc.key, tc.value); err == nil {

@@ -8,13 +8,9 @@ import (
 )
 
 func (s *Server) notifications(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if page < 1 {
-		page = 1
-	}
+	page, limit, offset := pageWindow(c, 20, 50)
 	unreadOnly := c.Query("unread") == "1" || c.Query("unread") == "true"
-	items, total, err := s.App.NotificationsFiltered(c.Request.Context(), limit, (page-1)*limit, unreadOnly)
+	items, total, err := s.App.NotificationsFiltered(c.Request.Context(), limit, offset, unreadOnly)
 	if err != nil {
 		handleErr(c, err)
 		return

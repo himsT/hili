@@ -90,6 +90,7 @@ func (s *Server) site(c *gin.Context) {
 	_ = s.App.SiteSetting(ctx, "registration_open", &registrationOpen)
 	_ = s.App.SiteSetting(ctx, "personalized_feed_enabled", &personalized)
 	_ = s.App.SiteSetting(ctx, "email_verification_enabled", &emailVerification)
+	parsingEnabled := s.App.ParsingEnabled(ctx)
 	required, err := s.App.SetupRequired(ctx)
 	if err != nil {
 		internal(c, err)
@@ -100,6 +101,7 @@ func (s *Server) site(c *gin.Context) {
 		"registration_open":          registrationOpen,
 		"personalized_feed_enabled":  personalized,
 		"email_verification_enabled": emailVerification,
+		"parsing_enabled":            parsingEnabled,
 		"setup_required":             required,
 	})
 }
@@ -321,13 +323,9 @@ func (s *Server) noteKey(c *gin.Context) {
 
 func (s *Server) logs(c *gin.Context) {
 	action := c.Query("action")
-	limit, _ := strconv.Atoi(c.DefaultQuery("page_size", "30"))
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if page < 1 {
-		page = 1
-	}
+	page, limit, offset := pageWindow(c, 30, 100)
 	entries, total, err := s.App.ListLogs(c.Request.Context(), requestTx(c), action,
-		limit, (page-1)*limit)
+		limit, offset)
 	if err != nil {
 		handleErr(c, err)
 		return

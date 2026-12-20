@@ -44,8 +44,31 @@ vi.mock("../lib/api", async (importOriginal) => {
           has_custom_space: false,
         });
       }
-      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items:
+            path.includes("type=fan")
+              ? [{ id: 9, group_type: "fan", name: "活跃粉丝", count: 1 }]
+              : [],
+        });
+      }
+      if (path === "/api/me/follow-groups" || path === "/api/me/fan-groups") {
         return Promise.resolve({ items: [] });
+      }
+      if (path.startsWith("/api/users/1/followers")) {
+        return Promise.resolve({
+          items: [
+            {
+              uid: 2,
+              username: "fan",
+              avatar_url: null,
+              bio: "fan 的简介",
+              is_following: false,
+              followed_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
       }
       return Promise.resolve({});
     }),
@@ -160,8 +183,31 @@ describe("Space action feedback", () => {
       if (path === "/api/users/2/follow" && opts?.method === "POST") {
         return Promise.reject(new ApiError(503, "unavailable", "暂时不能关注"));
       }
-      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items:
+            path.includes("type=fan")
+              ? [{ id: 9, group_type: "fan", name: "活跃粉丝", count: 1 }]
+              : [],
+        });
+      }
+      if (path === "/api/me/follow-groups" || path === "/api/me/fan-groups") {
         return Promise.resolve({ items: [] });
+      }
+      if (path.startsWith("/api/users/1/followers")) {
+        return Promise.resolve({
+          items: [
+            {
+              uid: 2,
+              username: "fan",
+              avatar_url: null,
+              bio: "fan 的简介",
+              is_following: false,
+              followed_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
       }
       return Promise.resolve({});
     });
@@ -210,8 +256,31 @@ describe("Space action feedback", () => {
         calls += 1;
         return pending.promise;
       }
-      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items:
+            path.includes("type=fan")
+              ? [{ id: 9, group_type: "fan", name: "活跃粉丝", count: 1 }]
+              : [],
+        });
+      }
+      if (path === "/api/me/follow-groups" || path === "/api/me/fan-groups") {
         return Promise.resolve({ items: [] });
+      }
+      if (path.startsWith("/api/users/1/followers")) {
+        return Promise.resolve({
+          items: [
+            {
+              uid: 2,
+              username: "fan",
+              avatar_url: null,
+              bio: "fan 的简介",
+              is_following: false,
+              followed_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
       }
       return Promise.resolve({});
     });
@@ -299,8 +368,31 @@ describe("Space loading and error states", () => {
         if (loads === 1) return pending.promise;
         return Promise.resolve(bobSpace);
       }
-      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items:
+            path.includes("type=fan")
+              ? [{ id: 9, group_type: "fan", name: "活跃粉丝", count: 1 }]
+              : [],
+        });
+      }
+      if (path === "/api/me/follow-groups" || path === "/api/me/fan-groups") {
         return Promise.resolve({ items: [] });
+      }
+      if (path.startsWith("/api/users/1/followers")) {
+        return Promise.resolve({
+          items: [
+            {
+              uid: 2,
+              username: "fan",
+              avatar_url: null,
+              bio: "fan 的简介",
+              is_following: false,
+              followed_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
       }
       return Promise.resolve({});
     });
@@ -331,8 +423,31 @@ describe("Space loading and error states", () => {
       if (path === "/api/users/404") {
         return Promise.reject(new ApiError(404, "not_found", "用户不存在"));
       }
-      if (path.startsWith("/api/me/groups") || path === "/api/me/follow-groups") {
+      if (path.startsWith("/api/me/groups")) {
+        return Promise.resolve({
+          items:
+            path.includes("type=fan")
+              ? [{ id: 9, group_type: "fan", name: "活跃粉丝", count: 1 }]
+              : [],
+        });
+      }
+      if (path === "/api/me/follow-groups" || path === "/api/me/fan-groups") {
         return Promise.resolve({ items: [] });
+      }
+      if (path.startsWith("/api/users/1/followers")) {
+        return Promise.resolve({
+          items: [
+            {
+              uid: 2,
+              username: "fan",
+              avatar_url: null,
+              bio: "fan 的简介",
+              is_following: false,
+              followed_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
       }
       return Promise.resolve({});
     });
@@ -397,5 +512,78 @@ describe("Space loading and error states", () => {
     await waitFor(() => expect(document.querySelector(".space-preview-iframe")).toBeNull());
     expect(screen.getAllByText(/背景格式不支持/).length).toBeGreaterThanOrEqual(1);
     expect((screen.getByRole("button", { name: "保存空间" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("Space fan groups", () => {
+  it("assigns a follower to a fan group from the owner's followers tab", async () => {
+    const calls: { method?: string; body?: unknown }[] = [];
+    const original = mockedRequest.getMockImplementation();
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/users/1") {
+        return Promise.resolve({
+          user: {
+            uid: 1,
+            username: "preview",
+            avatar_url: null,
+            bio: "原简介",
+            space_settings: {},
+            location_city: null,
+            ip_location: null,
+            created_at: "2026-12-19T00:00:00Z",
+          },
+          videos: [],
+          video_count: 0,
+          followers: 1,
+          following: 0,
+          is_following: false,
+          has_custom_space: false,
+        });
+      }
+      if (path === "/api/me/groups?type=fan") {
+        return Promise.resolve({ items: [{ id: 9, group_type: "fan", name: "活跃粉丝", count: 1 }] });
+      }
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path === "/api/me/fan-groups" || path === "/api/me/follow-groups") {
+        return Promise.resolve({ items: [] });
+      }
+      if (path.startsWith("/api/users/1/followers")) {
+        return Promise.resolve({
+          items: [
+            {
+              uid: 2,
+              username: "fan",
+              avatar_url: null,
+              bio: "",
+              is_following: false,
+              followed_at: "2026-12-19T00:00:00Z",
+            },
+          ],
+          total: 1,
+        });
+      }
+      if (path === "/api/me/fans/2/group" && opts?.method === "POST") {
+        calls.push({ method: opts.method, body: opts.body });
+        return Promise.resolve({});
+      }
+      return Promise.resolve({});
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/u/1"]}>
+          <Routes>
+            <Route path="/u/:uid" element={<Space />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      const followers = await screen.findByRole("tab", { name: /粉丝/ });
+      fireEvent.click(followers);
+      const select = (await screen.findByLabelText("fan 的粉丝分组")) as HTMLSelectElement;
+      fireEvent.change(select, { target: { value: "9" } });
+      await waitFor(() => expect(calls).toEqual([{ method: "POST", body: { group_id: 9 } }]));
+      await waitFor(() => expect(select.value).toBe("9"));
+    } finally {
+      if (original) mockedRequest.mockImplementation(original);
+    }
   });
 });

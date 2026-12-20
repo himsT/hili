@@ -787,6 +787,90 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatal("alternate source delete audit was not recorded on the current profile")
 	}
 
+	// Fan groups share the interaction group endpoints without exposing
+	// follower grouping to non-owners.
+	res = send(http.MethodPost, "/api/me/groups", session.Token, map[string]any{
+		"group_type": "fan", "name": "HTTP粉丝组",
+	})
+	if res.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("create fan group = %d %s", res.StatusCode, body)
+	}
+	var fanGroup struct {
+		Group app.InteractionGroup `json:"group"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&fanGroup); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	res = get("/api/me/groups?type=fan", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("fan groups = %d", res.StatusCode)
+	}
+	var fanGroups struct {
+		Items []app.InteractionGroup `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&fanGroups); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if len(fanGroups.Items) == 0 || fanGroups.Items[0].GroupType != "fan" {
+		t.Fatalf("fan groups = %+v", fanGroups.Items)
+	}
+	res = get("/api/me/fan-groups", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("fan assignments = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = send(http.MethodPost, "/api/me/fans/"+strconv.FormatInt(accountUID, 10)+"/group",
+		session.Token, map[string]any{"group_id": fanGroup.Group.ID})
+	if res.StatusCode != http.StatusBadRequest {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("assign non-follower = %d %s", res.StatusCode, body)
+	}
+	res.Body.Close()
+	res = send(http.MethodDelete, "/api/me/groups/"+strconv.FormatInt(fanGroup.Group.ID, 10),
+		session.Token, nil)
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete fan group = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	// Pathological page numbers clamp before multiplication and never return 500.
+	res = get("/api/logs?page=9223372036854775807&page_size=999999", session.Token)
+	if res.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("huge logs page = %d %s", res.StatusCode, body)
+	}
+	res.Body.Close()
+
+	// The deployment parsing switch blocks new source work with a stable code.
+	originalParsing := a.ParsingEnabled(ctx)
+	defer func() { _ = a.SetSiteSetting(context.Background(), "parsing_enabled", originalParsing) }()
+	if err := a.SetSiteSetting(ctx, "parsing_enabled", false); err != nil {
+		t.Fatalf("disable parsing: %v", err)
+	}
+	res = send(http.MethodPost, "/api/videos/parse", session.Token, map[string]string{"url": "https://example.com/x"})
+	if res.StatusCode != http.StatusForbidden {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("disabled parse = %d %s", res.StatusCode, body)
+	}
+	var parseOff struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&parseOff); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if parseOff.Error.Code != "parsing_disabled" {
+		t.Fatalf("disabled parse code = %q", parseOff.Error.Code)
+	}
+	if err := a.SetSiteSetting(ctx, "parsing_enabled", originalParsing); err != nil {
+		t.Fatalf("restore parsing: %v", err)
+	}
+
 	res = get("/api/me/sessions", session.Token)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("sessions = %d", res.StatusCode)

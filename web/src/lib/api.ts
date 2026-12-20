@@ -34,6 +34,7 @@ export type Site = {
   registration_open: boolean;
   personalized_feed_enabled: boolean;
   email_verification_enabled: boolean;
+  parsing_enabled?: boolean;
   setup_required: boolean;
 };
 
@@ -481,7 +482,7 @@ export type LibraryItem = FeedVideo & {
 
 export type InteractionGroup = {
   id: number;
-  group_type: "favorite" | "follow";
+  group_type: "favorite" | "follow" | "fan";
   name: string;
   count: number;
 };

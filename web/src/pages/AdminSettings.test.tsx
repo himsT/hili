@@ -33,6 +33,7 @@ const settingsPayload = {
     { key: "registration_open", value: true },
     { key: "email_verification_enabled", value: false },
     { key: "personalized_feed_enabled", value: true },
+    { key: "parsing_enabled", value: true },
     { key: "audit_log_retention_days", value: 90 },
     { key: "ytdlp_concurrency", value: 2 },
     { key: "ip_rate_limit", value: 60 },
@@ -141,6 +142,26 @@ describe("AdminSettings page", () => {
         ([path, opts]) => path === "/api/admin/settings" && opts?.method === "PATCH",
       ),
     ).toBe(false);
+  });
+
+  it("saves the parsing switch", async () => {
+    let patchBody: unknown = null;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/admin/settings" && opts?.method === "PATCH") {
+        patchBody = opts.body;
+        return Promise.resolve({});
+      }
+      if (path === "/api/admin/settings") return Promise.resolve(settingsPayload);
+      if (path === "/api/admin/stats") return Promise.resolve(statsPayload);
+      return Promise.resolve({});
+    });
+    renderPage();
+    const toggle = (await screen.findByRole("switch", { name: "源解析" })) as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: /保存改动/ }));
+    await waitFor(() => expect(patchBody).toEqual({ parsing_enabled: false }));
   });
 
   it("keeps edits and reports failures when saving fails", async () => {

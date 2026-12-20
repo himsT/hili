@@ -50,7 +50,7 @@ X-Api-Key2: hk1_...
 | 带账号的发布 / 预览 / 评论 / 弹幕 / 私信 / 举报 / 互动 | 见 `docs/security.md` 的账号级限流表 |
 | 带账号的其余读取 | 不走 IP 限流 |
 
-超限返回 `429`，带 `Retry-After: 60`。
+超限返回 `429`，带 `Retry-After: 60`。分页参数越界会回退默认值或截断，`page` 最大 1000，避免超大整数造成溢出或长偏移扫描。
 
 ## 站点与建站
 
@@ -63,6 +63,8 @@ X-Api-Key2: hk1_...
   "site_name": "站点名",
   "registration_open": true,
   "personalized_feed_enabled": true,
+  "email_verification_enabled": false,
+  "parsing_enabled": true,
   "setup_required": false
 }
 ```
@@ -480,7 +482,7 @@ X-Api-Key2: hk1_...
 }
 ```
 
-只接受白名单键：`site_name`、`registration_open`、`email_verification_enabled`、`audit_log_retention_days`、`personalized_feed_enabled`、`ytdlp_concurrency`、`ip_rate_limit`、`heat_weights`、`heat_half_life_days`、`default_profile_template`、`server_port`。
+只接受白名单键：`site_name`、`registration_open`、`email_verification_enabled`、`audit_log_retention_days`、`personalized_feed_enabled`、`parsing_enabled`、`ytdlp_concurrency`、`ip_rate_limit`、`heat_weights`、`heat_half_life_days`、`default_profile_template`、`server_port`。`parsing_enabled` 为 `false` 时，解析、视频发布和添加备用源返回 `403 parsing_disabled`，已发布内容播放不受影响。
 
 类型不对返回 `400`。成功 `204`。写入会立刻让设置缓存失效。
 
@@ -499,6 +501,7 @@ X-Api-Key2: hk1_...
 | `playlist` | 400 | 是合集/播放列表，暂不支持 |
 | `no_formats` | 422 | 源站没有可播放的直链 |
 | `parse_timeout` | 504 | 源站响应超时 |
+| `parsing_disabled` | 403 | 部署者关闭了源解析 |
 | `parse_failed` | 502 | 其他解析失败 |
 
 
@@ -867,7 +870,7 @@ X-Api-Key2: hk1_...
 
 ### `GET /api/me/groups?type=favorite`
 
-需要 Bearer 令牌和画像。返回当前画像的收藏或关注分组，`type` 为 `favorite` 或 `follow`。
+需要 Bearer 令牌和画像。返回当前画像的收藏、关注或粉丝分组，`type` 为 `favorite`、`follow` 或 `fan`。粉丝分组只能整理当前关注该账号的粉丝。
 
 ```json
 { "items": [ { "id": 1, "group_type": "favorite", "name": "稍后看", "count": 3 } ] }
@@ -902,6 +905,14 @@ X-Api-Key2: hk1_...
 ### `POST /api/me/follows/:uid/group`
 
 把已关注的用户移到关注分组，同样接受 `null`。
+
+### `GET /api/me/fan-groups`
+
+需要 Bearer 令牌和画像。返回当前画像下仍然有效的粉丝分组归属，`items` 为 `{ "uid": 2, "group_id": 9 }`。
+
+### `POST /api/me/fans/:uid/group`
+
+把当前粉丝移到粉丝分组，`group_id` 传 `null` 表示移出分组。对方未关注当前账号时返回 `400`。
 
 ### `POST /api/posts/preview`
 

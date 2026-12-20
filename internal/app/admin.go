@@ -24,6 +24,7 @@ var editableSettings = map[string]string{
 	"email_verification_enabled": "bool",
 	"audit_log_retention_days":   "number_or_null",
 	"personalized_feed_enabled":  "bool",
+	"parsing_enabled":            "bool",
 	"ytdlp_concurrency":          "number",
 	"ip_rate_limit":              "number",
 	"heat_weights":               "object",

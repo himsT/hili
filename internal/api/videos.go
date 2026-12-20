@@ -66,7 +66,10 @@ func (s *Server) parseVideo(c *gin.Context) {
 	acc := currentAccount(c)
 	preview, err := s.App.PrepareParse(c.Request.Context(), acc.ID, body.URL)
 	if err != nil {
-		_ = s.App.RecordParseFailure(c.Request.Context(), acc.ID, body.URL, parseFailureCode(err))
+		var validation *app.ValidationError
+		if !errors.As(err, &validation) || validation.Code != "parsing_disabled" {
+			_ = s.App.RecordParseFailure(c.Request.Context(), acc.ID, body.URL, parseFailureCode(err))
+		}
 		handleErr(c, err)
 		return
 	}
@@ -294,7 +297,15 @@ func (s *Server) updateVideoMeta(c *gin.Context) {
 
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
+	if limit < 1 || limit > 48 {
+		limit = 24
+	}
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	if offset < 0 {
+		offset = 0
+	} else if offset > maxFeedOffset {
+		offset = maxFeedOffset
+	}
 	var bl app.Blacklist
 	var profileID *uuid.UUID
 	popular := false
@@ -549,16 +560,12 @@ func (s *Server) comments(c *gin.Context) {
 	if !ok {
 		return
 	}
-	limit, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if page < 1 {
-		page = 1
-	}
+	page, limit, offset := pageWindow(c, 20, 100)
 	var bl app.Blacklist
 	if acc := currentAccount(c); acc != nil {
 		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
 	}
-	items, total, err := s.App.CommentsPage(c.Request.Context(), id, limit, (page-1)*limit,
+	items, total, err := s.App.CommentsPage(c.Request.Context(), id, limit, offset,
 		c.DefaultQuery("sort", "new"), bl)
 	if err != nil {
 		handleErr(c, err)
@@ -574,11 +581,7 @@ func (s *Server) comments(c *gin.Context) {
 }
 
 func (s *Server) library(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.DefaultQuery("page_size", "24"))
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if page < 1 {
-		page = 1
-	}
+	page, limit, offset := pageWindow(c, 24, 48)
 	var groupID *int64
 	ungrouped := false
 	switch raw := c.DefaultQuery("group", "all"); raw {
@@ -594,7 +597,7 @@ func (s *Server) library(c *gin.Context) {
 		groupID = &id
 	}
 	items, total, err := s.App.LibraryFilteredQuery(c.Request.Context(), currentProfile(c),
-		c.DefaultQuery("kind", "favorite"), groupID, ungrouped, c.Query("q"), limit, (page-1)*limit)
+		c.DefaultQuery("kind", "favorite"), groupID, ungrouped, c.Query("q"), limit, offset)
 	if err != nil {
 		handleErr(c, err)
 		return
@@ -603,12 +606,8 @@ func (s *Server) library(c *gin.Context) {
 }
 
 func (s *Server) watchHistory(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.DefaultQuery("page_size", "24"))
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if page < 1 {
-		page = 1
-	}
-	items, total, err := s.App.WatchHistory(c.Request.Context(), currentProfile(c), limit, (page-1)*limit)
+	page, limit, offset := pageWindow(c, 24, 48)
+	items, total, err := s.App.WatchHistory(c.Request.Context(), currentProfile(c), limit, offset)
 	if err != nil {
 		handleErr(c, err)
 		return

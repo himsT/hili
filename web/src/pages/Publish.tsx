@@ -25,6 +25,7 @@ const parseMessages: Record<string, string> = {
   playlist: "暂不支持合集，请换成单个视频链接",
   no_formats: "没有找到可播放的清晰度，点击“重试解析”再试一次",
   parse_timeout: "源站响应超时，稍后再试",
+  parsing_disabled: "本站暂时关闭了源解析",
   parse_failed: "解析失败，源站可能暂时不可用",
   invalid: "链接无效，检查后再试",
 };
@@ -38,7 +39,7 @@ function parseErrorMessage(err: unknown) {
 
 export default function Publish() {
   useDocumentTitle("发布视频");
-  const { current, profileId } = useSession();
+  const { current, profileId, site } = useSession();
   const navigate = useNavigate();
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState<SourcePreview | null>(null);
@@ -56,6 +57,7 @@ export default function Publish() {
   const parseURLRef = useRef(url);
   parseURLRef.current = url;
   const publishBusy = useRef(false);
+  const parsingDisabled = site?.parsing_enabled === false;
 
   if (!current) return null;
 
@@ -77,7 +79,7 @@ export default function Publish() {
   }
 
   async function parse() {
-    if (publishing) return;
+    if (publishing || parsingDisabled) return;
     setParseError("");
     setPublishError("");
     const requestedURL = url.trim();
@@ -181,6 +183,11 @@ export default function Publish() {
             <div className="publish-block-head">
               <span className="kicker">源链接</span>
             </div>
+            {parsingDisabled && (
+              <p className="hint" role="status">
+                本站暂时关闭了源解析，暂时不能发布视频。文字稿和图文稿仍可正常发布。
+              </p>
+            )}
             <div className="field">
               <label htmlFor="source-url">视频地址</label>
               <div className="parse-row">
@@ -189,12 +196,12 @@ export default function Publish() {
                     id="source-url"
                     className="input input-lead"
                     value={url}
-                    disabled={publishing}
+                    disabled={publishing || parsingDisabled}
                     onChange={(e) => changeURL(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
-                        if (!publishing) parse();
+                        if (!publishing && !parsingDisabled) parse();
                       }
                     }}
                     placeholder="https://www.bilibili.com/video/BV..."
@@ -206,7 +213,7 @@ export default function Publish() {
                   type="button"
                   className="btn btn-primary"
                   onClick={parse}
-                  disabled={parsing || publishing || !url.trim()}
+                  disabled={parsing || publishing || parsingDisabled || !url.trim()}
                 >
                   {parsing ? (
                     <Loader2 size={15} strokeWidth={1.8} className="spin" />

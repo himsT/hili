@@ -26,6 +26,15 @@ func (s *Server) followGroupAssignments(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
+func (s *Server) fanGroupAssignments(c *gin.Context) {
+	items, err := s.App.FanGroupAssignments(c.Request.Context(), currentProfile(c))
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func (s *Server) createGroup(c *gin.Context) {
 	var body struct {
 		GroupType string `json:"group_type"`
@@ -114,6 +123,27 @@ func (s *Server) assignFollowGroup(c *gin.Context) {
 	acc := currentAccount(c)
 	if err := s.App.AssignFollowGroup(c.Request.Context(), acc.ID, currentProfile(c),
 		targetUID, body.GroupID, c.ClientIP()); err != nil {
+		handleErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (s *Server) assignFanGroup(c *gin.Context) {
+	followerUID, err := strconv.ParseInt(c.Param("uid"), 10, 64)
+	if err != nil || followerUID <= 0 {
+		fail(c, http.StatusBadRequest, "invalid_uid", "用户 ID 无效")
+		return
+	}
+	var body struct {
+		GroupID *int64 `json:"group_id"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	acc := currentAccount(c)
+	if err := s.App.AssignFanGroup(c.Request.Context(), acc.ID, currentProfile(c),
+		followerUID, body.GroupID, c.ClientIP()); err != nil {
 		handleErr(c, err)
 		return
 	}

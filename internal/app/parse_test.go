@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hili/internal/config"
 	"hili/internal/database"
 	"hili/internal/source"
@@ -147,5 +149,48 @@ func TestParseCacheWrongAccountDoesNotConsumeToken(t *testing.T) {
 	got, err := cache.take(1, token)
 	if err != nil || got != result {
 		t.Fatalf("owner take = %#v, %v", got, err)
+	}
+}
+
+func TestParsingSwitchBlocksSourceWork(t *testing.T) {
+	appDSN := os.Getenv("HILI_TEST_DATABASE_URL")
+	adminDSN := os.Getenv("HILI_TEST_ADMIN_URL")
+	if appDSN == "" || adminDSN == "" {
+		t.Skip("set HILI_TEST_DATABASE_URL and HILI_TEST_ADMIN_URL to run the parsing switch test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Database{URL: appDSN, AdminURL: adminDSN, MaxConns: 4})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	a := New(db, config.Config{})
+	original := a.ParsingEnabled(ctx)
+	defer func() { _ = a.SetSiteSetting(context.Background(), "parsing_enabled", original) }()
+	if err := a.SetSiteSetting(ctx, "parsing_enabled", false); err != nil {
+		t.Fatalf("disable parsing: %v", err)
+	}
+	a.Source = fakeResolver{result: &source.Result{
+		Platform: "direct", VideoID: "off" + strconv.FormatInt(time.Now().UnixNano(), 36),
+		SourceURL: "https://example.com/off", Title: "关闭",
+	}}
+	if _, err := a.PrepareParse(ctx, 1, "https://example.com/off"); err == nil {
+		t.Fatal("parse allowed while parsing disabled")
+	} else {
+		var v *ValidationError
+		if !errors.As(err, &v) || v.Code != "parsing_disabled" {
+			t.Fatalf("parse error = %v", err)
+		}
+	}
+	if _, err := a.PublishVideo(ctx, 1, 1, uuid.Nil, PublishVideoInput{URL: "https://example.com/off"}, "127.0.0.1"); err == nil {
+		t.Fatal("publish allowed while parsing disabled")
+	} else {
+		var v *ValidationError
+		if !errors.As(err, &v) || v.Code != "parsing_disabled" {
+			t.Fatalf("publish error = %v", err)
+		}
 	}
 }

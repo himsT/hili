@@ -15,6 +15,9 @@ func (s *Server) sourceComments(c *gin.Context) {
 		return
 	}
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if page < 1 || page > 100 {
+		page = 1
+	}
 	items, err := s.App.SourceComments(c.Request.Context(), id, page)
 	if err != nil {
 		if err == app.ErrNotFound {

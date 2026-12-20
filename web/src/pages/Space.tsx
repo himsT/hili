@@ -262,6 +262,8 @@ export default function Space() {
   const [view, setView] = useState<"default" | "custom">("default");
   const [followGroups, setFollowGroups] = useState<InteractionGroup[]>([]);
   const [groupAssignments, setGroupAssignments] = useState<Record<number, number>>({});
+  const [fanGroups, setFanGroups] = useState<InteractionGroup[]>([]);
+  const [fanAssignments, setFanAssignments] = useState<Record<number, number>>({});
   const [postItems, setPostItems] = useState<FeedVideo[]>([]);
   const [postSort, setPostSort] = useState<"latest" | "views">("latest");
   const [postPage, setPostPage] = useState(1);
@@ -295,7 +297,7 @@ export default function Space() {
   const followPendingRef = useRef(false);
   const rowPendingRef = useRef<number | null>(null);
   const blockPendingRef = useRef(false);
-  const groupPendingRef = useRef(new Set<number>());
+  const groupPendingRef = useRef(new Set<string>());
   const editSaveBusy = useRef(false);
   const editBackgroundInvalid =
     !isValidSpaceBackground(editOverall) ||
@@ -351,9 +353,16 @@ export default function Space() {
     if (!current || !space || current.account.uid !== space.user.uid) {
       setFollowGroups([]);
       setGroupAssignments({});
+      setFanGroups([]);
+      setFanAssignments({});
       return;
     }
     let alive = true;
+    const assignments = (items: { uid: number; group_id: number }[] | undefined) => {
+      const map: Record<number, number> = {};
+      for (const item of items ?? []) map[item.uid] = item.group_id;
+      return map;
+    };
     Promise.all([
       request<{ items: InteractionGroup[] }>("/api/me/groups?type=follow", {
         token: current.token,
@@ -363,13 +372,21 @@ export default function Space() {
         token: current.token,
         profileId,
       }),
+      request<{ items: InteractionGroup[] }>("/api/me/groups?type=fan", {
+        token: current.token,
+        profileId,
+      }),
+      request<{ items: { uid: number; group_id: number }[] }>("/api/me/fan-groups", {
+        token: current.token,
+        profileId,
+      }),
     ])
-      .then(([groupData, assignmentData]) => {
+      .then(([groupData, assignmentData, fanGroupData, fanAssignmentData]) => {
         if (!alive) return;
         setFollowGroups(groupData.items ?? []);
-        const map: Record<number, number> = {};
-        for (const item of assignmentData.items ?? []) map[item.uid] = item.group_id;
-        setGroupAssignments(map);
+        setGroupAssignments(assignments(assignmentData.items));
+        setFanGroups(fanGroupData.items ?? []);
+        setFanAssignments(assignments(fanAssignmentData.items));
       })
       .catch(() => undefined);
     return () => {
@@ -627,33 +644,38 @@ export default function Space() {
     }
   }
 
-  async function assignFollowGroup(targetUID: number, value: string) {
-    if (!current || groupPendingRef.current.has(targetUID)) return;
+  async function assignMemberGroup(targetUID: number, value: string, kind: "follow" | "fan") {
+    if (!current || !space) return;
+    const ownerUID = space.user.uid;
     const viewerUID = current.account.uid;
     const viewerProfile = profileId;
-    groupPendingRef.current.add(targetUID);
+    const pendingKey = `${ownerUID}:${kind}:${targetUID}`;
+    if (groupPendingRef.current.has(pendingKey)) return;
+    groupPendingRef.current.add(pendingKey);
     setGroupSaving((prev) => new Set(prev).add(targetUID));
     try {
-      await request(`/api/me/follows/${targetUID}/group`, {
+      await request(`/api/me/${kind === "follow" ? "follows" : "fans"}/${targetUID}/group`, {
         method: "POST",
         token: current.token,
         profileId,
         body: { group_id: value ? Number(value) : null },
       });
-      if (viewerAccountUIDRef.current !== viewerUID || viewerProfileRef.current !== viewerProfile) return;
-      setGroupAssignments((prev) => {
+      if (!isSameView(ownerUID, viewerUID, viewerProfile)) return;
+      const update = (prev: Record<number, number>) => {
         const next = { ...prev };
         if (value) next[targetUID] = Number(value);
         else delete next[targetUID];
         return next;
-      });
+      };
+      if (kind === "follow") setGroupAssignments(update);
+      else setFanAssignments(update);
     } catch (err) {
-      if (viewerAccountUIDRef.current === viewerUID && viewerProfileRef.current === viewerProfile) {
+      if (isSameView(ownerUID, viewerUID, viewerProfile)) {
         toast.showError(err instanceof ApiError ? err.message : "分组保存失败，请稍后再试");
       }
     } finally {
-      groupPendingRef.current.delete(targetUID);
-      if (viewerAccountUIDRef.current === viewerUID && viewerProfileRef.current === viewerProfile) {
+      groupPendingRef.current.delete(pendingKey);
+      if (isSameView(ownerUID, viewerUID, viewerProfile)) {
         setGroupSaving((prev) => {
           const next = new Set(prev);
           next.delete(targetUID);
@@ -1063,16 +1085,22 @@ export default function Space() {
                           <Link to={`/u/${item.uid}`}>{item.username}</Link>
                           <p>{item.bio || `UID ${item.uid}`}</p>
                         </div>
-                        {isOwner && tab === "following" && (
+                        {isOwner && (tab === "following" || tab === "followers") && (
                           <select
                             className="follow-group-select"
-                            value={groupAssignments[item.uid] ?? ""}
+                            value={(tab === "following" ? groupAssignments : fanAssignments)[item.uid] ?? ""}
                             disabled={groupSaving.has(item.uid)}
-                            onChange={(e) => assignFollowGroup(item.uid, e.target.value)}
-                            aria-label={`${item.username} 的关注分组`}
+                            onChange={(e) =>
+                              assignMemberGroup(
+                                item.uid,
+                                e.target.value,
+                                tab === "following" ? "follow" : "fan",
+                              )
+                            }
+                            aria-label={`${item.username} 的${tab === "following" ? "关注" : "粉丝"}分组`}
                           >
                             <option value="">未分组</option>
-                            {followGroups.map((group) => (
+                            {(tab === "following" ? followGroups : fanGroups).map((group) => (
                               <option key={group.id} value={group.id}>
                                 {group.name}
                               </option>

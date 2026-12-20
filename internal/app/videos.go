@@ -171,6 +171,9 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 	if a.Source == nil {
 		return nil, errors.New("源解析服务未配置")
 	}
+	if err := a.requireParsing(ctx); err != nil {
+		return nil, err
+	}
 
 	resolved, err := a.Source.Resolve(ctx, in.URL)
 	if err != nil {
@@ -195,6 +198,9 @@ func (a *App) PublishVideo(ctx context.Context, accountID, uid int64, profileID 
 // hands its one-time token here so editing fields does not fetch the source a
 // second time.
 func (a *App) PublishParsed(ctx context.Context, accountID, uid int64, profileID uuid.UUID, resolved *source.Result, in PublishVideoInput, ip string) (*Video, error) {
+	if err := a.requireParsing(ctx); err != nil {
+		return nil, err
+	}
 	if in.URL == "" {
 		in.URL = resolved.SourceURL
 	}

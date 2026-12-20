@@ -4,13 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request, type SourcePreview } from "../lib/api";
 import Publish from "./Publish";
 
+const sessionState = vi.hoisted(() => ({
+  site: null as { parsing_enabled?: boolean } | null,
+}));
+
 vi.mock("../lib/session", () => {
   const current = { token: "token", account: { uid: 1, global_settings: {} } };
   return {
     useSession: () => ({
       current,
       profileId: "profile-1",
-      site: null,
+      site: sessionState.site,
     }),
   };
 });
@@ -55,6 +59,7 @@ function preview(id: string, title: string, url: string): SourcePreview {
 }
 
 beforeEach(() => {
+  sessionState.site = null;
   mockedRequest.mockReset();
   mockedRequest.mockResolvedValue({});
 });
@@ -128,5 +133,13 @@ describe("Publish page", () => {
 
     published.resolve({ video: { id: 9, title: "可发布" } });
     expect(await screen.findByText("已发布")).toBeTruthy();
+  });
+
+  it("disables source parsing when the deployment switch is off", async () => {
+    sessionState.site = { parsing_enabled: false };
+    renderPage();
+    expect(screen.getByText(/本站暂时关闭了源解析/)).toBeTruthy();
+    expect((screen.getByLabelText("视频地址") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "解析" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

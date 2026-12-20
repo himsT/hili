@@ -2,6 +2,15 @@
 
 记录每一轮真正查过的东西，不写口号。状态分为“已修”“待办”“接受的风险”。
 
+## 第六轮收尾专项
+
+- **原始规格的“粉丝分组”一直只有数据模型里的 `fan` 枚举，没有表和流程。** 新增 `fan_group_members`（按画像 RLS/FORCE，删除组时 `SET NULL`，删除账号/画像级联）和三个仅限当前画像的 definer 辅助函数；`Groups` 对 `fan` 返回仍有效粉丝计数，取关/禁用后的归属不会继续计数或暴露，重新关注后保留的原分组会恢复；新增 `/api/me/fan-groups`、`/api/me/fans/:uid/group`，非当前粉丝写入返回 400 并写 `fan.group` 审计。设置页和空间粉丝页签接入分组管理，`TestFanGroups`、扩展后的 `TestProfileIsolation`、e2e HTTP 流程和前端组件测试覆盖，Chrome 实测创建/分配/计数/归属一致。
+- **手动分页处理存在超大整数溢出导致 500 或负 OFFSET 的风险。** 新增 `pageWindow` 统一解析 `page/page_size`，先回退非法值、再截断（page ≤ 1000、page_size 按接口上限）后计算偏移；logs/通知/评论/收藏/历史改用该辅助，公开 feed 夹紧 limit/offset，源评论返回规范化页号。`TestPageWindowClampsAndAvoidsOverflow` 和 e2e 极端参数请求覆盖。
+- **部署侧缺少“解析层可整体关闭”的合规开关，合规文档中也有过期条目。** 新增 `site_settings.parsing_enabled`（迁移 0034，默认 true，缺失值也视为开启），后台可切换；关闭后解析、视频发布、已解析发布、备用源和直链刷新返回 403 `parsing_disabled`，解析失败统计不把策略拒绝记为源站失败；`/api/site` 暴露状态，发布页与播放页备用源区给出关闭提示并禁用入口；已发布内容正常播放。`docs/compliance.md` 修正许可证和域名黑名单的过期描述，补齐代码能力与部署人工项边界，`/about` 补充举报与 MIT 说明；README/api/usage/security/architecture 同步。
+- **复核未改动基线。** App 池 RLS 事务、JSON 单值与 NUL 校验、限流与写总闸、CSP/Markdown/空间沙盒、媒体 MIME、netguard/guardProxy、HLS 签名、日志脱敏、令牌/API Key 生命周期全部回归；本轮新增数据库迁移和后台设置，未改已有数据模型字段。
+
+第六轮验证：`gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖）通过；前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建与全量 Vitest（34 文件 130 项）通过；Chrome 安全脚本、速度设置移动端回归及本轮粉丝分组/源解析开关实测通过；本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。残余风险与阻塞：B 站登录 Cookie 高清晰度、真实触屏手机横屏锁定仍需真实账号/设备验收；Gorse 与标签分类未接入；部署者仍需补充实际联系方式、投诉处理时限与备份恢复演练。
+
 ## 第五轮安全专项
 
 - **gzip/CORS/接口各自覆盖 `Vary` 响应头，且评论/表情匿名响应缺少缓存分隔头。** 新增 `addVary` 合并去重，替换所有 `Vary` 写入点；评论与表情匿名响应设置 `public, max-age=10` 和 `Vary: Authorization, X-Profile-Id`，登录态仍 `private, no-store`。新增 `TestAddVaryCombinesValues`，e2e 验证匿名/登录缓存头和 Vary。

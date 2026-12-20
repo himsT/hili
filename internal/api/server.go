@@ -142,6 +142,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.POST("/me/library/:id/group", s.requireVerifiedEmail(), s.assignFavoriteGroup)
 	me.POST("/me/follows/:uid/group", s.requireVerifiedEmail(), s.assignFollowGroup)
 	me.GET("/me/follow-groups", s.followGroupAssignments)
+	me.POST("/me/fans/:uid/group", s.requireVerifiedEmail(), s.assignFanGroup)
+	me.GET("/me/fan-groups", s.fanGroupAssignments)
 	me.GET("/me/not-interested", s.notInterestedCount)
 	me.DELETE("/me/not-interested", s.clearNotInterested)
 	me.GET("/notifications", s.notifications)

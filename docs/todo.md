@@ -85,6 +85,28 @@
 - [x] 外部源文本 NUL 清理：`source.clipSourceText` 去除 NUL（B 站/yt-dlp 标题、简介、作者、ID 等），避免恶意源 JSON 让发布写库 500；`TestParseDumpStripsNULFromText` 覆盖。
 - [x] 依赖与文档收尾：本地复跑 `govulncheck`、`npm audit`，同步 `docs/security.md`、`docs/audit.md`、`docs/todo.md`，跑 Go 全量、前端 `tsc`/检查/构建/测试与 Chrome 回归后提交推送并等 CI。残余风险：自建空间 CSS 外链资源给访客浏览器；同步找回邮件耗时差异；API Key 管理不二次输密码；单实例内存限流；旧 HLS 签名链接失效。
 
+## 收尾专项（第六轮）
+
+按 P0、P1 盘点并收尾剩余可自动完成的缺口：
+
+### P0
+
+- [x] 粉丝分组数据模型与 RLS：原规格要求收藏、关注、粉丝都能分组，但后端只实现了收藏/关注，`fan` 类型从未落地。新增迁移 `0033_fan_groups`，建立 `fan_group_members`（按画像 `ENABLE` + `FORCE ROW LEVEL SECURITY`，仅当前画像可读写，`group_id` 删除时 `SET NULL`，账号/画像删除时级联清理），新增只允许当前画像调用的 `profile_has_follower`、`fan_group_member_count`、`fan_group_assignments_current` definer 辅助函数；`TestProfileIsolation` 在 CI Postgres 角色下验证粉丝分组行隔离和跨画像函数拒绝，`TestFanGroups` 覆盖分组计数、非粉丝拒绝、禁用粉丝隐藏、取关隐藏/重关恢复、错类型分组拒绝、跨画像隔离和删组回落。
+- [x] 粉丝分组后端接口：`validGroupType` 接受 `fan`；`GET /api/me/groups?type=fan` 返回粉丝分组及有效粉丝计数；新增 `GET /api/me/fan-groups` 与 `POST /api/me/fans/:uid/group`，要求当前粉丝且写入 `fan.group` 审计；非粉丝返回 400，接口受登录、画像、已验证邮箱与写总闸保护。`e2e_test` 覆盖 HTTP 创建/读取/拒绝非粉丝/删除粉丝分组。
+- [x] 粉丝分组前端：设置页“分组”新增“粉丝分组”页签，可创建、改名、删除并复用原请求竞态/错误重试逻辑；空间页粉丝页签在主人视角显示粉丝分组下拉，加载 `type=fan` 与 `/api/me/fan-groups`，保存期间禁用、按空间/账号/画像守卫迟到响应并弹出失败提示，`fan.group` 日志动作已汉化。`Settings.test.tsx`、`Space.test.tsx` 新增回归；Chrome 实测创组、空间分配、接口计数 1 与归属一致。
+- [x] 分页参数越界防护：`logs`、通知、评论、收藏/点赞、观看历史等手动解析 `page/page_size` 后直接 `(page-1)*limit`，超大整数可溢出为负偏移或触发 500；新增 `pageWindow` 统一回退/截断（`page` 最大 1000，`page_size` 按接口上限截断），公开 feed 的 limit/offset 也夹紧，源评论返回规范化页号；`TestPageWindowClampsAndAvoidsOverflow` 与 e2e 覆盖超大 `page=9223372036854775807&page_size=999999` 返回 200 不溢出。
+
+### P1
+
+- [x] 源解析总开关：合规清单要求解析层可整体关闭。新增迁移 `0034_parsing_setting`（`site_settings.parsing_enabled`，默认 true，缺失时也按 true 处理），后台“全站设置”新增“源解析”开关并校验布尔；关闭后 `PrepareParse`、`PublishVideo`、`PublishParsed`、`AddAlternateSource` 和 `RefreshVideoStreams` 返回 `403 parsing_disabled`（不记为源站解析失败），`/api/site` 暴露 `parsing_enabled`；发布页显示关闭提示并禁用源链接输入/解析按钮，播放页备用源区显示提示并隐藏添加表单，已发布内容播放不受影响。`TestParsingSwitchBlocksSourceWork`、`TestHandleErrMapsParseCodes`、`TestValidateSiteSettingValue`、e2e HTTP 403 和前端 AdminSettings/Publish 测试覆盖；Chrome 实测后台关闭后 `/publish` 禁用、切换持久化并恢复开启。
+- [x] 合规与文档收尾：修正 `docs/compliance.md` 中“许可证待定”和“域名屏蔽未做”的过期条目，标明 MIT、举报入口、源解析总开关、域名黑名单和日志保留能力，将联系方式处理时限与备份恢复明确列为部署侧人工项；`/about` 补充举报入口与 MIT 许可说明；同步更新 README、api、usage、security、architecture。遗留的 `[~]` 真机/真实 B 站 Cookie 验收仍保留；Gorse 外部推荐服务、标签分类数据模型扩展和 YouTube 上游限速属于外部服务或后续数据模型事项，保留在 README/usage 的已知限制中。
+
+### 验证
+
+- Go 全量 `gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'` 通过（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖 `TestProfileIsolation` 含粉丝分组）。
+- 前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建和全量 Vitest 34 文件 130 项通过；Chrome 安全脚本、速度/设置/移动端回归和本轮粉丝分组/源解析开关实测通过。
+- 本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态

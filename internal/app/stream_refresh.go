@@ -75,6 +75,9 @@ func (a *App) RefreshVideoStreams(ctx context.Context, videoID int64) error {
 	if a.Source == nil {
 		return fmt.Errorf("source resolver is not configured")
 	}
+	if err := a.requireParsing(ctx); err != nil {
+		return err
+	}
 	var sourceURL, platform, sourceVideoID *string
 	var uploaderUID int64
 	err := a.DB.App.QueryRow(ctx,

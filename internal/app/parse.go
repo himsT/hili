@@ -105,6 +105,23 @@ type StreamPreview struct {
 	HasAudio  bool   `json:"has_audio"`
 }
 
+// ParsingEnabled reports whether deployments currently allow new external
+// source lookups. Missing settings default to enabled for older databases.
+func (a *App) ParsingEnabled(ctx context.Context) bool {
+	enabled := true
+	if err := a.SiteSetting(ctx, "parsing_enabled", &enabled); err != nil {
+		return true
+	}
+	return enabled
+}
+
+func (a *App) requireParsing(ctx context.Context) error {
+	if !a.ParsingEnabled(ctx) {
+		return InvalidCode("parsing_disabled", "本站暂时关闭了源解析")
+	}
+	return nil
+}
+
 // PrepareParse resolves a link without writing anything. The caller gets a
 // one-time token that PublishParsed can use, so the source is not fetched
 // twice while the user edits the fields.
@@ -115,6 +132,9 @@ func (a *App) PrepareParse(ctx context.Context, accountID int64, rawURL string) 
 	}
 	if a.Source == nil {
 		return nil, Invalid("源解析服务未配置")
+	}
+	if err := a.requireParsing(ctx); err != nil {
+		return nil, err
 	}
 	resolved, err := a.Source.Resolve(ctx, rawURL)
 	if err != nil {

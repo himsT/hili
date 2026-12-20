@@ -106,6 +106,7 @@ const actionGroups: { label: string; actions: [string, string][] }[] = [
       ["group.delete", "删除分组"],
       ["favorite.group", "移动收藏分组"],
       ["follow.group", "移动关注分组"],
+      ["fan.group", "移动粉丝分组"],
       ["emoji.create", "添加表情"],
       ["emoji.delete", "删除表情"],
       ["report.create", "提交举报"],
@@ -426,8 +427,8 @@ export default function Settings() {
   const [notInterestedLoading, setNotInterestedLoading] = useState(false);
   const [notInterestedError, setNotInterestedError] = useState("");
   const [clearingPrefs, setClearingPrefs] = useState(false);
-  const [groupType, setGroupType] = useState<"favorite" | "follow">("favorite");
-  const groupTypeRef = useRef<"favorite" | "follow">("favorite");
+  const [groupType, setGroupType] = useState<"favorite" | "follow" | "fan">("favorite");
+  const groupTypeRef = useRef<"favorite" | "follow" | "fan">("favorite");
   const [groups, setGroups] = useState<InteractionGroup[]>([]);
   const [groupsLoading, setGroupsLoading] = useState(false);
   const [groupsError, setGroupsError] = useState("");
@@ -1475,7 +1476,7 @@ export default function Settings() {
     }
   }
 
-  async function loadGroups(type: "favorite" | "follow" = groupType) {
+  async function loadGroups(type: "favorite" | "follow" | "fan" = groupType) {
     if (!current) return;
     const uid = current.account.uid;
     if (!sameView(uid, profileId) || groupTypeRef.current !== type) return;
@@ -2653,7 +2654,7 @@ export default function Settings() {
           <section className="setting-section" id="groups">
             <header>
               <h2>分组</h2>
-              <p>收藏和关注可以分开整理，最多各 20 个。</p>
+              <p>收藏、关注和粉丝可以分开整理，最多各 20 个。</p>
             </header>
 
             <div className="rank-switch" role="tablist" aria-label="分组类型" onKeyDown={handleTabListKeys}>
@@ -2672,6 +2673,14 @@ export default function Settings() {
                 onClick={() => setGroupType("follow")}
               >
                 关注分组
+              </button>
+              <button
+                role="tab"
+                aria-selected={groupType === "fan"}
+                data-active={groupType === "fan"}
+                onClick={() => setGroupType("fan")}
+              >
+                粉丝分组
               </button>
             </div>
 

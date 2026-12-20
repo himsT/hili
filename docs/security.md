@@ -31,6 +31,8 @@ CREATE POLICY ... TO hili_app
 
 `profile_comments` 和 `danmaku` 的 `SELECT` 策略是 `true`：评论和弹幕是公开内容，未登录用户也要能看。写入、更新、删除仍按画像隔离。
 
+粉丝分组归属存于 `fan_group_members`，同样开启 `ENABLE`/`FORCE ROW LEVEL SECURITY`，只能由当前画像读写；跨画像读取关注关系、计数和归属由受限制的 `SECURITY DEFINER` 函数完成，且函数强制只返回 `app_current_profile()` 下的数据。
+
 公开统计（点赞数、评论数、收藏、投币、播放等）通过 `SECURITY DEFINER` 聚合函数和视图读取，不给 `profile_events` 开全表可读。
 
 ## 认证
@@ -70,6 +72,7 @@ CREATE POLICY ... TO hili_app
 - 失败请求同样计数，避免用失败重试绕过；默认不信任任何代理转发头，`server.trusted_proxies` / `HILI_TRUSTED_PROXIES` 显式配置后才采用 `X-Forwarded-For`/`X-Real-IP`，防止伪造 IP 绕过限流和污染审计/会话 IP。
 - 登录后高成本/写接口按账号 UID 限流：解析/备用源解析 10/分钟、API Key 签发 10/分钟、触发规则写 30/分钟、关注 30/分钟、表情创建 30/分钟、视频/文字发布 20/分钟、正文预览 30/分钟、评论/弹幕/私信 30/分钟、举报 20/分钟、互动 120/分钟、观看进度 120/分钟；所有登录组非 GET/HEAD/OPTIONS 写方法另有账号 UID 300 次/分钟总闸。
 - 每个画像最多 50 条触发规则（创建时锁画像行防并发绕过）；事件评估的 CEL 程序设置成本上限 10000，避免无限规则或昂贵表达式拖慢互动。
+- 部署者可在后台关闭源解析（`site_settings.parsing_enabled=false`）。关闭后解析、视频发布、备用源添加和播放失败后的直链刷新直接拒绝，已保存流仍可播放，作为内容合规的紧急开关。
 
 ## 建站引导
 

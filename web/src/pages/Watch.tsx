@@ -116,9 +116,10 @@ export default function Watch() {
   const targetComment = Math.max(0, Number(searchParams.get("comment") ?? 0) || 0);
   const searchQuery = searchParams.toString();
   const returnPath = `/v/${id}${searchQuery ? `?${searchQuery}` : ""}`;
-  const { current, profileId, setAccount, refresh } = useSession();
+  const { current, profileId, site, setAccount, refresh } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
+  const parsingDisabled = site?.parsing_enabled === false;
   const [detail, setDetail] = useState<VideoDetail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -1918,19 +1919,23 @@ export default function Watch() {
                       </button>
                     </div>
                   ))}
-                  <form onSubmit={addAlternateSource}>
-                    <input
-                      className="input"
-                      value={altURL}
-                      onChange={(e) => setAltURL(e.target.value)}
-                      placeholder="另一个平台的链接"
-                      aria-label="备用源链接"
-                    />
-                    <ErrorLine>{altError}</ErrorLine>
-                    <button className="btn" disabled={altBusy || !altURL.trim()}>
-                      {altBusy ? "解析中" : "添加"}
-                    </button>
-                  </form>
+                  {parsingDisabled ? (
+                    <p className="hint">本站暂时关闭了源解析，暂时不能添加备用源。</p>
+                  ) : (
+                    <form onSubmit={addAlternateSource}>
+                      <input
+                        className="input"
+                        value={altURL}
+                        onChange={(e) => setAltURL(e.target.value)}
+                        placeholder="另一个平台的链接"
+                        aria-label="备用源链接"
+                      />
+                      <ErrorLine>{altError}</ErrorLine>
+                      <button className="btn" disabled={altBusy || !altURL.trim()}>
+                        {altBusy ? "解析中" : "添加"}
+                      </button>
+                    </form>
+                  )}
                 </div>
               )}
             </div>

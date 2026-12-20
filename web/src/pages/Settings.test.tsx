@@ -525,6 +525,45 @@ describe("Settings page", () => {
     }
   });
 
+  it("manages fan groups alongside favorite and follow groups", async () => {
+    let fanLoads = 0;
+    const posts: unknown[] = [];
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path === "/api/me/groups" && opts?.method === "POST") {
+        posts.push(opts.body);
+        return Promise.resolve({ group: { id: 10, group_type: "fan", name: "新粉丝组", count: 0 } });
+      }
+      if (path === "/api/me/groups?type=fan") {
+        fanLoads += 1;
+        return Promise.resolve({
+          items:
+            fanLoads === 1
+              ? [{ id: 9, group_type: "fan", name: "活跃粉丝", count: 1 }]
+              : [
+                  { id: 9, group_type: "fan", name: "活跃粉丝", count: 1 },
+                  { id: 10, group_type: "fan", name: "新粉丝组", count: 0 },
+                ],
+        });
+      }
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path === "/api/me/keys") return Promise.resolve({ keys: [] });
+      if (path === "/api/me/sessions") return Promise.resolve({ items: [] });
+      if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+      return Promise.resolve({});
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: "粉丝分组" }));
+    expect(await screen.findByText("活跃粉丝")).toBeTruthy();
+    const section = document.querySelector("#groups") as HTMLElement;
+    fireEvent.change(within(section).getByLabelText("分组名"), { target: { value: "新粉丝组" } });
+    fireEvent.click(within(section).getByRole("button", { name: "新建" }));
+    await waitFor(() => expect(posts).toEqual([{ group_type: "fan", name: "新粉丝组" }]));
+    expect(await within(section).findByText("新粉丝组")).toBeTruthy();
+  });
+
   it("ignores a delayed triggers failure from the previous account", async () => {
     const oldTriggers = deferred<{ items: unknown[] }>();
     let oldCalls = 0;

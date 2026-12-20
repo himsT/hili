@@ -40,8 +40,7 @@ func TestProfileIsolation(t *testing.T) {
 	defer admin.Close(ctx)
 
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
-	makeProfile := func(label string) (accountID int64, profileID uuid.UUID) {
-		var uid int64
+	makeProfile := func(label string) (accountID int64, profileID uuid.UUID, uid int64) {
 		if err := admin.QueryRow(ctx,
 			`INSERT INTO accounts (username, password_hash) VALUES ($1, 'x') RETURNING id, uid`,
 			"rls_"+label+"_"+suffix).Scan(&accountID, &uid); err != nil {
@@ -52,11 +51,11 @@ func TestProfileIsolation(t *testing.T) {
 			accountID, "p_"+label).Scan(&profileID); err != nil {
 			t.Fatalf("insert profile: %v", err)
 		}
-		return accountID, profileID
+		return accountID, profileID, uid
 	}
 
-	accA, profileA := makeProfile("a")
-	accB, profileB := makeProfile("b")
+	accA, profileA, uidA := makeProfile("a")
+	accB, profileB, uidB := makeProfile("b")
 	defer func() {
 		_, _ = admin.Exec(context.Background(), `DELETE FROM accounts WHERE id IN ($1, $2)`, accA, accB)
 	}()
@@ -131,4 +130,64 @@ func TestProfileIsolation(t *testing.T) {
 		t.Fatalf("profile B sees %d events, want 1", count)
 	}
 	_ = tx.Rollback(ctx)
+
+	// 6. Fan group membership is profile-scoped and the helper functions only
+	// count the current profile's groups.
+	var groupA, groupB int64
+	if err := admin.QueryRow(ctx,
+		`INSERT INTO interaction_groups (profile_id, group_type, name) VALUES ($1, 'fan', 'a') RETURNING id`,
+		profileA).Scan(&groupA); err != nil {
+		t.Fatalf("insert group A: %v", err)
+	}
+	if err := admin.QueryRow(ctx,
+		`INSERT INTO interaction_groups (profile_id, group_type, name) VALUES ($1, 'fan', 'b') RETURNING id`,
+		profileB).Scan(&groupB); err != nil {
+		t.Fatalf("insert group B: %v", err)
+	}
+	if _, err := admin.Exec(ctx,
+		`INSERT INTO follows (follower_profile_id, target_uid) VALUES ($1, $2)`, profileB, uidA); err != nil {
+		t.Fatalf("seed follow: %v", err)
+	}
+	if _, err := admin.Exec(ctx,
+		`INSERT INTO fan_group_members (profile_id, follower_uid, group_id) VALUES ($1, $2, $3)`,
+		profileA, uidB, groupA); err != nil {
+		t.Fatalf("seed fan membership: %v", err)
+	}
+	tx = scope(accA, profileA)
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM fan_group_members`).Scan(&count); err != nil {
+		t.Fatalf("count fan members as A: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("profile A sees %d fan members, want 1", count)
+	}
+	var hasFollower, otherProfile bool
+	if err := tx.QueryRow(ctx, `SELECT profile_has_follower($1, $2)`, profileA, uidB).Scan(&hasFollower); err != nil {
+		t.Fatalf("has follower: %v", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT profile_has_follower($1, $2)`, profileB, uidB).Scan(&otherProfile); err != nil {
+		t.Fatalf("cross profile follower: %v", err)
+	}
+	if !hasFollower || otherProfile {
+		t.Fatalf("follower helper own=%v other=%v", hasFollower, otherProfile)
+	}
+	var membersA, membersB int64
+	if err := tx.QueryRow(ctx, `SELECT fan_group_member_count($1), fan_group_member_count($2)`, groupA, groupB).
+		Scan(&membersA, &membersB); err != nil {
+		t.Fatalf("fan counts: %v", err)
+	}
+	if membersA != 1 || membersB != 0 {
+		t.Fatalf("fan counts A=%d B=%d", membersA, membersB)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO fan_group_members (profile_id, follower_uid, group_id) VALUES ($1, $2, $3)`,
+		profileB, uidA, groupB); err == nil {
+		t.Fatal("insert fan membership for profile B succeeded under profile A scope")
+	}
+	_ = tx.Rollback(ctx)
+	if err := app.QueryRow(ctx, `SELECT count(*) FROM fan_group_members`).Scan(&count); err != nil {
+		t.Fatalf("unscoped fan count: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("unscoped transaction sees %d fan members, want 0", count)
+	}
 }

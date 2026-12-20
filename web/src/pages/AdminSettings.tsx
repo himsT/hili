@@ -40,6 +40,12 @@ const schema: SettingRow[] = [
     type: "bool",
   },
   {
+    key: "parsing_enabled",
+    label: "源解析",
+    desc: "关闭后不能解析新链接、发布视频或添加备用源；已发布内容和播放不受影响。",
+    type: "bool",
+  },
+  {
     key: "audit_log_retention_days",
     label: "日志保留天数",
     desc: "留空表示永久保存。清理任务按这个值删除旧日志。",

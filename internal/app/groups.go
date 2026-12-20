@@ -20,7 +20,7 @@ type InteractionGroup struct {
 const maxGroupsPerType = 20
 
 func validGroupType(kind string) bool {
-	return kind == "favorite" || kind == "follow"
+	return kind == "favorite" || kind == "follow" || kind == "fan"
 }
 
 func cleanGroupName(name string) (string, error) {
@@ -43,10 +43,12 @@ func (a *App) Groups(ctx context.Context, profileID uuid.UUID, groupType string)
 		           WHERE e.group_id = g.id AND e.event_type = 'favorite'
 		             AND v.deleted_at IS NULL AND v.visibility = 'public'
 		             AND (v.publish_at IS NULL OR v.publish_at <= now()))
-		        ELSE
+		        WHEN g.group_type = 'follow' THEN
 		          (SELECT count(*) FROM follows f
 		           JOIN accounts a ON a.uid = f.target_uid
 		           WHERE f.group_id = g.id AND a.disabled_at IS NULL)
+		        ELSE
+		          fan_group_member_count(g.id)
 		        END
 		 FROM interaction_groups g
 		 WHERE g.profile_id = $1 AND g.group_type = $2
@@ -76,6 +78,27 @@ func (a *App) FollowGroupAssignments(ctx context.Context, profileID uuid.UUID) (
 	rows, err := a.q(ctx).Query(ctx,
 		`SELECT target_uid, group_id FROM follows
 		 WHERE follower_profile_id = $1 AND group_id IS NOT NULL`, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]FollowGroupAssignment, 0, 16)
+	for rows.Next() {
+		var item FollowGroupAssignment
+		if err := rows.Scan(&item.UID, &item.GroupID); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+// FanGroupAssignments returns the current profile's active follower group
+// assignments. Inactive follows, disabled accounts and deleted groups are
+// filtered by the definer function so stale rows never leak into the editor.
+func (a *App) FanGroupAssignments(ctx context.Context, profileID uuid.UUID) ([]FollowGroupAssignment, error) {
+	rows, err := a.q(ctx).Query(ctx,
+		`SELECT uid, group_id FROM fan_group_assignments_current()`)
 	if err != nil {
 		return nil, err
 	}
@@ -257,6 +280,53 @@ func (a *App) AssignFollowGroup(ctx context.Context, accountID int64, profileID 
 		return Invalid("请先关注这个用户")
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "follow.group", "user", targetUID,
+		map[string]any{"group_id": groupID}, ip); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (a *App) AssignFanGroup(ctx context.Context, accountID int64, profileID uuid.UUID,
+	followerUID int64, groupID *int64, ip string) error {
+	if followerUID <= 0 {
+		return Invalid("用户 ID 无效")
+	}
+	tx, err := a.DB.BeginScoped(ctx, accountID, profileID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if groupID != nil {
+		if err := ensureGroup(ctx, tx, profileID, *groupID, "fan"); err != nil {
+			return err
+		}
+	}
+	var isFollower bool
+	if err := tx.QueryRow(ctx,
+		`SELECT profile_has_follower($1, $2)`, profileID, followerUID).Scan(&isFollower); err != nil {
+		return err
+	}
+	if !isFollower {
+		return Invalid("对方还没有关注你，不能加入粉丝分组")
+	}
+	if groupID == nil {
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM fan_group_members WHERE profile_id = $1 AND follower_uid = $2`,
+			profileID, followerUID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO fan_group_members (profile_id, follower_uid, group_id)
+			 VALUES ($1, $2, $3)
+			 ON CONFLICT (profile_id, follower_uid) DO UPDATE
+			 SET group_id = EXCLUDED.group_id, updated_at = now()`,
+			profileID, followerUID, *groupID); err != nil {
+			return err
+		}
+	}
+	if err := a.LogTx(ctx, tx, accountID, profileID, "fan.group", "user", followerUID,
 		map[string]any{"group_id": groupID}, ip); err != nil {
 		return err
 	}

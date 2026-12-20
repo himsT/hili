@@ -70,6 +70,7 @@
 | profiles | 画像 | 按账号 | 默认画像唯一，软删除，上限 20 |
 | profile_events | 画像 | 按画像 | like/favorite/coin/share/watch/not_interested/follow |
 | interaction_groups | 画像 | 按画像 | 收藏、关注、粉丝分组 |
+| fan_group_members | 画像 | 按画像 | 空间主人给当前粉丝的分组归属 |
 | profile_comments | 画像 | 读公开、写按画像 | 本平台评论 |
 | danmaku | 画像 | 读公开、写按画像 | 本平台弹幕 |
 | trigger_rules | 画像 | 按画像 | CEL 条件与动作 |
