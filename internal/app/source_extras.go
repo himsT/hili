@@ -28,6 +28,7 @@ type SourceDanmaku struct {
 type sourceCacheEntry struct {
 	value   any
 	expires time.Time
+	size    int64
 }
 
 func (a *App) sourceCacheGet(key string) (any, bool) {
@@ -39,40 +40,65 @@ func (a *App) sourceCacheGet(key string) (any, bool) {
 	}
 	if time.Now().After(entry.expires) {
 		delete(a.sourceCache, key)
+		a.sourceCacheBytes -= entry.size
+		if a.sourceCacheBytes < 0 {
+			a.sourceCacheBytes = 0
+		}
 		return nil, false
 	}
 	return entry.value, true
 }
 
-const maxSourceCacheEntries = 256
+const (
+	maxSourceCacheEntries       = 256
+	maxSourceCacheBytes   int64 = 16 << 20
+)
+
+func sourceCacheValueSize(value any) int64 {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return 0
+	}
+	return int64(len(raw))
+}
 
 func (a *App) sourceCacheSet(key string, value any) {
 	now := time.Now()
+	size := sourceCacheValueSize(value)
+	if size > maxSourceCacheBytes {
+		return
+	}
 	a.sourceMu.Lock()
 	defer a.sourceMu.Unlock()
-	if _, exists := a.sourceCache[key]; !exists {
-		if len(a.sourceCache) >= maxSourceCacheEntries {
-			for k, v := range a.sourceCache {
-				if now.After(v.expires) {
-					delete(a.sourceCache, k)
-				}
-			}
-		}
-		for len(a.sourceCache) >= maxSourceCacheEntries {
-			var victim string
-			var oldest time.Time
-			for k, v := range a.sourceCache {
-				if victim == "" || v.expires.Before(oldest) {
-					victim, oldest = k, v.expires
-				}
-			}
-			if victim == "" {
-				break
-			}
-			delete(a.sourceCache, victim)
+	if old, exists := a.sourceCache[key]; exists {
+		a.sourceCacheBytes -= old.size
+		delete(a.sourceCache, key)
+	}
+	for k, v := range a.sourceCache {
+		if now.After(v.expires) {
+			a.sourceCacheBytes -= v.size
+			delete(a.sourceCache, k)
 		}
 	}
-	a.sourceCache[key] = sourceCacheEntry{value: value, expires: now.Add(10 * time.Minute)}
+	for len(a.sourceCache) >= maxSourceCacheEntries || a.sourceCacheBytes+size > maxSourceCacheBytes {
+		var victim string
+		var oldest time.Time
+		for k, v := range a.sourceCache {
+			if victim == "" || v.expires.Before(oldest) {
+				victim, oldest = k, v.expires
+			}
+		}
+		if victim == "" {
+			break
+		}
+		a.sourceCacheBytes -= a.sourceCache[victim].size
+		delete(a.sourceCache, victim)
+	}
+	if a.sourceCacheBytes < 0 {
+		a.sourceCacheBytes = 0
+	}
+	a.sourceCache[key] = sourceCacheEntry{value: value, expires: now.Add(10 * time.Minute), size: size}
+	a.sourceCacheBytes += size
 }
 
 func (a *App) sourceIDs(ctx context.Context, videoID int64) (aid, cid int64, bilibili bool, err error) {

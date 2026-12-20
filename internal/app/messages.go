@@ -68,6 +68,7 @@ func (a *App) ListConversations(ctx context.Context, accountID int64, profileID 
 			&item.LastMessage, &item.Unread, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
+		item.AvatarURL = sanitizeAvatarURL(item.AvatarURL)
 		out = append(out, item)
 	}
 	return out, rows.Err()
@@ -102,6 +103,7 @@ func (a *App) otherAccountTx(ctx context.Context, tx queryer, accountID int64, o
 	if isNoRows(err) {
 		return 0, MessageUser{}, ErrNotFound
 	}
+	user.AvatarURL = sanitizeAvatarURL(user.AvatarURL)
 	return id, user, err
 }
 

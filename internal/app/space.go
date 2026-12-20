@@ -49,6 +49,7 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	if len(settings) == 0 {
 		settings = []byte("{}")
 	}
+	out.User.AvatarURL = sanitizeAvatarURL(out.User.AvatarURL)
 	clean := sanitizeSpaceSettings(settings)
 	out.User.SpaceSettings = clean
 	out.HasCustomSpace = hasSpaceCSS(clean)
@@ -304,6 +305,17 @@ func deref(v *string) string {
 		return ""
 	}
 	return *v
+}
+
+func sanitizeAvatarURL(raw *string) *string {
+	if raw == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*raw)
+	if trimmed == "" || !validHTTPURL(trimmed, 500) {
+		return nil
+	}
+	return &trimmed
 }
 
 func validHTTPURL(raw string, max int) bool {

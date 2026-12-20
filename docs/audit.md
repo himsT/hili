@@ -2,6 +2,19 @@
 
 记录每一轮真正查过的东西，不写口号。状态分为“已修”“待办”“接受的风险”。
 
+## 第四轮安全专项
+
+- **普通用户解析请求走了 Admin 连接池写 `parse_failures`，绕过账号级 RLS，违反最小权限。** `RecordParseFailure` 改为 `BeginAccountTx` + App 池写入，让 `parse_failures_own` 策略生效；`TestParseFailures` 增加失败行 `account_id` 校验。自检清单新增“普通请求只用 App 池”。
+- **触发规则并发创建可同时读到 49 条绕过 50 条上限。** `CreateTriggerRule` 在事务内先锁当前画像行再计数，保证并发串行；既有触发上限/冷却/通知测试通过。
+- **B 站评论响应可返回任意多条目，源缓存只限条目数不限字节。** `parseBiliReplies` 解析上限 200 条；`sourceCache` 新增 16MB 字节预算和超预算单值不进缓存，过期与最早过期淘汰同时扣减字节计数；新增 `TestParseBiliRepliesCapsOutput`、`TestSourceCacheRespectsByteBudget`。
+- **JSON 字符串中的 NUL 会在 PostgreSQL text 写入时报错并变成 500，而不是输入校验错误。** `bind` 解码后递归检查结构体/映射/切片中的字符串，发现 NUL 返回 400 `invalid_body`；`TestBindRejectsNULInStrings` 覆盖。
+- **CSV 导出只裁剪 ASCII 空白，Unicode 空白/BOM/控制字符后的公式前缀存在绕过空间。** `csvSafe` 使用 `unicode.IsSpace`/`IsControl`/`Cf`（含 BOM、NBSP、零宽字符）裁剪后判断 `= + - @ \t \r`；`TestCSVSafeEscapesUnicodePrefixes` 覆盖。
+- **公共头像 URL 只在写入时校验，旧脏数据仍会出现在空间、关注列表、私信和通知。** 新增 `sanitizeAvatarURL` 在账号扫描、空间输出、关注列表、私信用户/会话、通知操作者处统一校验 http(s) 与长度，非法值清空；`TestSanitizeAvatarURL` 和既有集成测试通过。
+- **活跃会话数量没有上限，可无限累积设备记录。** `insertSessionTx` 在插入后保留当前会话与最近 49 个未撤销会话，其余撤销；`TestDeviceSessions` 构造 60 个旧会话并验证登录后活跃数为 50 且新会话有效。
+- **复核未改动的安全基线。** RLS 事务上下文、JSON 单值与 Content-Type 校验、CSP/Markdown/空间 iframe 沙盒、媒体 MIME 白名单、netguard/yt-dlp guardProxy、HLS 签名、限流、日志脱敏、令牌与 API Key 回收全部回归；本轮无数据库迁移或数据模型变更。
+
+第四轮验证：`gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖）通过；前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建与全量 Vitest（34 文件 126 项）通过；Chrome 安全/速度设置移动端回归通过；本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。残余风险：自建空间自定义 CSS 仍可让访客浏览器加载外部图片/字体（带 no-referrer/沙盒限制）；找回密码同步发信耗时有差异；API Key 管理不二次输密码；单实例内存限流；旧 HLS 签名链接失效。
+
 ## 第三轮安全专项
 
 - **密码/邮箱变更与封禁后旧重置令牌仍有效，重置令牌也没有绑定邮箱。** 改邮箱清空账号未用验证/重置令牌，改密删除未用重置令牌，单个/批量封禁同时清空未用令牌；重置令牌在便宜预检查和消费事务都要求令牌邮箱与账号当前邮箱（大小写不敏感）一致且账号启用。`TestEmailVerificationAndPasswordReset` 覆盖改邮箱/改密作废旧令牌、邮箱不匹配拒绝；`TestAdminManageFlow` 覆盖批量封禁清空令牌。

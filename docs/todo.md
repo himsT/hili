@@ -62,6 +62,19 @@
 - [x] 视频编辑输出 URL 兜底：`VideoDraft` 读取和更新返回时清洗旧封面与源封面 URL，非法值丢弃；`TestVideoMetaFlow` 写入旧 `javascript:` 源封面后确认草稿不返回。
 - [x] 依赖与文档收尾：本地 `govulncheck@v1.11.0 ./...`、`npm audit --omit=dev --audit-level=high` 均 0 漏洞；更新 `docs/security.md`、`docs/audit.md`、`docs/todo.md`；Go 全量测试、前端 `tsc --noEmit`/检查/构建、Chrome 安全/体验回归后提交推送并等 CI。残余风险：自建空间自定义 CSS 可让访客浏览器加载外部图片/字体（已带 no-referrer/沙盒）；同步找回邮件仍可能有耗时差异；单实例内存限流；旧 HLS 签名链接失效。
 
+## 安全专项（第四轮审计）
+
+继续按“先记录发现，再逐项修复和验收”推进：
+
+- [x] 普通请求误用 Admin 连接池：`RecordParseFailure` 改为 `BeginAccountTx` + App 池写入，不再在用户解析请求里绕过 `parse_failures` 的账号级 RLS；`TestParseFailures` 增加失败行归属账号断言，自检清单补“普通请求只使用 App 池”。
+- [x] 触发规则并发上限：`CreateTriggerRule` 在同一事务先 `SELECT ... FROM profiles WHERE id = $1 FOR UPDATE` 锁当前画像，再统计 50 条上限，避免并发创建绕过；`TestTriggerRules` 超限用例与完整触发流程通过。
+- [x] B 站评论解析与源缓存内存边界：`parseBiliReplies` 最多返回 200 条，`sourceCache` 增加 16MB 总字节预算（按过期/最早过期淘汰，超预算单值不缓存）；新增 `TestParseBiliRepliesCapsOutput`、`TestSourceCacheRespectsByteBudget`，既有缓存数量上限测试通过。
+- [x] JSON 空字符输入：`bind` 解码后递归检查字符串中的 NUL（`\u0000`），返回 400 `invalid_body`，避免 PostgreSQL 拒 NUL 变成 500；`TestBindRejectsNULInStrings` 覆盖。
+- [x] CSV 公式注入补强：`csvSafe` 使用 Unicode 空白/控制字符/`Cf` 格式字符（含 BOM、NBSP）前导裁剪后判断危险首字符；`TestCSVSafeEscapesUnicodePrefixes` 覆盖。
+- [x] 公共头像输出兜底：新增 `sanitizeAvatarURL`，账号扫描、空间输出、关注列表、私信用户/会话和通知操作者头像统一重新校验 http(s) 与 500 字符上限，非法旧值清空；`TestSanitizeAvatarURL` 及空间/消息/通知集成测试通过。
+- [x] 会话数量上限：新建会话后保留当前会话与最近 49 个未撤销会话，其余标记撤销；`TestDeviceSessions` 插入 60 个旧会话后登录断言活跃数恰为 50 且新会话有效。
+- [x] 依赖与文档收尾：同步更新 `docs/security.md`、`docs/audit.md`、`docs/todo.md`，本地复跑 Go/前端/Chrome/依赖扫描并记录结果后提交推送等待 CI。残余风险：自建空间 CSS 外链资源给访客浏览器；同步找回邮件耗时差异；API Key 管理不二次输密码；单实例内存限流；旧 HLS 签名链接失效。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态

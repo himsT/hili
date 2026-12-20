@@ -85,6 +85,7 @@ func (a *App) NotificationsFiltered(ctx context.Context, limit, offset int, unre
 			&videoID, &videoTitle, &videoCover); err != nil {
 			return nil, 0, err
 		}
+		n.Actor.AvatarURL = sanitizeAvatarURL(n.Actor.AvatarURL)
 		if videoID != nil {
 			n.Video = &NotificationVideo{ID: *videoID, CoverURL: videoCover}
 			if videoTitle != nil {

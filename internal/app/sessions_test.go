@@ -125,4 +125,28 @@ func TestDeviceSessions(t *testing.T) {
 	if ok, _ := a.SessionValid(ctx, newSession, accountID, claims.TokenVersion); !ok {
 		t.Fatal("new session after password change is invalid")
 	}
+
+	// Active sessions are capped: a new login keeps the current session and
+	// revokes the oldest excess rows.
+	if _, err := db.Admin.Exec(ctx,
+		`INSERT INTO account_sessions (account_id, token_version, user_agent)
+		 SELECT $1, 0, 'bulk-' || g FROM generate_series(1, 60) g`, accountID); err != nil {
+		t.Fatalf("insert bulk sessions: %v", err)
+	}
+	fourth, err := a.Login(ctx, username, "changed-password-456", "10.0.0.4", "Browser Four")
+	if err != nil {
+		t.Fatalf("login after bulk sessions: %v", err)
+	}
+	var active int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM account_sessions WHERE account_id = $1 AND revoked_at IS NULL`,
+		accountID).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != maxActiveSessionsPerAccount {
+		t.Fatalf("active sessions = %d, want %d", active, maxActiveSessionsPerAccount)
+	}
+	if ok, _ := a.SessionValid(ctx, fourth.SessionID, accountID, fourth.Account.TokenVersion); !ok {
+		t.Fatal("new session was revoked by cap")
+	}
 }

@@ -161,6 +161,11 @@ func (a *App) CreateTriggerRule(ctx context.Context, accountID int64, profileID 
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	var locked int
+	if err := tx.QueryRow(ctx,
+		`SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE`, profileID).Scan(&locked); err != nil {
+		return nil, err
+	}
 	var count int
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM trigger_rules WHERE profile_id = $1`, profileID).Scan(&count); err != nil {

@@ -28,6 +28,8 @@ func cleanUserAgent(ua string) string {
 	return ua
 }
 
+const maxActiveSessionsPerAccount = 50
+
 func insertSessionTx(ctx context.Context, tx pgx.Tx, accountID int64, tokenVersion int, ip, ua string) (uuid.UUID, error) {
 	_, _ = tx.Exec(ctx,
 		`DELETE FROM account_sessions
@@ -43,7 +45,22 @@ func insertSessionTx(ctx context.Context, tx pgx.Tx, accountID int64, tokenVersi
 		 VALUES ($1, $2, $3, NULLIF($4, '')::inet)
 		 RETURNING id`,
 		accountID, tokenVersion, cleanUserAgent(ua), ipText).Scan(&id)
-	return id, err
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE account_sessions SET revoked_at = now()
+		 WHERE account_id = $1 AND revoked_at IS NULL AND id <> $2
+		   AND id NOT IN (
+		       SELECT id FROM account_sessions
+		       WHERE account_id = $1 AND revoked_at IS NULL
+		       ORDER BY last_seen_at DESC, created_at DESC, id DESC
+		       LIMIT $3
+		   )`,
+		accountID, id, maxActiveSessionsPerAccount); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
 }
 
 func (a *App) createSession(ctx context.Context, accountID int64, tokenVersion int, ip, ua string) (uuid.UUID, error) {

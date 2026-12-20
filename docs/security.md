@@ -25,7 +25,7 @@ CREATE POLICY ... TO hili_app
 3. **策略表达式用 `NULLIF(current_setting(..., true), '')::uuid`。**
    从未设置时返回 `NULL`，设置过又被 `RESET` 后返回空字符串。直接 `::uuid` 会在第二种情况报错，`NULLIF` 让两种状态都变成“不匹配任何行”。失败时收紧，不放开。
 
-`hili_app` 没有 `BYPASSRLS`，也不拥有任何表。`hili_admin` 有 `BYPASSRLS`，只被三处使用：迁移、`/setup`、`/admin`。常规请求拿不到这个池。
+`hili_app` 没有 `BYPASSRLS`，也不拥有任何表。`hili_admin` 有 `BYPASSRLS`，只被迁移、`/setup`、`/admin` 和后台定时任务使用。常规请求拿不到这个池；用户解析失败记录也改走 App 池的账号级 RLS 事务。
 
 ### 例外
 
@@ -69,7 +69,7 @@ CREATE POLICY ... TO hili_app
 - 单进程内存滑动窗口，最多保留 10000 个 key，source 缓存严格上限 256，多实例需要 Redis。
 - 失败请求同样计数，避免用失败重试绕过；默认不信任任何代理转发头，`server.trusted_proxies` / `HILI_TRUSTED_PROXIES` 显式配置后才采用 `X-Forwarded-For`/`X-Real-IP`，防止伪造 IP 绕过限流和污染审计/会话 IP。
 - 登录后高成本/写接口按账号 UID 限流：解析/备用源解析 10/分钟、API Key 签发 10/分钟、触发规则写 30/分钟、关注 30/分钟、表情创建 30/分钟、视频/文字发布 20/分钟、正文预览 30/分钟、评论/弹幕/私信 30/分钟、举报 20/分钟、互动 120/分钟、观看进度 120/分钟。
-- 每个画像最多 50 条触发规则；事件评估的 CEL 程序设置成本上限 10000，避免无限规则或昂贵表达式拖慢互动。
+- 每个画像最多 50 条触发规则（创建时锁画像行防并发绕过）；事件评估的 CEL 程序设置成本上限 10000，避免无限规则或昂贵表达式拖慢互动。
 
 ## 建站引导
 
@@ -88,9 +88,9 @@ CREATE POLICY ... TO hili_app
 - 安全响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`、`X-Permitted-Cross-Domain-Policies: none`，HTTPS/TLS 时加 `Strict-Transport-Security`，以及 CSP（默认同源，图片/媒体按白名单放行，禁止 object/base 和表单外跳）。
 - 令牌和密钥明文不写进 URL，不放日志；访问日志不记录查询串并清洗路径里的控制字符/换行，`X-Request-Id` 只接受安全字符否则生成 UUID；自定义 panic recovery 不 dump 请求头/查询串；`release` 模式禁止 `mail.mode=log`。错误响应不回传 SQL、堆栈或内部路径。
 - 未配置 `server.base_url` 的调试部署会校验 `Request.Host` 形态，异常 Host 回退 `localhost`；Vite manifest 注入的静态资源路径拒绝 `//`、`..`、反斜杠、冒号、查询片段和控制字符；视频编辑草稿对旧封面 URL 再次过滤。
-- 封面和头像外链只渲染为 `img`，失败时回退占位；服务端不抓取外链图片，避免引入图片代理 SSRF。源平台返回的封面/头像/音乐 URL 统一经 `SafeExternalURL` 只保留绝对 http(s) 并截断文本字段长度；`PublicVideo`、备用源、OG meta、前端 Watch 都对外部链接再做白名单兜底。
+- 封面和头像外链只渲染为 `img`，失败时回退占位；服务端不抓取外链图片，避免引入图片代理 SSRF。源平台返回的封面/头像/音乐 URL 统一经 `SafeExternalURL` 只保留绝对 http(s) 并截断文本字段长度；`PublicVideo`、备用源、OG meta、视频草稿、公共头像输出和前端 Watch 都对外部链接再做白名单兜底。
 - 媒体流 `/api/stream` 不让上游决定 `Content-Type`，只接受白名单音视频类型（防止同源 HTML/SVG）；B 站 curl 兜底禁用重定向，Cookie 走 stdin 不进入进程参数列表；CSV 导出转义前导空白后的公式字符。
-- JSON 请求体限制 64KB、未知字段拒绝、只允许单个 JSON 值；删评论显式带当前 `profile_id`；评论点赞和举报评论/弹幕/稿件都校验目标稿件公开且已发布。公开/建议/收藏搜索关键词截断到 100 字符，来源 URL 限制 4096 字节。
+- JSON 请求体限制 64KB、未知字段拒绝、只允许单个 JSON 值并拒绝字符串中的 NUL；删评论显式带当前 `profile_id`；评论点赞和举报评论/弹幕/稿件都校验目标稿件公开且已发布。公开/建议/收藏搜索关键词截断到 100 字符，来源 URL 限制 4096 字节。
 
 ### 仍需注意
 
@@ -110,7 +110,7 @@ CREATE POLICY ... TO hili_app
 - 重定向最多 3 次，每一次都重新校验目标。
 - 源站 403/410 计一次 `blocked_count`，返回 503；5 分钟内 2 次且距上次刷新超过 20 分钟时后台重解析直链，用 `last_refreshed` 租约避免并发重复刷新。
 - HLS 子清单、分片和密钥地址都带 HMAC 签名，签名绑定稿件、清晰度、类型和目标 URL（字段长度前缀编码，避免分隔符歧义），篡改直接拒绝；payload 上限 4096 字节，清单读取上限 4MB，无法解析为允许 http(s) 且不超长的 URI 不保留在清单里。HLS 签名密钥由 JWT Secret 域分隔派生（`sha256("hili-hls-signing-v1:"+secret)`），不在两种协议间直接复用。
-- B 站 Cookie 只放在对 B 站公开 API 的请求头里，不落库、不打日志；重定向到其他域名时不带 Cookie；B 站解析函数入口再次校验域名；curl 兜底和 Go 回落都按 8MB 上限读取响应，超限终止，避免超大响应先占满内存。
+- B 站 Cookie 只放在对 B 站公开 API 的请求头里，不落库、不打日志；重定向到其他域名时不带 Cookie；B 站解析函数入口再次校验域名；curl 兜底和 Go 回落都按 8MB 上限读取响应，超限终止，避免超大响应先占满内存；源评论解析最多 200 条，源缓存同时限制 256 项和 16MB 字节预算。
 
 ## 审计
 
@@ -124,7 +124,7 @@ CREATE POLICY ... TO hili_app
 
 - 邮箱验证和找回密码已接 SMTP 发信；令牌只存 SHA-256 哈希，验证 24 小时、重置 30 分钟有效且一次性使用，重发会作废旧令牌。重置密码先校验令牌/启用状态再哈希，递增令牌版本踢掉所有旧登录并清空 API Key。站点开启邮箱验证后，未验证账号不能发布、评论、互动、举报或管理分组。`mail.mode = "log"` 只用于本地开发。
 - 管理员封禁/解封已接后台，会递增令牌版本并写审计。
-- 每次登录在 `account_sessions` 建一条会话记录，JWT 带 `sid`，中间件每次请求用 definer 函数校验会话未撤销；设置页可查看 UA/IP/最近活动，撤销单个设备或退出其他设备。改密会撤销全部旧会话并签发新会话；密码重置还会清空两把 API Key。API Key 写接口要求邮箱已验证。
+- 每次登录在 `account_sessions` 建一条会话记录，JWT 带 `sid`，中间件每次请求用 definer 函数校验会话未撤销；设置页可查看 UA/IP/最近活动，撤销单个设备或退出其他设备。改密会撤销全部旧会话并签发新会话；密码重置还会清空两把 API Key。账号最多保留 50 个活跃会话（当前会话 + 最近 49 个），旧会话超过 30 天被清理。API Key 写接口要求邮箱已验证。
 - 没有 CSRF 令牌，因为不用 Cookie；JSON 接口强制 `application/json` 且只接受单个 JSON 值作为 CSRF 纵深防御。以后如果改 Cookie 会话，必须补真 CSRF 令牌。
 - CSP 已上线：默认同源，图片/媒体按源站白名单放行，禁止 object、base 和表单外跳；空间 iframe 单独收紧。
 - 限流是单进程内存滑动窗口；多实例部署需换 Redis。
@@ -144,3 +144,6 @@ CREATE POLICY ... TO hili_app
 - 新增外部 URL：是否限制协议、是否防 SSRF、是否经过代理白名单。
 - 新增富文本：是否过滤、是否允许原始 HTML。
 - 新增密钥或令牌：是否只显示一次、是否可撤销、是否进日志。
+- 新增普通请求数据库访问：是否只用 App 池并处于正确的 RLS 事务，是否误用 Admin 池。
+- 新增用户可提交字符串：是否有长度上限，是否过滤 NUL/控制字符。
+- 新增外部响应缓存或列表解析：是否有条目数和字节预算。

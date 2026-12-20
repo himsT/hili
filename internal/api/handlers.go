@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -36,12 +37,51 @@ func bind(c *gin.Context, dst any) bool {
 		fail(c, http.StatusBadRequest, "invalid_body", "请求内容不是有效的 JSON")
 		return false
 	}
+	if containsNULText(reflect.ValueOf(dst)) {
+		fail(c, http.StatusBadRequest, "invalid_body", "请求内容不能包含空字符")
+		return false
+	}
 	var trailing any
 	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
 		fail(c, http.StatusBadRequest, "invalid_body", "请求只能包含一个 JSON 值")
 		return false
 	}
 	return true
+}
+
+func containsNULText(v reflect.Value) bool {
+	if !v.IsValid() {
+		return false
+	}
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		if v.IsNil() {
+			return false
+		}
+		return containsNULText(v.Elem())
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			if containsNULText(v.Field(i)) {
+				return true
+			}
+		}
+	case reflect.Map:
+		iter := v.MapRange()
+		for iter.Next() {
+			if containsNULText(iter.Key()) || containsNULText(iter.Value()) {
+				return true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			if containsNULText(v.Index(i)) {
+				return true
+			}
+		}
+	case reflect.String:
+		return strings.IndexByte(v.String(), 0) >= 0
+	}
+	return false
 }
 
 func (s *Server) site(c *gin.Context) {

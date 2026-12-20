@@ -40,18 +40,19 @@ func Invalid(msg string) error { return &ValidationError{Message: msg} }
 func InvalidCode(code, msg string) error { return &ValidationError{Message: msg, Code: code} }
 
 type App struct {
-	DB          *database.DB
-	Cfg         config.Config
-	Source      SourceResolver
-	Mail        mail.Mailer
-	Geo         geo.Locator
-	settings    *settingsCache
-	parsed      *parseCache
-	rank        *rankCache
-	refreshMu   sync.Mutex
-	refreshing  map[int64]bool
-	sourceMu    sync.Mutex
-	sourceCache map[string]sourceCacheEntry
+	DB               *database.DB
+	Cfg              config.Config
+	Source           SourceResolver
+	Mail             mail.Mailer
+	Geo              geo.Locator
+	settings         *settingsCache
+	parsed           *parseCache
+	rank             *rankCache
+	refreshMu        sync.Mutex
+	refreshing       map[int64]bool
+	sourceMu         sync.Mutex
+	sourceCache      map[string]sourceCacheEntry
+	sourceCacheBytes int64
 }
 
 // SourceResolver is implemented by source.YTDLP. Tests substitute a fixture.

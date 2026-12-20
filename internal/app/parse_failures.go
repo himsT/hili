@@ -25,10 +25,17 @@ func (a *App) RecordParseFailure(ctx context.Context, accountID int64, rawURL, c
 	if code == "" {
 		code = "parse_failed"
 	}
-	_, err := a.DB.Admin.Exec(ctx,
+	tx, err := a.DB.BeginAccountTx(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx,
 		`INSERT INTO parse_failures (account_id, host, error_code) VALUES ($1, $2, $3)`,
-		accountID, host, code)
-	return err
+		accountID, host, code); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (a *App) AdminParseFailures(ctx context.Context, limit int) ([]ParseFailure, error) {

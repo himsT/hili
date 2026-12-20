@@ -110,6 +110,7 @@ func (a *App) FollowList(ctx context.Context, uid int64, kind string, limit, off
 		if err := rows.Scan(&u.UID, &u.Username, &u.AvatarURL, &u.Bio, &u.IsFollowing, &u.FollowedAt); err != nil {
 			return nil, 0, err
 		}
+		u.AvatarURL = sanitizeAvatarURL(u.AvatarURL)
 		out = append(out, u)
 	}
 	if err := rows.Err(); err != nil {

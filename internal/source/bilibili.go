@@ -23,7 +23,10 @@ import (
 
 var bvPattern = regexp.MustCompile(`BV[0-9A-Za-z]{10}`)
 
-const maxBiliResponseBytes = 8 << 20
+const (
+	maxBiliResponseBytes = 8 << 20
+	maxBiliRepliesParsed = 200
+)
 
 var biliUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
 	"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -483,8 +486,11 @@ func parseBiliReplies(data []byte) ([]BiliReply, error) {
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("bilibili replies: code %d", resp.Code)
 	}
-	out := make([]BiliReply, 0, len(resp.Data.Replies))
+	out := make([]BiliReply, 0, min(len(resp.Data.Replies), maxBiliRepliesParsed))
 	for _, r := range resp.Data.Replies {
+		if len(out) >= maxBiliRepliesParsed {
+			break
+		}
 		message := strings.TrimSpace(r.Content.Message)
 		if message == "" {
 			continue

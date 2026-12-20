@@ -22,3 +22,18 @@ func TestCSVSafeEscapesFormulaAndControlPrefixes(t *testing.T) {
 		}
 	}
 }
+
+func TestCSVSafeEscapesUnicodePrefixes(t *testing.T) {
+	cases := map[string]string{
+		"\u00a0=1+1": "'\u00a0=1+1",
+		"\ufeff+cmd": "'\ufeff+cmd",
+		"\x01=cmd":   "'\x01=cmd",
+		"\u200b@SUM": "'\u200b@SUM",
+		"plain text": "plain text",
+	}
+	for input, want := range cases {
+		if got := csvSafe(input); got != want {
+			t.Errorf("csvSafe(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

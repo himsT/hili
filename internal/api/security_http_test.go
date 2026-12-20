@@ -300,3 +300,21 @@ func TestBaseURLRejectsMalformedHostFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestBindRejectsNULInStrings(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	req := httptest.NewRequest(http.MethodPost, "/api/test", strings.NewReader(`{"name":"a\u0000b"}`))
+	req.Header.Set("Content-Type", "application/json")
+	c.Request = req
+	var dst struct {
+		Name string `json:"name"`
+	}
+	if bind(c, &dst) {
+		t.Fatal("NUL string accepted")
+	}
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "空字符") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

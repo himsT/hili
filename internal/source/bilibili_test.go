@@ -158,3 +158,25 @@ func TestBilibiliResponseReadersRejectOversizedOutput(t *testing.T) {
 		t.Fatal("readLimited accepted oversized body")
 	}
 }
+
+func TestParseBiliRepliesCapsOutput(t *testing.T) {
+	replies := make([]map[string]any, 260)
+	for i := range replies {
+		replies[i] = map[string]any{
+			"rpid": i + 1, "ctime": 1700000000,
+			"content": map[string]string{"message": "ok"},
+			"member":  map[string]string{"uname": "u"},
+		}
+	}
+	raw, err := json.Marshal(map[string]any{"code": 0, "data": map[string]any{"replies": replies}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := parseBiliReplies(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != maxBiliRepliesParsed {
+		t.Fatalf("parsed replies = %d, want %d", len(items), maxBiliRepliesParsed)
+	}
+}

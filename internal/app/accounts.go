@@ -79,6 +79,7 @@ func scanAccount(row pgx.Row) (*Account, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.AvatarURL = sanitizeAvatarURL(a.AvatarURL)
 	a.SpaceSettings = sanitizeSpaceSettings(spaceSettings)
 	return &a, nil
 }

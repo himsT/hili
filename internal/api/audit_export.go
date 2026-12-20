@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,7 +16,10 @@ func csvSafe(value string) string {
 		return value
 	}
 	candidate := value[0]
-	if trimmed := strings.TrimLeft(value, " \t\r\n"); trimmed != "" {
+	trimmed := strings.TrimLeftFunc(value, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+	})
+	if trimmed != "" {
 		candidate = trimmed[0]
 	}
 	switch candidate {

@@ -42,6 +42,15 @@ func TestParseFailures(t *testing.T) {
 	if err := a.RecordParseFailure(ctx, accountID, "https://"+host+"/video", "timeout"); err != nil {
 		t.Fatalf("record: %v", err)
 	}
+	var recordedAccount int64
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT account_id FROM parse_failures WHERE host = $1 AND error_code = 'timeout'`,
+		host).Scan(&recordedAccount); err != nil {
+		t.Fatalf("recorded row: %v", err)
+	}
+	if recordedAccount != accountID {
+		t.Fatalf("recorded account = %d, want %d", recordedAccount, accountID)
+	}
 	items, err := a.AdminParseFailures(ctx, 50)
 	if err != nil {
 		t.Fatalf("list: %v", err)
