@@ -50,7 +50,7 @@ CREATE POLICY ... TO hili_app
 - 每个请求回表加载账号，检查 `disabled_at` 与 `token_version`，并用 definer 函数校验 `account_sessions` 中该 `sid` 未撤销。改密会递增版本并撤销旧会话，旧令牌立即失效。
 - 令牌存 localStorage。代价是 XSS 能读走；对策是 CSP、Markdown 过滤、用户 CSS 沙盒，登录态不放 Cookie；所有 JSON 写接口强制 `application/json` 以阻止跨站简单请求（CSRF 纵深防御）。
 - 退出当前账号会尝试撤销服务端 `account_sessions` 行；改密撤销全部旧会话并签发新会话；管理员封禁同时递增 `token_version` 并撤销全部未撤销会话；忘记密码重置先便宜校验令牌和账号启用状态再做 argon2，消费令牌后校验账号更新行数，除撤销全部会话外还会清空两把 API Key（普通改密保留 API Key，需用户主动轮换）。
-- 验证/重置令牌只存 SHA-256 哈希；重新签发同账号同用途令牌会作废之前未使用的旧令牌。忘记密码发信失败只记服务端日志、不返回差异状态，且清理该未发送令牌；未知邮箱仍返回相同成功响应。
+- 验证/重置令牌只存 SHA-256 哈希；重新签发同账号同用途令牌会作废之前未使用的旧令牌。改邮箱清空全部未用令牌，改密作废未用重置令牌，单个/批量封禁也清空未用令牌；重置令牌在预检查和消费事务都绑定账号当前邮箱（大小写不敏感）。忘记密码发信失败只记服务端日志、不返回差异状态，且清理该未发送令牌；未知邮箱仍返回相同成功响应。
 
 ### API 密钥
 
@@ -68,7 +68,8 @@ CREATE POLICY ... TO hili_app
 - 账号 API：不走 IP 限流，按账号 UID 120 次/分钟；密钥失败请求按 IP 计数，1 分钟 20 次失败后直接返回 429，不再进入 argon2。
 - 单进程内存滑动窗口，最多保留 10000 个 key，source 缓存严格上限 256，多实例需要 Redis。
 - 失败请求同样计数，避免用失败重试绕过；默认不信任任何代理转发头，`server.trusted_proxies` / `HILI_TRUSTED_PROXIES` 显式配置后才采用 `X-Forwarded-For`/`X-Real-IP`，防止伪造 IP 绕过限流和污染审计/会话 IP。
-- 登录后高成本/写接口按账号 UID 限流：解析 10/分钟、备用源解析 10/分钟、API Key 签发 10/分钟、视频/文字发布 20/分钟、正文预览 30/分钟、评论/弹幕/私信 30/分钟、举报 20/分钟、互动 120/分钟。
+- 登录后高成本/写接口按账号 UID 限流：解析/备用源解析 10/分钟、API Key 签发 10/分钟、触发规则写 30/分钟、关注 30/分钟、表情创建 30/分钟、视频/文字发布 20/分钟、正文预览 30/分钟、评论/弹幕/私信 30/分钟、举报 20/分钟、互动 120/分钟、观看进度 120/分钟。
+- 每个画像最多 50 条触发规则；事件评估的 CEL 程序设置成本上限 10000，避免无限规则或昂贵表达式拖慢互动。
 
 ## 建站引导
 
@@ -81,14 +82,15 @@ CREATE POLICY ... TO hili_app
 
 ### 已落地
 
-- 普通用户文本按 React 文本节点渲染，默认转义。
+- 普通用户文本按 React 文本节点渲染，默认转义。通知列表只返回仍公开且已发布视频的标题/封面/ID；视频转私有或删除后保留通知但隐藏其元数据。
 - 稿件正文（文字稿/图文稿）由 goldmark 在服务端渲染，经 bluemonday 白名单过滤后输出：原始 HTML 丢弃，只放行安全标签、属性和 http/https 图片，外链加 `nofollow`。
-- 空间自定义 CSS 在 iframe 中渲染，`sandbox` 不加 `allow-same-origin`，父页面 CSP 不渗透；背景只接受颜色或 http/https 图片（拒绝 `;`、`{}`、反斜杠），拒绝 `javascript:`、`data:` 和 CSS 注入。空间设置从数据库读出时重新清洗，旧非法值不会进入 API 或页面。
+- 空间自定义 CSS 在 iframe 中渲染，`sandbox` 不加 `allow-same-origin`，父页面 CSP 不渗透；背景只接受颜色或 http/https 图片（拒绝 `;`、`{}`、反斜杠），拒绝 `javascript:`、`data:` 和 CSS 注入。空间设置从数据库读出时重新清洗，旧非法值不会进入 API 或页面。空间外链资源在访客浏览器加载，响应与 iframe 带 `no-referrer`，但自定义 CSS 仍可引用外部图片/字体，这是自建空间的表现能力与隐私取舍。
 - 安全响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`、`X-Permitted-Cross-Domain-Policies: none`，HTTPS/TLS 时加 `Strict-Transport-Security`，以及 CSP（默认同源，图片/媒体按白名单放行，禁止 object/base 和表单外跳）。
 - 令牌和密钥明文不写进 URL，不放日志；访问日志不记录查询串并清洗路径里的控制字符/换行，`X-Request-Id` 只接受安全字符否则生成 UUID；自定义 panic recovery 不 dump 请求头/查询串；`release` 模式禁止 `mail.mode=log`。错误响应不回传 SQL、堆栈或内部路径。
+- 未配置 `server.base_url` 的调试部署会校验 `Request.Host` 形态，异常 Host 回退 `localhost`；Vite manifest 注入的静态资源路径拒绝 `//`、`..`、反斜杠、冒号、查询片段和控制字符；视频编辑草稿对旧封面 URL 再次过滤。
 - 封面和头像外链只渲染为 `img`，失败时回退占位；服务端不抓取外链图片，避免引入图片代理 SSRF。源平台返回的封面/头像/音乐 URL 统一经 `SafeExternalURL` 只保留绝对 http(s) 并截断文本字段长度；`PublicVideo`、备用源、OG meta、前端 Watch 都对外部链接再做白名单兜底。
 - 媒体流 `/api/stream` 不让上游决定 `Content-Type`，只接受白名单音视频类型（防止同源 HTML/SVG）；B 站 curl 兜底禁用重定向，Cookie 走 stdin 不进入进程参数列表；CSV 导出转义前导空白后的公式字符。
-- JSON 请求体限制 64KB、未知字段拒绝、只允许单个 JSON 值；删评论显式带当前 `profile_id`；评论点赞和举报评论/弹幕/稿件都校验目标稿件公开且已发布。
+- JSON 请求体限制 64KB、未知字段拒绝、只允许单个 JSON 值；删评论显式带当前 `profile_id`；评论点赞和举报评论/弹幕/稿件都校验目标稿件公开且已发布。公开/建议/收藏搜索关键词截断到 100 字符，来源 URL 限制 4096 字节。
 
 ### 仍需注意
 
@@ -108,7 +110,7 @@ CREATE POLICY ... TO hili_app
 - 重定向最多 3 次，每一次都重新校验目标。
 - 源站 403/410 计一次 `blocked_count`，返回 503；5 分钟内 2 次且距上次刷新超过 20 分钟时后台重解析直链，用 `last_refreshed` 租约避免并发重复刷新。
 - HLS 子清单、分片和密钥地址都带 HMAC 签名，签名绑定稿件、清晰度、类型和目标 URL（字段长度前缀编码，避免分隔符歧义），篡改直接拒绝；payload 上限 4096 字节，清单读取上限 4MB，无法解析为允许 http(s) 且不超长的 URI 不保留在清单里。HLS 签名密钥由 JWT Secret 域分隔派生（`sha256("hili-hls-signing-v1:"+secret)`），不在两种协议间直接复用。
-- B 站 Cookie 只放在对 B 站公开 API 的请求头里，不落库、不打日志；重定向到其他域名时不带 Cookie；B 站解析函数入口再次校验域名。
+- B 站 Cookie 只放在对 B 站公开 API 的请求头里，不落库、不打日志；重定向到其他域名时不带 Cookie；B 站解析函数入口再次校验域名；curl 兜底和 Go 回落都按 8MB 上限读取响应，超限终止，避免超大响应先占满内存。
 
 ## 审计
 

@@ -263,4 +263,45 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	if err := a.ResetPassword(ctx, disabledToken, "disabled-account-pass-1", "127.0.0.1"); err != nil {
 		t.Fatalf("token was consumed by disabled attempt: %v", err)
 	}
+
+	// Changing email retires outstanding reset tokens for the old address.
+	if err := a.ForgotPassword(ctx, "new-"+email, "127.0.0.1"); err != nil {
+		t.Fatalf("forgot before email change: %v", err)
+	}
+	emailChangeToken := mailer.lastToken(t, "/reset-password")
+	if _, err := a.UpdateEmail(ctx, accountID, session.DefaultProfileID,
+		"changed-"+email, "disabled-account-pass-1", "127.0.0.1"); err != nil {
+		t.Fatalf("change email: %v", err)
+	}
+	if err := a.ResetPassword(ctx, emailChangeToken, "should-not-reset-1", "127.0.0.1"); err == nil {
+		t.Fatal("reset token from old email survived email change")
+	}
+
+	// Changing the password retires outstanding reset tokens.
+	if err := a.ForgotPassword(ctx, "changed-"+email, "127.0.0.1"); err != nil {
+		t.Fatalf("forgot before password change: %v", err)
+	}
+	passChangeToken := mailer.lastToken(t, "/reset-password")
+	if _, _, err := a.ChangePassword(ctx, accountID, session.DefaultProfileID,
+		"disabled-account-pass-1", "changed-password-789", "127.0.0.1", "test-agent"); err != nil {
+		t.Fatalf("change password: %v", err)
+	}
+	if err := a.ResetPassword(ctx, passChangeToken, "should-not-reset-2", "127.0.0.1"); err == nil {
+		t.Fatal("reset token survived password change")
+	}
+
+	// A reset token whose stored email does not match the account is rejected.
+	rawWrong, hashWrong, err := newAccountToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Admin.Exec(ctx,
+		`INSERT INTO account_tokens (account_id, purpose, token_hash, email, expires_at)
+		 VALUES ($1, 'reset_password', $2, $3, now() + interval '1 hour')`,
+		accountID, hashWrong, "other-"+email); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ResetPassword(ctx, rawWrong, "should-not-reset-3", "127.0.0.1"); err == nil {
+		t.Fatal("reset token with mismatched email accepted")
+	}
 }

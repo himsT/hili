@@ -47,6 +47,21 @@
 - [x] 其它凭据/越权边界：JWT 解析拒绝超过 4096 字符的令牌，argon2 PHC 参数读取校验内存/时间/并行度/盐/输出长度范围，API Key 超过 512 字符直接拒绝并计入失败；管理员封禁在递增 `token_version` 同时撤销该账号所有未撤销会话；删除备用源的 `quality_label LIKE` 转义通配符，避免平台名含 `%`/`_` 误删其它源流；解析失败 host 小写并截断到 253 字符。验收：相关 auth/app 单测与 `TestAlternateSources` 通过。
 - [x] 依赖与文档收尾：本地 `govulncheck@v1.11.0 ./...` 输出 `No vulnerabilities found`，`npm audit --omit=dev --audit-level=high` 输出 `found 0 vulnerabilities`；同步更新 `docs/security.md`、`docs/audit.md`、`docs/todo.md`、`docs/api.md`、`docs/usage.md`、`docs/development.md` 与 `config.example.toml`。残余风险：忘记密码仍同步发信，响应耗时会随邮件服务器有所差异；API Key 签发/删除只要求已登录会话和已验证邮箱，不强制再次输入密码；旧 HLS 链接在签名算法升级后失效。
 
+## 安全专项（第三轮审计）
+
+继续按“先记录发现，再逐项修复和验收”推进：
+
+- [x] 重置/验证令牌生命周期：改邮箱或改密后旧重置令牌仍可能有效，重置令牌也未校验当前邮箱。`UpdateEmail` 事务内清空账号未用令牌，`ChangePassword` 作废未用重置令牌，单个/批量封禁清理未用令牌；`ResetPassword` 预检查与消费事务都要求令牌邮箱与账号当前邮箱一致（大小写不敏感）且账号启用。验收：`TestEmailVerificationAndPasswordReset` 新增改邮箱后旧重置令牌失效、改密后旧重置令牌失效、令牌邮箱不匹配拒绝；`TestAdminManageFlow` 验证批量封禁清空未用令牌。
+- [x] 触发规则滥用防护：每画像触发规则补 50 条上限，创建/更新/删除共用账号 30 次/分钟限流，CEL 程序加 `cel.CostLimit(10000)`。验收：`TestTriggerRules` 增加超限拒绝断言，既有触发/冷却/通知流程通过。
+- [x] 通知隐私：`Notifications` 左连视频条件补未删除、公开且已发布，视频转私有后通知保留但不再返回标题、封面和稿件 ID。验收：`TestNotificationsFlow` 在改为私有后断言通知 `video` 为空且总数不变。
+- [x] 备用源先鉴权再解析：`AddAlternateSource` 在调用外部解析前用只读查询校验稿件归属与视频类型，非所有者直接 404，解析后事务内再复核；`TestAlternateSources` 断言非所有者不增加解析器调用次数。
+- [x] 搜索与来源输入长度：公开搜索、建议和收藏搜索统一截断到 100 字符；`ValidateSourceURL` 拒绝空值或超过 4096 字节的来源 URL。验收：`TestClipSearchQuery`、`TestValidateSourceURLRejectsOversized`。
+- [x] 高频写接口限流：关注 30/分钟/账号、观看进度 120/分钟/账号、表情创建 30/分钟/账号；既有账号限流隔离单测与全部 e2e/集成流程回归通过。
+- [x] Host 与静态资源路径：`baseURL` 校验 `Request.Host` 形态，非法 Host（含路径/凭据/查询）回退 `localhost`，避免调试部署污染 robots/sitemap/RSS；`safeAssetURL` 拒绝 `//`、反斜杠、冒号、查询/片段、空白和控制字符。验收：`TestBaseURLRejectsMalformedHostFallback`、`TestSafeAssetURLRejectsAmbiguousPaths`。
+- [x] B 站 curl 输出上限：新增 `runCurlLimited` 与 `readLimited`，curl 兜底与 Go 回落都按 8MB 上限读取，超限取消子进程/报错。验收：`TestBilibiliResponseReadersRejectOversizedOutput` 覆盖小输出、超限 curl 与超限 body。
+- [x] 视频编辑输出 URL 兜底：`VideoDraft` 读取和更新返回时清洗旧封面与源封面 URL，非法值丢弃；`TestVideoMetaFlow` 写入旧 `javascript:` 源封面后确认草稿不返回。
+- [x] 依赖与文档收尾：本地 `govulncheck@v1.11.0 ./...`、`npm audit --omit=dev --audit-level=high` 均 0 漏洞；更新 `docs/security.md`、`docs/audit.md`、`docs/todo.md`；Go 全量测试、前端 `tsc --noEmit`/检查/构建、Chrome 安全/体验回归后提交推送并等 CI。残余风险：自建空间自定义 CSS 可让访客浏览器加载外部图片/字体（已带 no-referrer/沙盒）；同步找回邮件仍可能有耗时差异；单实例内存限流；旧 HLS 签名链接失效。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态

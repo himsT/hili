@@ -155,4 +155,17 @@ func TestTriggerRules(t *testing.T) {
 	if err := a.DeleteTriggerRule(ctx, viewerID, viewerProfile, likeRule.ID, "127.0.0.1"); err == nil {
 		t.Fatal("deleted rule deleted twice")
 	}
+
+	// A profile cannot grow trigger rules without bound.
+	if _, err := db.Admin.Exec(ctx,
+		`INSERT INTO trigger_rules (profile_id, name, condition, action, action_config, enabled)
+		 SELECT $1, 'bulk-' || g, 'true', 'log', '{}'::jsonb, false
+		 FROM generate_series(1, 50) g`, viewerProfile); err != nil {
+		t.Fatalf("insert bulk rules: %v", err)
+	}
+	if _, err := a.CreateTriggerRule(ctx, viewerID, viewerProfile, TriggerInput{
+		Name: "over limit", Condition: "true", Action: "log", Enabled: true,
+	}, "127.0.0.1"); err == nil {
+		t.Fatal("trigger rule over profile limit accepted")
+	}
 }

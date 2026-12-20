@@ -182,5 +182,9 @@ func (y *YTDLP) install(ctx context.Context) error {
 // targets before yt-dlp sees them. yt-dlp resolves DNS again, so this is not a
 // complete SSRF defence; the stream proxy uses netguard.SafeDialContext as well.
 func ValidateSourceURL(ctx context.Context, raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > 4096 {
+		return ErrUnsafeURL
+	}
 	return netguard.ValidateURL(ctx, raw)
 }

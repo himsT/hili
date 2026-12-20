@@ -91,7 +91,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	posts.PATCH("/:id", s.updatePost)
 
 	users := r.Group("/api/users", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
-	users.POST("/:uid/follow", s.toggleFollow)
+	users.POST("/:uid/follow", s.accountRateLimit("follow", 30), s.toggleFollow)
 
 	interactions := r.Group("/api/videos", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
 	interactions.POST("/:id/reactions", s.accountRateLimit("reaction", 120), s.react)
@@ -101,10 +101,10 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	interactions.PATCH("/:id/manage", s.updateVideoMeta)
 	interactions.POST("/:id/comments", s.accountRateLimit("comment", 30), s.postComment)
 	interactions.POST("/:id/danmaku", s.accountRateLimit("danmaku", 30), s.sendDanmaku)
-	interactions.POST("/:id/watch", s.saveWatch)
+	interactions.POST("/:id/watch", s.accountRateLimit("watch-progress", 120), s.saveWatch)
 
 	emojis := r.Group("/api/emojis", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
-	emojis.POST("", s.createEmoji)
+	emojis.POST("", s.accountRateLimit("emoji-write", 30), s.createEmoji)
 	emojis.DELETE("/:id", s.deleteEmoji)
 
 	comments := r.Group("/api/comments", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
@@ -114,10 +114,11 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me := r.Group("/api", s.requireAuth(), s.profileScope())
 	me.GET("/me", s.me)
 	me.GET("/me/badges", s.badgeCounts)
+	triggerWriteLimit := s.accountRateLimit("trigger-write", 30)
 	me.GET("/me/triggers", s.listTriggers)
-	me.POST("/me/triggers", s.requireVerifiedEmail(), s.createTrigger)
-	me.PATCH("/me/triggers/:id", s.requireVerifiedEmail(), s.updateTrigger)
-	me.DELETE("/me/triggers/:id", s.requireVerifiedEmail(), s.deleteTrigger)
+	me.POST("/me/triggers", triggerWriteLimit, s.requireVerifiedEmail(), s.createTrigger)
+	me.PATCH("/me/triggers/:id", triggerWriteLimit, s.requireVerifiedEmail(), s.updateTrigger)
+	me.DELETE("/me/triggers/:id", triggerWriteLimit, s.requireVerifiedEmail(), s.deleteTrigger)
 	me.GET("/me/sessions", s.listSessions)
 	me.DELETE("/me/sessions", s.revokeOtherSessions)
 	me.DELETE("/me/sessions/:id", s.revokeSession)

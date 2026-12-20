@@ -120,8 +120,14 @@ func routeSource(path string) string {
 
 func safeAssetURL(file string) string {
 	file = strings.TrimPrefix(file, "/")
-	if file == "" || strings.Contains(file, "..") || strings.ContainsAny(file, "\"'<>") {
+	if file == "" || strings.HasPrefix(file, "/") || strings.Contains(file, "..") ||
+		strings.ContainsAny(file, "\"'<>\\:?# \t\r\n") {
 		return ""
+	}
+	for _, r := range file {
+		if r < 0x20 || r == 0x7f {
+			return ""
+		}
 	}
 	return "/" + file
 }

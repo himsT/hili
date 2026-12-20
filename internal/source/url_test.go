@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,5 +30,12 @@ func TestValidateSourceURLBlocksUnsafeTargets(t *testing.T) {
 		if err := ValidateSourceURL(ctx, raw); !errors.Is(err, ErrUnsafeURL) {
 			t.Errorf("%q accepted or wrong error: %v", raw, err)
 		}
+	}
+}
+
+func TestValidateSourceURLRejectsOversized(t *testing.T) {
+	raw := "https://example.com/" + strings.Repeat("a", 4100)
+	if err := ValidateSourceURL(context.Background(), raw); !errors.Is(err, ErrUnsafeURL) {
+		t.Fatalf("oversized URL err = %v", err)
 	}
 }

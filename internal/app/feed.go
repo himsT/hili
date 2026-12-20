@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -25,6 +26,16 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // escapeLike keeps user search text literal in ILIKE patterns, including
 // when query contains %, _ or a backslash.
+const maxSearchQueryRunes = 100
+
+func clipSearchQuery(value string) string {
+	value = strings.TrimSpace(value)
+	if utf8.RuneCountInString(value) <= maxSearchQueryRunes {
+		return value
+	}
+	return string([]rune(value)[:maxSearchQueryRunes])
+}
+
 func escapeLike(value string) string {
 	return likeEscaper.Replace(value)
 }
@@ -70,7 +81,7 @@ func (a *App) Suggestions(ctx context.Context, query string, limit int) ([]Sugge
 // SuggestionsFiltered applies the same viewer blacklist as the search results
 // so blocked authors, keywords and source domains do not leak through titles.
 func (a *App) SuggestionsFiltered(ctx context.Context, query string, limit int, bl Blacklist) ([]Suggestion, error) {
-	query = strings.TrimSpace(query)
+	query = clipSearchQuery(query)
 	if query == "" {
 		return []Suggestion{}, nil
 	}
@@ -116,6 +127,7 @@ func (a *App) SuggestionsFiltered(ctx context.Context, query string, limit int, 
 }
 
 func (a *App) publicVideos(ctx context.Context, limit, offset int, query, contentType string, uploaderUID int64, bl Blacklist, profileID *uuid.UUID, popular bool) ([]FeedVideo, error) {
+	query = clipSearchQuery(query)
 	if limit < 1 || limit > 48 {
 		limit = 24
 	}

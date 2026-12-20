@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +136,25 @@ func TestParseBiliDanmakuRejectsInvalidTimes(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].Content != "正常" {
 		t.Fatalf("items = %+v", items)
+	}
+}
+
+func TestBilibiliResponseReadersRejectOversizedOutput(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "fake-curl.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '0123456789'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCurlLimited(context.Background(), script, nil, "", 16); err != nil || string(out) != "0123456789" {
+		t.Fatalf("small output = %q, %v", out, err)
+	}
+	if _, err := runCurlLimited(context.Background(), script, nil, "", 4); err == nil {
+		t.Fatal("oversized curl output accepted")
+	}
+	if out, err := readLimited(strings.NewReader("0123456789"), 16); err != nil || string(out) != "0123456789" {
+		t.Fatalf("readLimited small = %q, %v", out, err)
+	}
+	if _, err := readLimited(strings.NewReader("0123456789"), 4); err == nil {
+		t.Fatal("readLimited accepted oversized body")
 	}
 }

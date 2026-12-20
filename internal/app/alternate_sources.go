@@ -32,6 +32,21 @@ func (a *App) AddAlternateSource(ctx context.Context, accountID, uid int64, prof
 	if a.Source == nil {
 		return nil, Invalid("源解析服务未配置")
 	}
+	// Check ownership before spending an external parse on the URL. The scoped
+	// transaction below re-checks under lock before writing.
+	var preOwner int64
+	var preType string
+	if err := a.queryRow(ctx,
+		`SELECT uploader_uid, content_type FROM videos WHERE id = $1 AND deleted_at IS NULL`,
+		videoID).Scan(&preOwner, &preType); err != nil {
+		if isNoRows(err) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if preOwner != uid || preType != "video" {
+		return nil, ErrNotFound
+	}
 	resolved, err := a.Source.Resolve(ctx, rawURL)
 	if err != nil {
 		return nil, Invalid("无法解析这条源链接")

@@ -35,6 +35,8 @@ type TriggerInput struct {
 	VideoID      *int64
 }
 
+const maxTriggerRulesPerProfile = 50
+
 type TriggerEvent struct {
 	Action   string
 	Comment  string
@@ -159,6 +161,14 @@ func (a *App) CreateTriggerRule(ctx context.Context, accountID int64, profileID 
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	var count int
+	if err := tx.QueryRow(ctx,
+		`SELECT count(*) FROM trigger_rules WHERE profile_id = $1`, profileID).Scan(&count); err != nil {
+		return nil, err
+	}
+	if count >= maxTriggerRulesPerProfile {
+		return nil, Invalid("每个画像最多创建 50 条触发规则")
+	}
 	var rule TriggerRule
 	err = tx.QueryRow(ctx,
 		`INSERT INTO trigger_rules (profile_id, video_id, name, condition, action, action_config, enabled)
@@ -328,7 +338,7 @@ func (a *App) FireTriggers(ctx context.Context, accountID int64, profileID uuid.
 			log.Printf("trigger %d condition compile: %v", c.id, err)
 			continue
 		}
-		prg, err := env.Program(ast)
+		prg, err := env.Program(ast, cel.CostLimit(10000))
 		if err != nil {
 			continue
 		}

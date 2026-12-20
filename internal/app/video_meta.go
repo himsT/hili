@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"hili/internal/source"
 )
 
 // VideoDraft is the editable metadata of a source video together with the
@@ -49,7 +51,15 @@ func (a *App) VideoDraft(ctx context.Context, uid, id int64) (*VideoDraft, error
 	if err != nil {
 		return nil, err
 	}
+	sanitizeDraftURLs(&draft)
 	return &draft, nil
+}
+
+func sanitizeDraftURLs(draft *VideoDraft) {
+	if draft.CoverURL != "" && !validHTTPURL(draft.CoverURL, 2048) {
+		draft.CoverURL = ""
+	}
+	draft.SourceCoverURL = source.SafeExternalURL(draft.SourceCoverURL)
 }
 
 // UpdateVideoMeta edits the uploader's override fields for a source video.
@@ -134,5 +144,6 @@ func (a *App) UpdateVideoMeta(ctx context.Context, accountID, uid int64, profile
 	draft.SourceCoverURL = deref(sourceCover)
 	draft.SourceDescription = deref(sourceDescription)
 	draft.SourceAuthorName = deref(sourceAuthor)
+	sanitizeDraftURLs(&draft)
 	return &draft, nil
 }

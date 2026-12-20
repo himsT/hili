@@ -236,7 +236,9 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 		 FROM account_tokens t
 		 JOIN accounts a ON a.id = t.account_id
 		 WHERE t.token_hash = $1 AND t.purpose = $2
-		   AND t.used_at IS NULL AND t.expires_at > now()`,
+		   AND t.used_at IS NULL AND t.expires_at > now()
+		   AND t.email IS NOT NULL AND a.email IS NOT NULL
+		   AND lower(t.email) = lower(a.email)`,
 		tokenHash(rawToken), tokenPurposeResetPassword).Scan(&enabled)
 	if isNoRows(err) || (err == nil && !enabled) {
 		return InvalidCode("invalid_token", "重置链接无效或已过期")
@@ -256,9 +258,14 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 
 	var accountID int64
 	err = tx.QueryRow(ctx,
-		`UPDATE account_tokens SET used_at = now()
-		 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
-		 RETURNING account_id`,
+		`UPDATE account_tokens t SET used_at = now()
+		 FROM accounts a
+		 WHERE t.token_hash = $1 AND t.purpose = $2
+		   AND t.used_at IS NULL AND t.expires_at > now()
+		   AND a.id = t.account_id AND a.disabled_at IS NULL
+		   AND t.email IS NOT NULL AND a.email IS NOT NULL
+		   AND lower(t.email) = lower(a.email)
+		 RETURNING t.account_id`,
 		tokenHash(rawToken), tokenPurposeResetPassword).Scan(&accountID)
 	if isNoRows(err) {
 		return InvalidCode("invalid_token", "重置链接无效或已过期")
@@ -337,6 +344,10 @@ func (a *App) UpdateEmail(ctx context.Context, accountID int64, profileID uuid.U
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, Invalid("这个邮箱已经注册过了")
 		}
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM account_tokens WHERE account_id = $1 AND used_at IS NULL`, accountID); err != nil {
 		return nil, err
 	}
 	if err := a.LogTx(ctx, tx, accountID, profileID, "account.email_change", "account", accountID,

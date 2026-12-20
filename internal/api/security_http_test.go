@@ -277,3 +277,26 @@ func TestBindRejectsTrailingJSONValues(t *testing.T) {
 		t.Fatalf("valid whitespace status = %d", code)
 	}
 }
+
+func TestBaseURLRejectsMalformedHostFallback(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s := &Server{}
+	cases := map[string]string{
+		"example.test:8080": "http://example.test:8080",
+		"[::1]:8080":        "http://[::1]:8080",
+		"evil.test/path":    "http://localhost",
+		"user@evil.test":    "http://localhost",
+		"evil.test?x=1":     "http://localhost",
+		"":                  "http://localhost",
+	}
+	for host, want := range cases {
+		req := httptest.NewRequest(http.MethodGet, "/robots.txt", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = req
+		if got := s.baseURL(c); got != want {
+			t.Errorf("baseURL(host %q) = %q, want %q", host, got, want)
+		}
+	}
+}

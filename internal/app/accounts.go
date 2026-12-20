@@ -358,6 +358,12 @@ func (a *App) ChangePassword(ctx context.Context, accountID int64, profileID uui
 		 WHERE account_id = $1 AND revoked_at IS NULL`, accountID); err != nil {
 		return "", uuid.Nil, err
 	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM account_tokens
+		 WHERE account_id = $1 AND purpose = $2 AND used_at IS NULL`,
+		accountID, tokenPurposeResetPassword); err != nil {
+		return "", uuid.Nil, err
+	}
 	sessionID, err := insertSessionTx(ctx, tx, accountID, tokenVersion, ip, userAgent)
 	if err != nil {
 		return "", uuid.Nil, err

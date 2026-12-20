@@ -47,6 +47,16 @@ func TestAdminManageFlow(t *testing.T) {
 	}()
 	adminProfile := mustProfile(t, ctx, db, adminID)
 	targetProfile := mustProfile(t, ctx, db, targetID)
+	_, tokenHash, err := newAccountToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Admin.Exec(ctx,
+		`INSERT INTO account_tokens (account_id, purpose, token_hash, expires_at)
+		 VALUES ($1, 'reset_password', $2, now() + interval '1 hour')`,
+		targetID, tokenHash); err != nil {
+		t.Fatal(err)
+	}
 
 	a := New(db, config.Config{})
 	a.Source = fakeResolver{result: &source.Result{
@@ -170,6 +180,15 @@ func TestAdminManageFlow(t *testing.T) {
 	}
 	if disabledCount != 2 {
 		t.Fatalf("bulk disabled count = %d", disabledCount)
+	}
+	var activeTokens int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM account_tokens WHERE account_id = $1 AND used_at IS NULL`, targetID).
+		Scan(&activeTokens); err != nil {
+		t.Fatal(err)
+	}
+	if activeTokens != 0 {
+		t.Fatalf("bulk ban left %d unused tokens", activeTokens)
 	}
 	if _, err := a.AdminBulkSetUsersDisabled(ctx, adminID, adminProfile, []int64{targetUID, adminUID}, true, "127.0.0.1"); err == nil {
 		t.Fatal("bulk ban with self succeeded")

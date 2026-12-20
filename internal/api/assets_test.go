@@ -104,3 +104,23 @@ func TestLoadAssetManifest(t *testing.T) {
 		t.Fatal("missing manifest should return nil")
 	}
 }
+
+func TestSafeAssetURLRejectsAmbiguousPaths(t *testing.T) {
+	valid := map[string]string{
+		"assets/Watch.js":   "/assets/Watch.js",
+		"/assets/a-b_c.css": "/assets/a-b_c.css",
+	}
+	for input, want := range valid {
+		if got := safeAssetURL(input); got != want {
+			t.Errorf("safeAssetURL(%q) = %q, want %q", input, got, want)
+		}
+	}
+	for _, input := range []string{
+		"", "/", "//evil.example/x.js", "assets/../secret.js", "assets\\x.js",
+		"javascript:alert(1)", "assets/x.js?y=1", "assets/x.js#y", "assets/x\ny.js", "assets/<x>.js",
+	} {
+		if got := safeAssetURL(input); got != "" {
+			t.Errorf("safeAssetURL(%q) = %q, want empty", input, got)
+		}
+	}
+}

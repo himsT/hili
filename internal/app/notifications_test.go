@@ -101,6 +101,29 @@ func TestNotificationsFlow(t *testing.T) {
 		}
 	}
 
+	// Once a video is private, old notifications must not keep exposing its
+	// title, cover or id.
+	if _, err := db.Admin.Exec(ctx, `UPDATE videos SET visibility = 'private' WHERE id = $1`, post.ID); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = db.BeginScoped(ctx, authorID, authorProfile)
+	if err != nil {
+		t.Fatalf("private video scope: %v", err)
+	}
+	privateItems, privateTotal, err := a.Notifications(database.WithTx(ctx, tx), 20, 0)
+	_ = tx.Rollback(ctx)
+	if err != nil || privateTotal != 4 {
+		t.Fatalf("private notifications total=%d err=%v", privateTotal, err)
+	}
+	for _, n := range privateItems {
+		if n.Video != nil {
+			t.Fatalf("private video metadata leaked in notification: %+v", n)
+		}
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE videos SET visibility = 'public' WHERE id = $1`, post.ID); err != nil {
+		t.Fatal(err)
+	}
+
 	tx, err = db.BeginScoped(ctx, authorID, authorProfile)
 	if err != nil {
 		t.Fatalf("read scope: %v", err)

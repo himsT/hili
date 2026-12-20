@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,7 +32,7 @@ func (a *App) LibraryFilteredQuery(ctx context.Context, profileID uuid.UUID, kin
 	if kind != "favorite" && kind != "like" {
 		return nil, 0, Invalid("不支持的收藏类型")
 	}
-	query = strings.TrimSpace(query)
+	query = clipSearchQuery(query)
 	pattern := "%" + escapeLike(query) + "%"
 	if limit < 1 || limit > 48 {
 		limit = 24

@@ -23,6 +23,8 @@ import (
 
 var bvPattern = regexp.MustCompile(`BV[0-9A-Za-z]{10}`)
 
+const maxBiliResponseBytes = 8 << 20
+
 var biliUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
 	"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -244,11 +246,7 @@ func biliGet(ctx context.Context, client *http.Client, endpoint string, query ur
 			"-H", "Referer: https://www.bilibili.com/",
 			"-H", "Accept: application/json")
 		args = append(args, "--", full)
-		cmd := exec.CommandContext(ctx, path, args...)
-		if cfg != "" {
-			cmd.Stdin = strings.NewReader(cfg)
-		}
-		if out, err := cmd.Output(); err == nil && len(out) > 0 {
+		if out, err := runCurlLimited(ctx, path, args, cfg, maxBiliResponseBytes); err == nil && len(out) > 0 {
 			if err := json.Unmarshal(out, dst); err == nil {
 				return nil
 			}
@@ -274,7 +272,7 @@ func biliGet(ctx context.Context, client *http.Client, endpoint string, query ur
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("bilibili api: HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	body, err := readLimited(resp.Body, maxBiliResponseBytes)
 	if err != nil {
 		return err
 	}
@@ -533,11 +531,7 @@ func biliRaw(ctx context.Context, client *http.Client, full, cookie string) ([]b
 			"-H", "Referer: https://www.bilibili.com/",
 			"-H", "Accept: application/json, text/plain, */*")
 		args = append(args, "--", full)
-		cmd := exec.CommandContext(ctx, path, args...)
-		if cfg != "" {
-			cmd.Stdin = strings.NewReader(cfg)
-		}
-		if out, err := cmd.Output(); err == nil && len(out) > 0 && len(out) <= 8<<20 {
+		if out, err := runCurlLimited(ctx, path, args, cfg, maxBiliResponseBytes); err == nil && len(out) > 0 {
 			return out, nil
 		}
 	}
@@ -559,7 +553,51 @@ func biliRaw(ctx context.Context, client *http.Client, full, cookie string) ([]b
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("bilibili: HTTP %d", resp.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return readLimited(resp.Body, maxBiliResponseBytes)
+}
+
+func readLimited(r io.Reader, maxBytes int64) ([]byte, error) {
+	out, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(out)) > maxBytes {
+		return nil, fmt.Errorf("response exceeds %d bytes", maxBytes)
+	}
+	return out, nil
+}
+
+func runCurlLimited(ctx context.Context, path string, args []string, cfg string, maxBytes int64) ([]byte, error) {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, path, args...)
+	if cfg != "" {
+		cmd.Stdin = strings.NewReader(cfg)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	out, readErr := io.ReadAll(io.LimitReader(stdout, maxBytes+1))
+	if readErr != nil {
+		cancel()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, readErr
+	}
+	if int64(len(out)) > maxBytes {
+		cancel()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, fmt.Errorf("curl output exceeds %d bytes", maxBytes)
+	}
+	if err := cmd.Wait(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func parseBiliDanmaku(data []byte) ([]BiliDanmaku, error) {

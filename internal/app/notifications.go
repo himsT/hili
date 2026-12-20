@@ -64,6 +64,8 @@ func (a *App) NotificationsFiltered(ctx context.Context, limit, offset int, unre
 		 FROM notifications n
 		 JOIN accounts a ON a.uid = n.actor_uid
 		 LEFT JOIN videos v ON v.id = n.video_id
+		   AND v.deleted_at IS NULL AND v.visibility = 'public'
+		   AND (v.publish_at IS NULL OR v.publish_at <= now())
 		 WHERE n.account_id = app_current_account()
 		   AND (NOT $3::boolean OR n.read_at IS NULL)
 		 ORDER BY n.created_at DESC, n.id DESC

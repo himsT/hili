@@ -71,8 +71,17 @@ func TestAlternateSources(t *testing.T) {
 	if err != nil || len(detail.Alternates) != 1 {
 		t.Fatalf("detail alternates = %+v err=%v", detail.Alternates, err)
 	}
+	resolver.mu.Lock()
+	callsBefore := resolver.calls
+	resolver.mu.Unlock()
 	if _, err := a.AddAlternateSource(ctx, accountID, uid+1000, profileID, video.ID, "https://two.example/v", "127.0.0.1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("non-owner add = %v", err)
+	}
+	resolver.mu.Lock()
+	callsAfter := resolver.calls
+	resolver.mu.Unlock()
+	if callsAfter != callsBefore {
+		t.Fatalf("non-owner add triggered parser: calls %d -> %d", callsBefore, callsAfter)
 	}
 	// A platform name containing LIKE wildcards must not delete streams from
 	// other alternate sources.

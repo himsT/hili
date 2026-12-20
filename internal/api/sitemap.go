@@ -3,12 +3,25 @@ package api
 import (
 	"encoding/xml"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 )
+
+func validRequestHost(host string) bool {
+	if host == "" || len(host) > 255 {
+		return false
+	}
+	u, err := url.Parse("http://" + host)
+	if err != nil || u.Host != host || u.Hostname() == "" || u.User != nil ||
+		u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	return true
+}
 
 func (s *Server) baseURL(c *gin.Context) string {
 	if base := strings.TrimRight(s.Cfg.Server.BaseURL, "/"); base != "" {
@@ -18,7 +31,11 @@ func (s *Server) baseURL(c *gin.Context) string {
 	if c.Request.TLS != nil {
 		scheme = "https"
 	}
-	return scheme + "://" + c.Request.Host
+	host := c.Request.Host
+	if !validRequestHost(host) {
+		host = "localhost"
+	}
+	return scheme + "://" + host
 }
 
 func (s *Server) robots(c *gin.Context) {

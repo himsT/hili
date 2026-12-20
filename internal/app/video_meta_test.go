@@ -109,6 +109,17 @@ func TestVideoMetaFlow(t *testing.T) {
 	if _, err := a.VideoDraft(ctx, uid+999, video.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("non-owner draft err = %v", err)
 	}
+	if _, err := db.Admin.Exec(ctx,
+		`UPDATE videos SET source_cover_url = 'javascript:alert(1)' WHERE id = $1`, video.ID); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := a.VideoDraft(ctx, uid, video.ID)
+	if err != nil {
+		t.Fatalf("legacy draft: %v", err)
+	}
+	if legacy.SourceCoverURL != "" {
+		t.Fatalf("legacy unsafe source cover survived: %q", legacy.SourceCoverURL)
+	}
 	var audits int
 	if err := db.Admin.QueryRow(ctx,
 		`SELECT count(*) FROM audit_logs WHERE account_id = $1 AND action = 'video.update' AND target_id = $2`,

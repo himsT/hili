@@ -2,6 +2,21 @@
 
 记录每一轮真正查过的东西，不写口号。状态分为“已修”“待办”“接受的风险”。
 
+## 第三轮安全专项
+
+- **密码/邮箱变更与封禁后旧重置令牌仍有效，重置令牌也没有绑定邮箱。** 改邮箱清空账号未用验证/重置令牌，改密删除未用重置令牌，单个/批量封禁同时清空未用令牌；重置令牌在便宜预检查和消费事务都要求令牌邮箱与账号当前邮箱（大小写不敏感）一致且账号启用。`TestEmailVerificationAndPasswordReset` 覆盖改邮箱/改密作废旧令牌、邮箱不匹配拒绝；`TestAdminManageFlow` 覆盖批量封禁清空令牌。
+- **触发规则无数量和写入限流，CEL 评估每次重建程序且无成本上限，可被用来放大互动负载。** 每画像上限 50 条，触发规则写接口按账号 30 次/分钟共用限流，`env.Program(ast, cel.CostLimit(10000))`；`TestTriggerRules` 增加超限拒绝用例，既有触发/冷却/通知流程通过。
+- **视频转私有或删除后，历史通知仍泄露标题、封面与稿件 ID。** `NotificationsFiltered` 左连视频补 `deleted_at IS NULL AND visibility='public' AND (publish_at IS NULL OR publish_at <= now())`，`TestNotificationsFlow` 验证私有后通知仍保留但 `video` 为空。
+- **备用源添加先外部解析后鉴权，非所有者也能触发解析资源消耗。** `AddAlternateSource` 解析前先只读校验 `uploader_uid`、`content_type='video'` 和未删除，非所有者直接 404，事务内写入前复核；`TestAlternateSources` 断言非所有者不增加解析器调用次数。
+- **公开搜索和来源 URL 缺少长度边界。** `clipSearchQuery` 在公开 feed、搜索建议、收藏搜索统一截断到 100 字符；`ValidateSourceURL` 拒绝超过 4096 字节的来源 URL。新增 `TestClipSearchQuery`、`TestValidateSourceURLRejectsOversized`。
+- **关注、观看进度、表情创建可被循环刷写产生通知/审计/DB 压力。** 分别补 30/120/30 次/分钟账号级限流，沿用有上限的滑动窗口实现；既有账号限流隔离单测和全部交互/消息/通知集成流程回归通过。
+- **调试模式 `baseURL` 直接采用请求 Host，静态资源 manifest 路径只检查 `..`/引号。** `validRequestHost` 校验 Host 为合法 authority，非法值回退 `localhost`；`safeAssetURL` 拒绝 `//`、反斜杠、冒号、查询片段、空白和控制字符。`TestBaseURLRejectsMalformedHostFallback`、`TestSafeAssetURLRejectsAmbiguousPaths` 覆盖。
+- **B 站 curl 兜底 `cmd.Output()` 无上限缓冲响应，Go 回落也未检查 8MB 截断。** 新增 `runCurlLimited`（`StdoutPipe` + `LimitReader(max+1)`，超限取消并 kill）和 `readLimited`，`biliGet`/`biliRaw` 两路都使用 8MB 上限；`TestBilibiliResponseReadersRejectOversizedOutput` 覆盖正常、超限 curl、超限 body。
+- **视频编辑草稿直接返回旧 `cover_url`/`source_cover_url`。** `VideoDraft` 和 `UpdateVideoMeta` 返回前统一过滤旧 URL，非法值清空；`TestVideoMetaFlow` 写入 `javascript:` 源封面验证草稿不返回。
+- **复核未改动的安全基线。** 无 Cookie + JSON 单值请求防 CSRF、CSP/安全响应头、Markdown 过滤、空间 iframe sandbox/样式清洗、媒体 MIME 白名单、netguard + yt-dlp guardProxy、HLS 签名规范化、密码重置/API Key/退出会话回收、日志脱敏与全局限流均回归通过；本轮无数据库迁移或数据模型变更。
+
+第三轮验证：`gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖）通过；前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建与全量 Vitest（34 文件 126 项）通过；Chrome 安全/速度设置移动端回归通过；本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。残余风险：自建空间自定义 CSS 仍可让访客浏览器加载外部图片/字体（带 no-referrer/沙盒限制）；找回密码同步发信耗时有差异；API Key 管理不二次输密码；单实例内存限流；旧 HLS 签名链接失效。
+
 ## 第二轮安全专项
 
 - **日志可被控制字符/请求 ID 注入。** `URL.Path` 百分号解码后的换行会直接写进访问日志，`X-Request-Id` 原样回显/写日志。`safeLogPath` 现在把控制字符替换为 `?` 并限制长度，`safeRequestID` 只接受 1–64 位字母数字和 `.` `_` `-`，否则生成 UUID；`TestRequestIDAndAccessLogSanitizeControlChars` 覆盖 `/boom%0Aforged` 和恶意请求 ID。
