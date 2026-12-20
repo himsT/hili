@@ -199,6 +199,9 @@ func (c Config) Validate() error {
 	if len(c.Auth.JWTSecret) < 32 {
 		return errors.New("auth.jwt_secret must be at least 32 characters")
 	}
+	if c.Auth.TokenTTLHours < 1 || c.Auth.TokenTTLHours > 24*365 {
+		return errors.New("auth.token_ttl_hours must be between 1 and 8760")
+	}
 	if c.Server.Port < 1 || c.Server.Port > 65535 {
 		return errors.New("server.port out of range")
 	}
@@ -214,12 +217,34 @@ func (c Config) Validate() error {
 	if c.Mail.Port < 1 || c.Mail.Port > 65535 {
 		return errors.New("mail.port out of range")
 	}
-	if base := strings.TrimSpace(c.Server.BaseURL); base != "" {
+	base := strings.TrimSpace(c.Server.BaseURL)
+	if base == "" && c.Server.Mode == "release" {
+		return errors.New("server.base_url is required when server.mode is release")
+	}
+	if base != "" {
 		u, err := url.Parse(base)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-			u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-			return errors.New("server.base_url must be an http(s) URL without credentials, query or fragment")
+			u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+			(u.Path != "" && u.Path != "/") {
+			return errors.New("server.base_url must be an http(s) URL without credentials, query, fragment or path")
 		}
+	}
+	for _, origin := range c.HTTP.CORSOrigins {
+		raw := strings.TrimSpace(origin)
+		u, err := url.Parse(raw)
+		if raw == "" || raw == "*" || err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {
+			return fmt.Errorf("http.cors_origins has invalid origin %q", origin)
+		}
+	}
+	if c.Parsing.YtdlpConcurrency < 1 || c.Parsing.YtdlpConcurrency > 100 {
+		return errors.New("parsing.ytdlp_concurrency must be between 1 and 100")
+	}
+	if c.Parsing.ParseTimeoutSeconds < 1 || c.Parsing.ParseTimeoutSeconds > 600 {
+		return errors.New("parsing.parse_timeout_seconds must be between 1 and 600")
+	}
+	if c.Parsing.SocketTimeoutSeconds < 1 || c.Parsing.SocketTimeoutSeconds > 600 {
+		return errors.New("parsing.socket_timeout_seconds must be between 1 and 600")
 	}
 	for _, raw := range c.Server.TrustedProxies {
 		proxy := strings.TrimSpace(raw)

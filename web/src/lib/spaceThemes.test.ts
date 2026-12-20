@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SPACE_THEMES,
+  backgroundStyle,
   isSpaceImageBackground,
   isValidSpaceBackground,
   normalizePickerColor,
@@ -39,11 +40,21 @@ describe("spaceThemes", () => {
     expect(isValidSpaceBackground("https://example.test/bg.jpg")).toBe(true);
     expect(isValidSpaceBackground("not a color")).toBe(false);
     expect(isValidSpaceBackground("javascript:alert(1)")).toBe(false);
+    expect(isValidSpaceBackground("https://example.test/bg.jpg;color:red")).toBe(false);
+    expect(isValidSpaceBackground("https://example.test/bg.jpg}body{color:red")).toBe(false);
+    expect(isValidSpaceBackground("https://example.test/bg.jpg\\")).toBe(false);
     expect(isSpaceImageBackground("https://example.test/a.png")).toBe(true);
     expect(isSpaceImageBackground("#fff")).toBe(false);
     expect(normalizePickerColor("#abc")).toBe("#aabbcc");
     expect(normalizePickerColor(" #A1B2C3 ")).toBe("#a1b2c3");
     expect(normalizePickerColor("rgba(0,0,0,0.5)")).toBe("#ffffff");
+    expect(backgroundStyle("javascript:alert(1)")).toBeUndefined();
+    expect(backgroundStyle("https://example.test/a.jpg;color:red")).toBeUndefined();
+    expect(backgroundStyle("https://example.test/a.jpg")).toEqual({
+      backgroundImage: 'url("https://example.test/a.jpg")',
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+    });
   });
 
   it("validates custom space CSS with the same rules as the server", () => {

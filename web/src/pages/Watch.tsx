@@ -1266,7 +1266,7 @@ export default function Watch() {
               ) : selectedHls ? (
                 <Player
                   key={`hls-${selectedHls.quality}-${playerVersion}`}
-                  src={`/api/stream/${video.id}/${selectedHls.quality}/video`}
+                  src={`/api/stream/${video.id}/${encodeURIComponent(selectedHls.quality)}/video`}
                   mode="hls"
                   poster={video.cover_url ?? undefined}
                   videoRef={videoRef}

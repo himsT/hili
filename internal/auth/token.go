@@ -34,6 +34,9 @@ func IssueToken(secret string, ttl time.Duration, accountID, uid int64, tokenVer
 }
 
 func ParseToken(secret, raw string) (*Claims, error) {
+	if len(raw) == 0 || len(raw) > 4096 {
+		return nil, ErrInvalidToken
+	}
 	claims := &Claims{}
 	tok, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
 		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {

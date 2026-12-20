@@ -89,7 +89,7 @@ func (a *App) UpdateSiteSettings(ctx context.Context, accountID int64, profileID
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO audit_logs (profile_id, account_id, action, target_type, detail, ip_address)
 		 VALUES ($1, $2, 'admin.settings_change', 'site', $3, NULLIF($4, '')::inet)`,
-		profileID, accountID, string(detail), ip); err != nil {
+		profileID, accountID, string(detail), normalizeAuditIP(ip)); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

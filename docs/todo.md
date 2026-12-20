@@ -30,6 +30,23 @@
 
 安全专项验证：Go `vet` 与全量测试通过（本机跳过 RLS，CI Postgres 18 覆盖），前端 34 文件 126 项测试、`tsc --noEmit`、`check-images`、`check-contrast` 通过；Chrome 实测 JSON Content-Type 拒绝、伪造代理头限流不可绕过、重置链接日志无 token、退出账号撤销服务端会话。未改动数据模型；HLS 签名子密钥切换会让旧签名链接失效，但播放页会重新拉取清单签发。
 
+## 安全专项（第二轮审计）
+
+继续按“先记录发现，再逐项修复和验收”推进：
+
+- [x] 日志注入与请求 ID：`safeLogPath` 现在逐字符替换控制字符（含 percent-encoded 换行）并限制长度，`X-Request-Id` 只接受 1–64 位字母、数字、`.`、`_`、`-`，其余生成 UUID；访问日志和 panic 日志保持单行且不回显恶意请求 ID。验收：`TestRequestIDAndAccessLogSanitizeControlChars` 覆盖恶意请求 ID 和 `/boom%0Aforged` 单行日志。
+- [x] 审计 IP 归一化：新增 `normalizeAuditIP`，`LogTx`/`LogAdmin`/建站/后台设置写 `audit_logs` 前统一 `net.ParseIP` 校验，非法值写 NULL；补 `TestNormalizeAuditIP`。
+- [x] JSON 请求体严格解析：`bind` 在首个 JSON 值后继续 `Decode`，尾随第二个对象或垃圾返回 400 `invalid_body`，空白尾随仍允许；补 `TestBindRejectsTrailingJSONValues`。
+- [x] 密码重置/建站防 CPU 放大与令牌回收：`ResetPassword` 先做便宜的令牌+启用状态检查，再计算 argon2，事务内消费令牌并检查账号 UPDATE 返回行，禁用账号不消耗令牌；`storeToken` 签发新验证/重置令牌时删除同账号同用途旧未用令牌；`ForgotPassword` 发信失败只记日志、清理未发令牌并返回通用成功，不暴露邮箱存在；`CompleteSetup` 先查建站状态，已完成站点不再哈希密码并返回 409。验收：`TestEmailVerificationAndPasswordReset` 覆盖重发作废旧验证/重置令牌、禁用账号拒绝且令牌保留、SMTP 失败不泄漏且无可用令牌；e2e 覆盖建站后重复 setup 返回 409。
+- [x] 高成本/外部请求限流与缓存上限：API Key 签发 10/分钟/账号、备用源解析 10/分钟/账号、正文预览 30/分钟/账号、源评论/源弹幕各 60/分钟/IP、账号 API 120/分钟/账号；`sourceCache` 严格上限 256 并按过期/最早过期淘汰；解析预览 token 被其他账号提交时返回 forbidden 且不消耗原账号结果；补 `TestSourceCacheIsStrictlyBounded`、`TestParseCacheWrongAccountDoesNotConsumeToken`。
+- [x] 评论/弹幕越权与可见性：`DeleteComment` 显式带 `profile_id = $2`；`ToggleCommentLike` 和目标为评论/弹幕/稿件的举报都要求所属稿件未删除、公开且已到发布时间。验收：`TestCommentThreadsAndLikes` 覆盖跨画像删除返回 404、私有稿件评论不可点赞、私有稿件及评论不可举报。
+- [x] 空间设置与元数据输出兜底：`sanitizeSpaceSettings` 在账号读取和空间输出时丢弃未知键、非法背景、非法 CSS；`UpdateSpace` 合并旧数据前同样清洗；前后端背景正则同步禁止 `;`、`{}`、反斜杠；`backgroundStyle` 再做一次校验；`VideoMeta`/`SpaceMeta` OG image 与 `PublicVideo` cover/source_cover 过 `SafeExternalURL`，备用源输出过滤 source URL。验收：`TestSanitizeSpaceSettingsDropsInvalidLegacyValues`、`spaceThemes.test.ts` 覆盖。
+- [x] HLS 签名规范化与大小边界：签名改为每个字段长度前缀编码，避免清晰度/URL 含 `|` 的字段歧义；payload 上限 4096 字节、签名长度上限 128；清单请求用 `LimitReader` 后确认不超过 4MB；无法解析为允许 http(s) 且不超长的 URI 不留在清单里，避免原生 HLS 播放器绕开代理直连。旧签名链接失效，由新清单重签。验收：`TestHLSSignatureFieldsAreUnambiguous`、`TestVerifyHLSRejectsOversizedPayloadAndSig`、`TestRewriteHLSManifestDropsUnsafeURIs` 及既有 HLS 测试通过。
+- [x] 外部源解析字段与地址段加固：yt-dlp 的清晰度标签（40 字符）、codec（64）、B 站初始化/索引 range（64）、HTTP 头值（1024，去控制字符/CRLF）统一裁剪；`ResolveBilibiliWithCookie` 拒绝非 B 站域名；B 站弹幕时间拒绝 NaN/Inf/超过 24 小时；`netguard` 增补 `fec0::/10`、`2001:20::/28`、`3fff::/20`。验收：`TestParseDumpClipsHeaderValuesAndLabels`、`TestResolveBilibiliRejectsForeignHosts`、`TestParseBiliDanmakuRejectsInvalidTimes`、`TestIsBlockedAdditionalReservedIPv6` 通过。
+- [x] 配置与响应头安全默认：`config.Validate` 校验 CORS origins 为无路径/凭据/查询/通配符的 http(s) origin，`release` 模式要求非空 `base_url`，并限制 `token_ttl_hours` 1–8760、解析并发 1–100、解析/socket 超时 1–600 秒；HTTPS base URL 或 TLS 请求补 `Strict-Transport-Security` 和 `X-Permitted-Cross-Domain-Policies: none`。验收：`TestConfigSecurityDefaults`、`TestSecurityHeadersAddsHSTSOnlyForHTTPS`。
+- [x] 其它凭据/越权边界：JWT 解析拒绝超过 4096 字符的令牌，argon2 PHC 参数读取校验内存/时间/并行度/盐/输出长度范围，API Key 超过 512 字符直接拒绝并计入失败；管理员封禁在递增 `token_version` 同时撤销该账号所有未撤销会话；删除备用源的 `quality_label LIKE` 转义通配符，避免平台名含 `%`/`_` 误删其它源流；解析失败 host 小写并截断到 253 字符。验收：相关 auth/app 单测与 `TestAlternateSources` 通过。
+- [x] 依赖与文档收尾：本地 `govulncheck@v1.11.0 ./...` 输出 `No vulnerabilities found`，`npm audit --omit=dev --audit-level=high` 输出 `found 0 vulnerabilities`；同步更新 `docs/security.md`、`docs/audit.md`、`docs/todo.md`、`docs/api.md`、`docs/usage.md`、`docs/development.md` 与 `config.example.toml`。残余风险：忘记密码仍同步发信，响应耗时会随邮件服务器有所差异；API Key 签发/删除只要求已登录会话和已验证邮箱，不强制再次输入密码；旧 HLS 链接在签名算法升级后失效。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态

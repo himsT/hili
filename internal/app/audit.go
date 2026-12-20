@@ -3,10 +3,22 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"net"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
+
+// normalizeAuditIP keeps malformed forwarded addresses from failing the
+// surrounding business transaction when Postgres casts them to inet.
+func normalizeAuditIP(ip string) string {
+	ip = strings.TrimSpace(ip)
+	if net.ParseIP(ip) == nil {
+		return ""
+	}
+	return ip
+}
 
 // LogTx writes an audit row inside the caller's transaction, so the log and
 // the action either both land or neither does.
@@ -26,7 +38,7 @@ func (a *App) LogTx(ctx context.Context, tx pgx.Tx, accountID int64, profileID u
 	_, err = tx.Exec(ctx,
 		`INSERT INTO audit_logs (profile_id, account_id, action, target_type, target_id, detail, ip_address)
 		 VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, NULLIF($7, '')::inet)`,
-		profileID, accountID, action, targetType, tid, string(encoded), ip)
+		profileID, accountID, action, targetType, tid, string(encoded), normalizeAuditIP(ip))
 	return err
 }
 
@@ -60,7 +72,7 @@ func (a *App) LogAdmin(ctx context.Context, accountID int64, profileID uuid.UUID
 	_, err = a.DB.Admin.Exec(ctx,
 		`INSERT INTO audit_logs (profile_id, account_id, action, target_type, target_id, detail, ip_address)
 		 VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, NULLIF($7, '')::inet)`,
-		profileID, accountID, action, targetType, tid, string(encoded), ip)
+		profileID, accountID, action, targetType, tid, string(encoded), normalizeAuditIP(ip))
 	return err
 }
 

@@ -105,6 +105,11 @@ func (a *App) AdminSetUserDisabled(ctx context.Context, adminAccountID int64, pr
 		_, err = tx.Exec(ctx,
 			`UPDATE accounts SET disabled_at = now(), token_version = token_version + 1, updated_at = now()
 			 WHERE uid = $1`, targetUID)
+		if err == nil {
+			_, err = tx.Exec(ctx,
+				`UPDATE account_sessions SET revoked_at = now()
+				 WHERE account_id = $1 AND revoked_at IS NULL`, targetID)
+		}
 	} else {
 		_, err = tx.Exec(ctx,
 			`UPDATE accounts SET disabled_at = NULL, updated_at = now() WHERE uid = $1`, targetUID)
@@ -185,6 +190,13 @@ func (a *App) AdminBulkSetUsersDisabled(ctx context.Context, adminAccountID int6
 		tag, err = tx.Exec(ctx,
 			`UPDATE accounts SET disabled_at = now(), token_version = token_version + 1, updated_at = now()
 			 WHERE uid = ANY($1::bigint[]) AND disabled_at IS NULL`, ids)
+		if err == nil {
+			_, err = tx.Exec(ctx,
+				`UPDATE account_sessions s SET revoked_at = now()
+				 FROM accounts a
+				 WHERE s.account_id = a.id AND s.revoked_at IS NULL
+				   AND a.uid = ANY($1::bigint[]) AND a.disabled_at IS NOT NULL`, ids)
+		}
 	} else {
 		tag, err = tx.Exec(ctx,
 			`UPDATE accounts SET disabled_at = NULL, updated_at = now()

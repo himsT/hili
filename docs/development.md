@@ -42,11 +42,15 @@ cp config.example.toml config.toml
 | `database.url` | 运行时 DSN，必须用 `hili_app` |
 | `database.admin_url` | 迁移与后台 DSN，必须用 `hili_admin` |
 | `auth.jwt_secret` | 至少 32 字符，不要提交 |
+| `auth.token_ttl_hours` | 1 到 8760 小时 |
+| `server.base_url` | 公开 http(s) 源，`release` 模式必须填写，不能带路径/查询/凭据 |
 | `server.port` | 进程端口；后台里的 `server_port` 只是待生效值 |
 | `server.static_dir` | 前端构建产物目录，默认 `./web/dist` |
-| `http.cors_origins` | 开发时填 Vite 地址 |
+| `server.trusted_proxies` | 仅在反向代理后填写可信 IP/CIDR，默认不信任转发头 |
+| `http.cors_origins` | 完整 http(s) origin，不带路径、通配符或凭据 |
+| `parsing.*_timeout_seconds` | 1 到 600 秒；`ytdlp_concurrency` 1 到 100 |
 
-环境变量覆盖：`HILI_DATABASE_URL`、`HILI_DATABASE_ADMIN_URL`、`HILI_JWT_SECRET`、`HILI_PORT`、`HILI_BASE_URL`、`HILI_MODE`、`HILI_STATIC_DIR`、`HILI_CORS_ORIGINS`。
+环境变量覆盖：`HILI_DATABASE_URL`、`HILI_DATABASE_ADMIN_URL`、`HILI_JWT_SECRET`、`HILI_PORT`、`HILI_BASE_URL`、`HILI_MODE`、`HILI_STATIC_DIR`、`HILI_CORS_ORIGINS`、`HILI_TRUSTED_PROXIES`。
 
 ## 迁移
 

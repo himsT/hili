@@ -139,6 +139,11 @@ func (a *App) SetAPIKeyNote(ctx context.Context, accountID int64, profileID uuid
 // AuthenticateKeys checks uid plus both keys. Every failure returns the same
 // error, so callers cannot tell which part was wrong.
 func (a *App) AuthenticateKeys(ctx context.Context, uid int64, key1, key2 string) (*Account, error) {
+	if len(key1) > 512 || len(key2) > 512 {
+		auth.DummyVerify("oversized-api-key")
+		auth.DummyVerify("oversized-api-key")
+		return nil, ErrUnauthorized
+	}
 	acc, err := a.AccountByUID(ctx, uid)
 	if err != nil {
 		auth.DummyVerify(key1)

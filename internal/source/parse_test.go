@@ -301,3 +301,34 @@ func TestParseDumpSanitizesUntrustedMetadataURLsAndLengths(t *testing.T) {
 		t.Fatalf("streams = %+v", r.Streams)
 	}
 }
+
+func TestParseDumpClipsHeaderValuesAndLabels(t *testing.T) {
+	longNote := "自定义\n清晰度" + strings.Repeat("x", 100)
+	header := "UA\r\nInjected: yes\x00" + strings.Repeat("a", 2000)
+	data, err := json.Marshal(map[string]any{
+		"_type": "video", "id": "clip1", "title": "t",
+		"formats": []map[string]any{{
+			"url": "https://cdn.example/v.mp4", "format_id": "id",
+			"format_note": longNote, "vcodec": "avc1.4d401f\nX", "acodec": "mp4a.40.2",
+			"protocol": "https", "http_headers": map[string]string{"User-Agent": header},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := ParseDump(data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := r.Streams[0]
+	if strings.ContainsAny(s.Quality, "\n\r") || len([]rune(s.Quality)) > maxSourceQuality {
+		t.Fatalf("quality not sanitized: %q", s.Quality)
+	}
+	if strings.Contains(s.VideoCodec, "\n") || len(s.VideoCodec) > maxSourceCodec {
+		t.Fatalf("codec not sanitized: %q", s.VideoCodec)
+	}
+	ua := s.Headers["User-Agent"]
+	if strings.ContainsAny(ua, "\r\n\x00") || len(ua) > maxSourceHeaderValue || !strings.HasPrefix(ua, "UAInjected: yes") {
+		t.Fatalf("header not sanitized: %q", ua)
+	}
+}

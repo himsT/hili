@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strconv"
 	"testing"
@@ -106,6 +107,27 @@ func TestCommentThreadsAndLikes(t *testing.T) {
 	liked, count, err = a.ToggleCommentLike(ctx, authorID, authorProfile, reply.ID, "127.0.0.1")
 	if err != nil || liked || count != 0 {
 		t.Fatalf("unlike: liked=%v count=%d err=%v", liked, count, err)
+	}
+
+	// Another profile cannot delete this comment, and content on a private
+	// video cannot be liked or reported.
+	if err := a.DeleteComment(ctx, replierID, replierProfile, top.ID, "127.0.0.1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-profile comment delete = %v", err)
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE videos SET visibility = 'private' WHERE id = $1`, post.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.ToggleCommentLike(ctx, replierID, replierProfile, top.ID, "127.0.0.1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("like on private video comment = %v", err)
+	}
+	if err := a.CreateReport(ctx, replierID, replierProfile, "comment", top.ID, "spam", "127.0.0.1"); err == nil {
+		t.Fatal("report on private video comment accepted")
+	}
+	if err := a.CreateReport(ctx, replierID, replierProfile, "video", post.ID, "spam", "127.0.0.1"); err == nil {
+		t.Fatal("report on private video accepted")
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE videos SET visibility = 'public' WHERE id = $1`, post.ID); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := a.DeleteComment(ctx, authorID, authorProfile, top.ID, "127.0.0.1"); err != nil {

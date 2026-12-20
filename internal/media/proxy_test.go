@@ -104,3 +104,12 @@ func TestSafeMediaContentTypeOnlyAllowsMedia(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeHeaderValueStripsControlCharsAndCapsLength(t *testing.T) {
+	in := map[string]string{"User-Agent": "UA\r\nX: y\x00" + strings.Repeat("a", 2000)}
+	out := safeHeaders(in)
+	got := out["User-Agent"]
+	if strings.ContainsAny(got, "\r\n\x00") || len([]rune(got)) > 1024 || !strings.HasPrefix(got, "UAX: y") {
+		t.Fatalf("header not sanitized: %q", got)
+	}
+}

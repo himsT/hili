@@ -49,8 +49,9 @@ func (a *App) UserSpace(ctx context.Context, uid int64) (*UserSpace, error) {
 	if len(settings) == 0 {
 		settings = []byte("{}")
 	}
-	out.User.SpaceSettings = settings
-	out.HasCustomSpace = hasSpaceCSS(settings)
+	clean := sanitizeSpaceSettings(settings)
+	out.User.SpaceSettings = clean
+	out.HasCustomSpace = hasSpaceCSS(clean)
 	if !out.HasCustomSpace {
 		var template map[string]any
 		if err := a.SiteSetting(ctx, "default_profile_template", &template); err == nil {
@@ -148,7 +149,36 @@ type SpaceInput struct {
 }
 
 var backgroundPattern = regexp.MustCompile(
-	`^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,% /]+\)|hsla?\([0-9.,% /]+\)|https?://[^\s"'()]+)$`)
+	`^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,% /]+\)|hsla?\([0-9.,% /]+\)|https?://[^\s"'()\\{};]+)$`)
+
+// sanitizeSpaceSettings drops unknown keys and invalid legacy values before
+// they reach the public space API, the editor, or the sandbox frame.
+func sanitizeSpaceSettings(raw []byte) json.RawMessage {
+	clean := map[string]any{}
+	var stored map[string]any
+	if len(raw) > 0 && json.Unmarshal(raw, &stored) == nil {
+		for _, key := range []string{"upper_bg", "lower_bg", "overall_bg"} {
+			value, ok := stored[key].(string)
+			if !ok {
+				continue
+			}
+			value = strings.TrimSpace(value)
+			if value != "" && len(value) <= 500 && backgroundPattern.MatchString(value) {
+				clean[key] = value
+			}
+		}
+		if value, ok := stored["custom_css"].(string); ok {
+			if css, err := SanitizeSpaceCSS(value); err == nil && css != "" {
+				clean["custom_css"] = css
+			}
+		}
+	}
+	encoded, err := json.Marshal(clean)
+	if err != nil {
+		return json.RawMessage(`{}`)
+	}
+	return encoded
+}
 
 // SanitizeSpaceCSS keeps custom space styles inside a style element. The page
 // is served with a CSP that forbids scripts, and the iframe is sandboxed, so
@@ -203,7 +233,7 @@ func (a *App) UpdateSpace(ctx context.Context, accountID int64, profileID uuid.U
 	}
 	merged := map[string]any{}
 	if len(current) > 0 {
-		_ = json.Unmarshal(current, &merged)
+		_ = json.Unmarshal(sanitizeSpaceSettings(current), &merged)
 	}
 	if in.SpaceSettings != nil {
 		for key, value := range in.SpaceSettings {

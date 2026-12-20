@@ -80,7 +80,7 @@ func (a *App) storeToken(ctx context.Context, accountID int64, purpose, email st
 	_, _ = a.q(ctx).Exec(ctx,
 		`DELETE FROM account_tokens
 		 WHERE account_id = $1 AND purpose = $2
-		   AND (expires_at < now() OR used_at < now() - interval '1 day')`,
+		   AND (used_at IS NULL OR expires_at < now() OR used_at < now() - interval '1 day')`,
 		accountID, purpose)
 	_, err = a.q(ctx).Exec(ctx,
 		`INSERT INTO account_tokens (account_id, purpose, token_hash, email, expires_at)
@@ -209,7 +209,9 @@ func (a *App) ForgotPassword(ctx context.Context, email string, ip string) error
 	subject := a.siteLabel(ctx) + " 重置密码"
 	text := fmt.Sprintf("打开下面的链接重置密码，30 分钟内有效：\n\n%s\n\n如果这不是你本人操作，忽略这封邮件，原密码不会改变。\n", link)
 	if err := a.sendMail(ctx, *storedEmail, subject, text); err != nil {
-		return err
+		log.Printf("send password reset email: %v", err)
+		_, _ = a.DB.App.Exec(ctx, `DELETE FROM account_tokens WHERE token_hash = $1`, tokenHash(raw))
+		return nil
 	}
 	if profileID, err := a.defaultProfileID(ctx, accountID); err == nil {
 		_ = a.logScoped(ctx, accountID, profileID, "account.password_reset_request", "account", accountID,
@@ -225,6 +227,22 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 	}
 	if err := auth.ValidPassword(newPassword); err != nil {
 		return Invalid(err.Error())
+	}
+	// Cheap token/account check before the 64 MiB argon2 hash so random or
+	// disabled-account attempts cannot amplify CPU cost.
+	var enabled bool
+	err := a.DB.App.QueryRow(ctx,
+		`SELECT a.disabled_at IS NULL
+		 FROM account_tokens t
+		 JOIN accounts a ON a.id = t.account_id
+		 WHERE t.token_hash = $1 AND t.purpose = $2
+		   AND t.used_at IS NULL AND t.expires_at > now()`,
+		tokenHash(rawToken), tokenPurposeResetPassword).Scan(&enabled)
+	if isNoRows(err) || (err == nil && !enabled) {
+		return InvalidCode("invalid_token", "重置链接无效或已过期")
+	}
+	if err != nil {
+		return err
 	}
 	hash, err := auth.HashPassword(newPassword)
 	if err != nil {
@@ -255,14 +273,20 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword, ip strin
 	if err := database.SetScope(ctx, tx, accountID, profileID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx,
+	var updatedID int64
+	err = tx.QueryRow(ctx,
 		`UPDATE accounts
 		 SET password_hash = $1, token_version = token_version + 1,
 		     apikey_hash = NULL, apikey2_hash = NULL,
 		     apikey_note = NULL, apikey2_note = NULL,
 		     apikey_created_at = NULL, apikey2_created_at = NULL,
 		     updated_at = now()
-		 WHERE id = $2 AND disabled_at IS NULL`, hash, accountID); err != nil {
+		 WHERE id = $2 AND disabled_at IS NULL
+		 RETURNING id`, hash, accountID).Scan(&updatedID)
+	if isNoRows(err) {
+		return InvalidCode("invalid_token", "重置链接无效或已过期")
+	}
+	if err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx,

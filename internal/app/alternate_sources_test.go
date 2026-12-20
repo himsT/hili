@@ -74,6 +74,39 @@ func TestAlternateSources(t *testing.T) {
 	if _, err := a.AddAlternateSource(ctx, accountID, uid+1000, profileID, video.ID, "https://two.example/v", "127.0.0.1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("non-owner add = %v", err)
 	}
+	// A platform name containing LIKE wildcards must not delete streams from
+	// other alternate sources.
+	resolver.mu.Lock()
+	resolver.result = &source.Result{
+		Platform: "two", VideoID: "alt2" + suffix, SourceURL: "https://two.example/v2",
+		Title: "备用2", DurationSeconds: 60,
+		Streams: []source.Stream{{Quality: "360p", Mode: "direct", URL: "https://two.example/360.mp4"}},
+	}
+	resolver.mu.Unlock()
+	if _, err := a.AddAlternateSource(ctx, accountID, uid, profileID, video.ID, "https://two.example/v2", "127.0.0.1"); err != nil {
+		t.Fatalf("add second alternate: %v", err)
+	}
+	resolver.mu.Lock()
+	resolver.result = &source.Result{
+		Platform: "%", VideoID: "wild" + suffix, SourceURL: "https://wild.example/v",
+		Title: "通配符", DurationSeconds: 60,
+		Streams: []source.Stream{{Quality: "144p", Mode: "direct", URL: "https://wild.example/144.mp4"}},
+	}
+	resolver.mu.Unlock()
+	wild, err := a.AddAlternateSource(ctx, accountID, uid, profileID, video.ID, "https://wild.example/v", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("add wildcard alternate: %v", err)
+	}
+	if err := a.DeleteAlternateSource(ctx, accountID, uid, profileID, video.ID, wild.ID, "127.0.0.1"); err != nil {
+		t.Fatalf("delete wildcard alternate: %v", err)
+	}
+	if _, err := a.StreamSource(ctx, video.ID, "two-360p", "video"); err != nil {
+		t.Fatalf("wildcard delete removed other alternate stream: %v", err)
+	}
+	if _, err := a.StreamSource(ctx, video.ID, "%-144p", "video"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("wildcard alternate stream survived: %v", err)
+	}
+
 	if err := a.DeleteAlternateSource(ctx, accountID, uid, profileID, video.ID, alt.ID, "127.0.0.1"); err != nil {
 		t.Fatalf("delete: %v", err)
 	}

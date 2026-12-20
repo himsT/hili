@@ -2,6 +2,23 @@
 
 记录每一轮真正查过的东西，不写口号。状态分为“已修”“待办”“接受的风险”。
 
+## 第二轮安全专项
+
+- **日志可被控制字符/请求 ID 注入。** `URL.Path` 百分号解码后的换行会直接写进访问日志，`X-Request-Id` 原样回显/写日志。`safeLogPath` 现在把控制字符替换为 `?` 并限制长度，`safeRequestID` 只接受 1–64 位字母数字和 `.` `_` `-`，否则生成 UUID；`TestRequestIDAndAccessLogSanitizeControlChars` 覆盖 `/boom%0Aforged` 和恶意请求 ID。
+- **审计日志 IP 直接 `::inet` 转换会让异常转发值拖垮业务事务。** 新增 `normalizeAuditIP`，`LogTx`/`LogAdmin`/建站/后台设置统一校验 IP，非法值写 NULL；`TestNormalizeAuditIP` 覆盖。
+- **`bind` 允许 JSON 尾随第二个值或垃圾。** 解码第一个值后继续检查必须 EOF，否则 400 `invalid_body`；`TestBindRejectsTrailingJSONValues` 覆盖。
+- **密码重置/建站存在 argon2 CPU 放大和令牌生命周期问题。** `ResetPassword` 先便宜检查令牌及账号启用状态再哈希，事务内消费令牌并检查账号 UPDATE 返回行；禁用账号尝试不消耗令牌；`storeToken` 签发新令牌时作废旧未用令牌；`ForgotPassword` 发信失败只记日志、清理该令牌并统一返回成功；`CompleteSetup` 先查建站状态，已完成站点直接 409 不哈希。`TestEmailVerificationAndPasswordReset` 覆盖重发作废旧令牌、SMTP 失败无残留令牌、禁用账号拒绝且重启用后令牌仍有效；e2e 覆盖重复 setup 409。
+- **高成本接口和外部源接口缺少限流，源缓存可无限增长。** API Key 签发/备用源解析/正文预览补账号限流，源评论/源弹幕补 IP 60/分钟，账号 API 补 120/分钟/账号；`sourceCache` 严格上限 256 并按最早过期淘汰；错账号提交解析 token 返回 forbidden 且不消耗原 token。新增 `TestSourceCacheIsStrictlyBounded`、`TestParseCacheWrongAccountDoesNotConsumeToken`，既有 `accountRateLimit` 单测覆盖限额隔离。
+- **评论删除只靠 RLS，点赞/举报可对非公开稿件评论操作。** `DeleteComment` 增加显式 `profile_id`；`ToggleCommentLike` 和举报视频/评论/弹幕都要求所属稿件公开、未删除且已过发布时间；`TestCommentThreadsAndLikes` 覆盖跨画像删除 404、私有稿件评论无法点赞和举报。
+- **旧空间设置和外部元数据 URL 可能绕过新校验。** 新增 `sanitizeSpaceSettings` 在账号扫描、空间 API、空间更新合并前清洗，丢弃未知键、非法背景和非法 CSS；背景正则收紧禁止 `;` `{}` 反斜杠；`backgroundStyle` 前端再校验；OG image 和 `PublicVideo` 的 cover/source_cover、备用源 URL 统一走 `SafeExternalURL`。`TestSanitizeSpaceSettingsDropsInvalidLegacyValues` 与 `spaceThemes.test.ts` 覆盖。
+- **HLS 签名存在分隔符歧义和超大 payload/清单边界。** 签名改为每个字段长度前缀编码，避免清晰度或 URL 含 `|` 造成碰撞；限制 payload 4096 字节/签名 128 字符，清单读取最多 4MB 且超限拒绝，无法解析为允许 http(s) 且不超长的 URI 从清单移除，避免原生 HLS 播放器绕过代理直连源地址。旧签名链接失效，由新清单重新签发。新增 HLS 单测覆盖碰撞、超长 payload 和非法 URI 清理。
+- **外部源元数据字段缺少长度/控制字符边界，网络特殊段有遗漏。** yt-dlp 清晰度标签、codec、B 站 init/index range、HTTP 头值统一裁剪并去掉控制字符；`ResolveBilibiliWithCookie` 入口校验 B 站域名；B 站弹幕时间拒绝 NaN/Inf/超过 24h；`netguard` 增补 `fec0::/10`、`2001:20::/28`、`3fff::/20`。对应 `source`/`netguard`/`media` 单测通过。
+- **配置/响应头默认不够严。** `config.Validate` 校验 CORS origin 形态、release 非空 `base_url`、Token TTL 与解析超时/并发范围；HTTPS/TLS 请求补 HSTS 和 `X-Permitted-Cross-Domain-Policies: none`；`TestConfigSecurityDefaults` 和 `TestSecurityHeadersAddsHSTSOnlyForHTTPS` 覆盖。
+- **其它越权/异常输入边界。** JWT 超过 4096 字符拒绝；argon2 PHC 参数读取校验范围；超长 API Key 直接拒绝；管理员封禁同时撤销账号会话；备用源删除的 `LIKE` 模式转义通配符（平台名 `%` 不会误删其他源流）；解析失败 host 小写并限长。对应 auth/app 单测和 `TestAlternateSources` 通过。
+- **CSRF/内容类型与既有基线复核。** 所有写接口仅收 `application/json`（含参数和 `+json`）、限制 64KB、拒绝未知字段与尾随 JSON；无 Cookie 会话取消传统 CSRF，但保留 JSON 头作为纵深防御。CSP、Markdown 过滤、空间 iframe sandbox、媒体 MIME 白名单、SSRF netguard/yt-dlp guardProxy、日志脱敏、HLS 签名、API Key 只显示一次等原有测试全部回归通过。
+
+第二轮验证：`gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖）通过；前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建、全量 `vitest run --maxWorkers=2`（34 文件 126 项）通过；Chrome 安全脚本（415 内容类型拒绝、伪造 XFF 无法绕过第 4 次 429、重置链接日志无 token、退出后旧令牌 401、无页面错误）和速度/设置/移动端回归全部通过；curl 验证恶意请求 ID 生成 UUID、`%0A` 路径日志单行、尾随 JSON 返回 400；本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。残余风险：忘记密码同步发信耗时仍可能受邮件服务器影响；API Key 管理不要求再次输密码；旧 HLS 签名链接失效；单实例内存限流。
+
 ## 这一轮修掉
 
 - **（安全）Gin 默认信任任意反向代理头，攻击者伪造 `X-Forwarded-For` 可绕过登录/公开接口/API Key 失败限流并污染审计与会话 IP。** 新增 `server.trusted_proxies` / `HILI_TRUSTED_PROXIES` 配置，默认 `SetTrustedProxies(nil)` 完全不信任转发头，仅显式配置的 IP/CIDR 才解析 `X-Forwarded-For`/`X-Real-IP`；非法配置启动时记录日志并安全回退为空；`config.Validate` 同时校验 `base_url` 必须为无凭据/查询/片段的 http(s) URL，并禁止 `release` 模式使用会把重置/验证链接写进日志的 `mail.mode=log`。`config_test.go` 覆盖配置/env 校验；`security_http_test.go` 覆盖伪造头无效、受信代理生效以及伪造不同 XFF 仍触发同一 IP 限流 429。

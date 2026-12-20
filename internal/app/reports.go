@@ -46,17 +46,24 @@ func (a *App) CreateReport(ctx context.Context, accountID int64, profileID uuid.
 	switch targetType {
 	case "video":
 		err = tx.QueryRow(ctx,
-			`SELECT true FROM videos WHERE id = $1 AND deleted_at IS NULL AND visibility = 'public'`,
+			`SELECT true FROM videos
+			 WHERE id = $1 AND deleted_at IS NULL AND visibility = 'public'
+			   AND (publish_at IS NULL OR publish_at <= now())`,
 			targetID).Scan(&exists)
 	case "comment":
 		err = tx.QueryRow(ctx,
-			`SELECT true FROM profile_comments WHERE id = $1 AND deleted_at IS NULL`,
+			`SELECT true FROM profile_comments c
+			 JOIN videos v ON v.id = c.video_id
+			 WHERE c.id = $1 AND c.deleted_at IS NULL
+			   AND v.deleted_at IS NULL AND v.visibility = 'public'
+			   AND (v.publish_at IS NULL OR v.publish_at <= now())`,
 			targetID).Scan(&exists)
 	case "danmaku":
 		err = tx.QueryRow(ctx,
 			`SELECT true FROM danmaku d
 			 JOIN videos v ON v.id = d.video_id
-			 WHERE d.id = $1 AND v.deleted_at IS NULL`, targetID).Scan(&exists)
+			 WHERE d.id = $1 AND v.deleted_at IS NULL AND v.visibility = 'public'
+			   AND (v.publish_at IS NULL OR v.publish_at <= now())`, targetID).Scan(&exists)
 	case "user":
 		err = tx.QueryRow(ctx, `SELECT true FROM accounts WHERE uid = $1`, targetID).Scan(&exists)
 	}

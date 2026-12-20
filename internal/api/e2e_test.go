@@ -141,6 +141,16 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	formSetup.Body.Close()
 
+	dupSetup := send(http.MethodPost, "/api/setup", "", map[string]string{
+		"site_name": "dup", "admin_username": "dupadmin",
+		"admin_password": "duplicate-setup-password", "admin_email": "",
+	})
+	if dupSetup.StatusCode != http.StatusConflict {
+		body, _ := io.ReadAll(dupSetup.Body)
+		t.Fatalf("setup after completion = %d %s", dupSetup.StatusCode, body)
+	}
+	dupSetup.Body.Close()
+
 	res = get("/api/site", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("site = %d", res.StatusCode)

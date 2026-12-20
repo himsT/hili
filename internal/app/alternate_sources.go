@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"hili/internal/source"
 )
 
 type AlternateSource struct {
@@ -153,6 +155,7 @@ func (a *App) ListAlternateSources(ctx context.Context, videoID int64) ([]Altern
 		if err := rows.Scan(&item.ID, &item.Platform, &item.VideoID, &item.SourceURL, &item.SourceData); err != nil {
 			return nil, err
 		}
+		item.SourceURL = source.SafeExternalURL(item.SourceURL)
 		out = append(out, item)
 	}
 	return out, rows.Err()
@@ -188,8 +191,8 @@ func (a *App) DeleteAlternateSource(ctx context.Context, accountID, uid int64, p
 	}
 	if platform != "" {
 		if _, err := tx.Exec(ctx,
-			`DELETE FROM video_streams WHERE video_id = $1 AND quality_label LIKE $2`,
-			videoID, platform+"-%"); err != nil {
+			`DELETE FROM video_streams WHERE video_id = $1 AND quality_label LIKE $2 ESCAPE '\'`,
+			videoID, escapeLike(platform)+"-%"); err != nil {
 			return err
 		}
 	}

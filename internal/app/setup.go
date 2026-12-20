@@ -43,6 +43,13 @@ func (a *App) SetupRequired(ctx context.Context) (bool, error) {
 // site name. It is the only write path that does not require a logged-in user,
 // so it locks the accounts table and refuses to run twice.
 func (a *App) CompleteSetup(ctx context.Context, in SetupInput, ip, userAgent string) (*Session, error) {
+	required, err := a.SetupRequired(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !required {
+		return nil, ErrSetupDone
+	}
 	in.SiteName = strings.TrimSpace(in.SiteName)
 	in.AdminUsername = strings.TrimSpace(in.AdminUsername)
 	in.AdminEmail = strings.TrimSpace(in.AdminEmail)
@@ -115,7 +122,7 @@ func (a *App) CompleteSetup(ctx context.Context, in SetupInput, ip, userAgent st
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO audit_logs (profile_id, account_id, action, target_type, target_id, detail, ip_address)
 		 VALUES ($1, $2, 'setup.complete', 'account', $2, $3, NULLIF($4, '')::inet)`,
-		profileID, accountID, string(detail), ip); err != nil {
+		profileID, accountID, string(detail), normalizeAuditIP(ip)); err != nil {
 		return nil, err
 	}
 

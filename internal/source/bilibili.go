@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -62,6 +63,9 @@ func newBiliClient(disableCompression bool) *http.Client {
 }
 
 func ResolveBilibiliWithCookie(ctx context.Context, rawURL, cookie string) (*Result, error) {
+	if !isBilibiliURL(rawURL) {
+		return nil, ErrUnsafeURL
+	}
 	client := newBiliClient(true)
 
 	bv := bvPattern.FindString(rawURL)
@@ -364,17 +368,17 @@ func biliStreams(play *biliPlay) ([]Stream, error) {
 			Height:     v.Height,
 			Width:      v.Width,
 			Bandwidth:  v.Bandwidth,
-			VideoCodec: v.Codecs,
+			VideoCodec: cleanSourceToken(v.Codecs, maxSourceCodec),
 			MimeType:   "video/mp4",
-			InitRange:  v.SegmentBase.Initialization,
-			IndexRange: v.SegmentBase.IndexRange,
+			InitRange:  cleanSourceToken(v.SegmentBase.Initialization, maxSourceRange),
+			IndexRange: cleanSourceToken(v.SegmentBase.IndexRange, maxSourceRange),
 		}
 		if bestAudio != nil && bestAudioURL != "" {
 			stream.AudioURL = bestAudioURL
 			stream.AudioHeaders = headers
-			stream.AudioCodec = bestAudio.Codecs
-			stream.AudioInitRange = bestAudio.SegmentBase.Initialization
-			stream.AudioIndexRange = bestAudio.SegmentBase.IndexRange
+			stream.AudioCodec = cleanSourceToken(bestAudio.Codecs, maxSourceCodec)
+			stream.AudioInitRange = cleanSourceToken(bestAudio.SegmentBase.Initialization, maxSourceRange)
+			stream.AudioIndexRange = cleanSourceToken(bestAudio.SegmentBase.IndexRange, maxSourceRange)
 		}
 		out = append(out, stream)
 	}
@@ -589,7 +593,7 @@ func parseBiliDanmaku(data []byte) ([]BiliDanmaku, error) {
 			continue
 		}
 		seconds, err := strconv.ParseFloat(parts[0], 64)
-		if err != nil || seconds < 0 {
+		if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 || seconds > 86400 {
 			continue
 		}
 		modeNum, _ := strconv.Atoi(parts[1])

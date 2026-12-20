@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -39,5 +40,12 @@ func TestTokenExpired(t *testing.T) {
 	}
 	if _, err := ParseToken(secret, raw); err == nil {
 		t.Fatal("expired token accepted")
+	}
+}
+
+func TestTokenOversizedRejected(t *testing.T) {
+	secret := "a-secret-long-enough-for-hs256-signing"
+	if _, err := ParseToken(secret, "a"+strings.Repeat("b", 5000)); err == nil {
+		t.Fatal("oversized token accepted")
 	}
 }

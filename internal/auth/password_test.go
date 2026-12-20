@@ -87,3 +87,16 @@ func TestValidEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyRejectsExtremeHashParameters(t *testing.T) {
+	for _, hash := range []string{
+		"$argon2id$v=19$m=999999999,t=3,p=2$c2FsdHNhbHQ$x",
+		"$argon2id$v=19$m=65536,t=99,p=2$c2FsdHNhbHQ$x",
+		"$argon2id$v=19$m=65536,t=3,p=99$c2FsdHNhbHQ$x",
+		"$argon2id$v=19$m=64,t=3,p=2$c2FsdHNhbHQxc2FsdA$YWJjZGVmZ2hpamtsbW5vcA",
+	} {
+		if _, err := VerifyPassword("x", hash); err == nil {
+			t.Errorf("extreme hash accepted: %s", hash)
+		}
+	}
+}

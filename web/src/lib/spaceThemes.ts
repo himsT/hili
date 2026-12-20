@@ -19,7 +19,7 @@ export const SPACE_THEMES: SpaceTheme[] = [
 ];
 
 const SPACE_BACKGROUND_PATTERN =
-  /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,% /]+\)|hsla?\([0-9.,% /]+\)|https?:\/\/[^\s"'()]+)$/;
+  /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,% /]+\)|hsla?\([0-9.,% /]+\)|https?:\/\/[^\s"'()\\{};]+)$/;
 
 export function isValidSpaceBackground(value: string): boolean {
   const trimmed = value.trim();
@@ -57,6 +57,7 @@ export function normalizePickerColor(value: string): string {
 export function backgroundStyle(value: unknown): CSSProperties | undefined {
   if (typeof value !== "string" || value.trim() === "") return undefined;
   const v = value.trim();
+  if (!isValidSpaceBackground(v)) return undefined;
   if (v.startsWith("http://") || v.startsWith("https://")) {
     return {
       backgroundImage: `url("${v.replace(/"/g, "%22")}")`,

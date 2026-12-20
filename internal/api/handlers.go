@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"strconv"
@@ -33,6 +34,11 @@ func bind(c *gin.Context, dst any) bool {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		fail(c, http.StatusBadRequest, "invalid_body", "请求内容不是有效的 JSON")
+		return false
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		fail(c, http.StatusBadRequest, "invalid_body", "请求只能包含一个 JSON 值")
 		return false
 	}
 	return true

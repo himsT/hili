@@ -76,6 +76,10 @@ const (
 	maxSourceBio         = 500
 	maxSourceID          = 200
 	maxSourcePlatform    = 64
+	maxSourceQuality     = 40
+	maxSourceCodec       = 64
+	maxSourceRange       = 64
+	maxSourceHeaderValue = 1024
 )
 
 // SafeExternalURL keeps only absolute http/https links without embedded
@@ -94,6 +98,20 @@ func SafeExternalURL(raw string) string {
 		return ""
 	}
 	return raw
+}
+
+func cleanSourceToken(value string, max int) string {
+	value = strings.TrimSpace(value)
+	value = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, value)
+	if max <= 0 || len([]rune(value)) <= max {
+		return value
+	}
+	return string([]rune(value)[:max])
 }
 
 func clipSourceText(value string, max int) string {
@@ -316,8 +334,8 @@ func selectStreams(formats []rawFormat) []Stream {
 				Height:       int(number(v.Height)),
 				Width:        int(number(v.Width)),
 				Bandwidth:    bitrate(v.TBR),
-				VideoCodec:   v.VCodec,
-				AudioCodec:   bestAudio.ACodec,
+				VideoCodec:   cleanSourceToken(v.VCodec, maxSourceCodec),
+				AudioCodec:   cleanSourceToken(bestAudio.ACodec, maxSourceCodec),
 				MimeType:     mimeFor(v.Ext),
 			})
 		}
@@ -340,8 +358,8 @@ func selectStreams(formats []rawFormat) []Stream {
 				Height:     int(number(m.Height)),
 				Width:      int(number(m.Width)),
 				Bandwidth:  bitrate(m.TBR),
-				VideoCodec: m.VCodec,
-				AudioCodec: m.ACodec,
+				VideoCodec: cleanSourceToken(m.VCodec, maxSourceCodec),
+				AudioCodec: cleanSourceToken(m.ACodec, maxSourceCodec),
 				MimeType:   mimeFor(m.Ext),
 			})
 		}
@@ -364,8 +382,8 @@ func selectStreams(formats []rawFormat) []Stream {
 				Height:     int(number(h.Height)),
 				Width:      int(number(h.Width)),
 				Bandwidth:  bitrate(h.TBR),
-				VideoCodec: h.VCodec,
-				AudioCodec: h.ACodec,
+				VideoCodec: cleanSourceToken(h.VCodec, maxSourceCodec),
+				AudioCodec: cleanSourceToken(h.ACodec, maxSourceCodec),
 				MimeType:   "application/vnd.apple.mpegurl",
 			})
 		}
@@ -539,10 +557,10 @@ func qualityLabel(f rawFormat) string {
 	if f.Height != nil && *f.Height > 0 {
 		return strconv.Itoa(int(*f.Height)) + "p"
 	}
-	if note := strings.TrimSpace(f.FormatNote); note != "" {
+	if note := cleanSourceToken(f.FormatNote, maxSourceQuality); note != "" {
 		return note
 	}
-	if id := strings.TrimSpace(f.FormatID); id != "" {
+	if id := cleanSourceToken(f.FormatID, maxSourceQuality); id != "" {
 		return id
 	}
 	return "auto"
@@ -561,8 +579,10 @@ func safeHeaders(in map[string]string) map[string]string {
 	}
 	out := make(map[string]string, len(in))
 	for k, v := range in {
-		if canonical, ok := allowed[strings.ToLower(k)]; ok && v != "" {
-			out[canonical] = v
+		if canonical, ok := allowed[strings.ToLower(k)]; ok {
+			if v = cleanSourceToken(v, maxSourceHeaderValue); v != "" {
+				out[canonical] = v
+			}
 		}
 	}
 	if len(out) == 0 {

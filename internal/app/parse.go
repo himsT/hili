@@ -69,10 +69,10 @@ func (c *parseCache) take(accountID int64, token string) (*source.Result, error)
 	if !ok {
 		return nil, Invalid("解析结果已过期，请重新解析")
 	}
-	delete(c.entries, token)
 	if entry.accountID != accountID {
 		return nil, ErrForbidden
 	}
+	delete(c.entries, token)
 	if time.Now().After(entry.expiresAt) {
 		return nil, Invalid("解析结果已过期，请重新解析")
 	}

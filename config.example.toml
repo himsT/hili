@@ -7,7 +7,8 @@
 [server]
 host = "0.0.0.0"
 port = 8080
-# Public origin, used for absolute URLs in feeds and emails.
+# Public origin, used for absolute URLs in feeds and emails. Required in
+# release mode; no path, query, fragment or credentials.
 base_url = "http://localhost:8080"
 # "debug" prints route logs; "release" is for deployments.
 mode = "debug"
@@ -26,7 +27,8 @@ max_conns = 20
 [auth]
 # Generate with: openssl rand -base64 48
 jwt_secret = "replace-this-with-a-long-random-string"
-# Access token lifetime. Clients store one token per account for fast switching.
+# Access token lifetime (1-8760 hours). Clients store one token per account
+# for fast switching.
 token_ttl_hours = 168
 
 [parsing]
@@ -45,6 +47,7 @@ bin_dir = "./data/bin"
 # bilibili_cookie = "SESSDATA=..."
 
 [http]
+# Exact http(s) origins (scheme + host + optional port), no path or wildcard.
 # Comma separated in env: HILI_CORS_ORIGINS
 cors_origins = ["http://localhost:5173"]
 # Public API requests per IP per minute. Account API calls are not limited here.

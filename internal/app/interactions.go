@@ -556,7 +556,12 @@ func (a *App) ToggleCommentLike(ctx context.Context, accountID int64, profileID 
 
 	var videoID int64
 	err = tx.QueryRow(ctx,
-		`SELECT video_id FROM profile_comments WHERE id = $1 AND deleted_at IS NULL`, commentID).Scan(&videoID)
+		`SELECT c.video_id
+		 FROM profile_comments c
+		 JOIN videos v ON v.id = c.video_id
+		 WHERE c.id = $1 AND c.deleted_at IS NULL
+		   AND v.deleted_at IS NULL AND v.visibility = 'public'
+		   AND (v.publish_at IS NULL OR v.publish_at <= now())`, commentID).Scan(&videoID)
 	if isNoRows(err) {
 		return false, 0, ErrNotFound
 	}
@@ -608,8 +613,8 @@ func (a *App) DeleteComment(ctx context.Context, accountID int64, profileID uuid
 	var videoID int64
 	var parentID *int64
 	err = tx.QueryRow(ctx,
-		`DELETE FROM profile_comments WHERE id = $1 RETURNING video_id, parent_id`,
-		commentID).Scan(&videoID, &parentID)
+		`DELETE FROM profile_comments WHERE id = $1 AND profile_id = $2 RETURNING video_id, parent_id`,
+		commentID, profileID).Scan(&videoID, &parentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}

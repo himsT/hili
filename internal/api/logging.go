@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"os"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // applyTrustedProxies configures Gin to trust only explicitly listed reverse
@@ -25,10 +27,34 @@ func safeLogPath(path string) string {
 	if path == "" {
 		return "/"
 	}
-	if len(path) > 512 {
-		return path[:512] + "..."
+	// URL.Path is percent-decoded by net/http. Keep access logs on one line and
+	// prevent decoded control characters from forging extra log entries.
+	path = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			return '?'
+		}
+		return r
+	}, path)
+	runes := []rune(path)
+	if len(runes) > 512 {
+		return string(runes[:512]) + "..."
 	}
 	return path
+}
+
+func safeRequestID(raw string) string {
+	if len(raw) < 1 || len(raw) > 64 {
+		return uuid.NewString()
+	}
+	for i := 0; i < len(raw); i++ {
+		ch := raw[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '-' {
+			continue
+		}
+		return uuid.NewString()
+	}
+	return raw
 }
 
 // accessLog is deliberately query-string free: email verification/reset links

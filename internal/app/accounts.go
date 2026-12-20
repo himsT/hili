@@ -79,7 +79,7 @@ func scanAccount(row pgx.Row) (*Account, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.SpaceSettings = spaceSettings
+	a.SpaceSettings = sanitizeSpaceSettings(spaceSettings)
 	return &a, nil
 }
 

@@ -98,7 +98,17 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	if err := a.SendVerificationEmail(ctx, accountID, "127.0.0.1"); err != nil {
 		t.Fatalf("send verification: %v", err)
 	}
+	oldVerifyToken := mailer.lastToken(t, "/verify-email")
+	if err := a.SendVerificationEmail(ctx, accountID, "127.0.0.1"); err != nil {
+		t.Fatalf("resend verification: %v", err)
+	}
 	verifyToken := mailer.lastToken(t, "/verify-email")
+	if oldVerifyToken == verifyToken {
+		t.Fatal("resend reused the same verification token")
+	}
+	if err := a.VerifyEmail(ctx, oldVerifyToken, "127.0.0.1"); err == nil {
+		t.Fatal("old verification token survived resend")
+	}
 	if err := a.VerifyEmail(ctx, verifyToken, "127.0.0.1"); err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -196,5 +206,61 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	}
 	if updated.Email == nil || *updated.Email != "new-"+email || updated.EmailVerifiedAt != nil {
 		t.Fatalf("updated account = %+v", updated)
+	}
+
+	// Issuing a new reset token retires the previous unused one.
+	if err := a.ForgotPassword(ctx, "new-"+email, "127.0.0.1"); err != nil {
+		t.Fatalf("forgot first: %v", err)
+	}
+	oldResetToken := mailer.lastToken(t, "/reset-password")
+	if err := a.ForgotPassword(ctx, "new-"+email, "127.0.0.1"); err != nil {
+		t.Fatalf("forgot second: %v", err)
+	}
+	newResetToken := mailer.lastToken(t, "/reset-password")
+	if oldResetToken == newResetToken {
+		t.Fatal("reset resend reused token")
+	}
+	if err := a.ResetPassword(ctx, oldResetToken, "retired-token-password-123", "127.0.0.1"); err == nil {
+		t.Fatal("retired reset token accepted")
+	}
+	if err := a.ResetPassword(ctx, newResetToken, "final-password-456", "127.0.0.1"); err != nil {
+		t.Fatalf("latest reset token rejected: %v", err)
+	}
+
+	// A configured mail failure must not reveal whether the address exists or
+	// leave a usable token behind.
+	mailer.err = errors.New("smtp unavailable")
+	if err := a.ForgotPassword(ctx, "new-"+email, "127.0.0.1"); err != nil {
+		t.Fatalf("forgot with failing mail returned error: %v", err)
+	}
+	var unusedResets int
+	if err := db.Admin.QueryRow(ctx,
+		`SELECT count(*) FROM account_tokens
+		 WHERE account_id = $1 AND purpose = 'reset_password' AND used_at IS NULL`, accountID).
+		Scan(&unusedResets); err != nil {
+		t.Fatal(err)
+	}
+	if unusedResets != 0 {
+		t.Fatalf("failed mail left %d unused reset tokens", unusedResets)
+	}
+	mailer.err = nil
+
+	// Disabled accounts cannot reset a password, and a rejected attempt must
+	// not consume the token so it still works if the account is re-enabled.
+	if err := a.ForgotPassword(ctx, "new-"+email, "127.0.0.1"); err != nil {
+		t.Fatalf("forgot for disabled test: %v", err)
+	}
+	disabledToken := mailer.lastToken(t, "/reset-password")
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = now() WHERE id = $1`, accountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ResetPassword(ctx, disabledToken, "disabled-account-pass-1", "127.0.0.1"); err == nil {
+		t.Fatal("disabled account password reset accepted")
+	}
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET disabled_at = NULL WHERE id = $1`, accountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ResetPassword(ctx, disabledToken, "disabled-account-pass-1", "127.0.0.1"); err != nil {
+		t.Fatalf("token was consumed by disabled attempt: %v", err)
 	}
 }

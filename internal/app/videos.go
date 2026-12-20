@@ -351,7 +351,11 @@ func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	detail.Video.CoverURL = cover
+	if cover != nil {
+		if clean := source.SafeExternalURL(*cover); clean != "" {
+			detail.Video.CoverURL = &clean
+		}
+	}
 	detail.Video.Description = desc
 	detail.Video.AuthorName = author
 	detail.Video.SourcePlatform = platform
@@ -362,7 +366,11 @@ func (a *App) PublicVideo(ctx context.Context, id int64) (*VideoDetail, error) {
 		}
 	}
 	detail.Video.SourceTitle = sourceTitle
-	detail.Video.SourceCoverURL = sourceCover
+	if sourceCover != nil {
+		if clean := source.SafeExternalURL(*sourceCover); clean != "" {
+			detail.Video.SourceCoverURL = &clean
+		}
+	}
 	detail.Video.SourceDesc = sourceDesc
 	detail.Video.SourceAuthor = sourceAuthor
 	if duration != nil {

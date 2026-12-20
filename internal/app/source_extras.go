@@ -44,18 +44,35 @@ func (a *App) sourceCacheGet(key string) (any, bool) {
 	return entry.value, true
 }
 
+const maxSourceCacheEntries = 256
+
 func (a *App) sourceCacheSet(key string, value any) {
+	now := time.Now()
 	a.sourceMu.Lock()
 	defer a.sourceMu.Unlock()
-	if len(a.sourceCache) > 256 {
-		now := time.Now()
-		for k, v := range a.sourceCache {
-			if now.After(v.expires) {
-				delete(a.sourceCache, k)
+	if _, exists := a.sourceCache[key]; !exists {
+		if len(a.sourceCache) >= maxSourceCacheEntries {
+			for k, v := range a.sourceCache {
+				if now.After(v.expires) {
+					delete(a.sourceCache, k)
+				}
 			}
 		}
+		for len(a.sourceCache) >= maxSourceCacheEntries {
+			var victim string
+			var oldest time.Time
+			for k, v := range a.sourceCache {
+				if victim == "" || v.expires.Before(oldest) {
+					victim, oldest = k, v.expires
+				}
+			}
+			if victim == "" {
+				break
+			}
+			delete(a.sourceCache, victim)
+		}
 	}
-	a.sourceCache[key] = sourceCacheEntry{value: value, expires: time.Now().Add(10 * time.Minute)}
+	a.sourceCache[key] = sourceCacheEntry{value: value, expires: now.Add(10 * time.Minute)}
 }
 
 func (a *App) sourceIDs(ctx context.Context, videoID int64) (aid, cid int64, bilibili bool, err error) {

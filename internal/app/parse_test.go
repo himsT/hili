@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -130,5 +131,21 @@ func TestPublishOverridesValidation(t *testing.T) {
 		if _, err := normalizePublishOverrides(in); err == nil {
 			t.Fatalf("invalid override accepted: %+v", in)
 		}
+	}
+}
+
+func TestParseCacheWrongAccountDoesNotConsumeToken(t *testing.T) {
+	cache := newParseCache()
+	result := &source.Result{Platform: "x", VideoID: "v", Title: "t"}
+	token, _, err := cache.put(1, result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cache.take(2, token); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("wrong account error = %v", err)
+	}
+	got, err := cache.take(1, token)
+	if err != nil || got != result {
+		t.Fatalf("owner take = %#v, %v", got, err)
 	}
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -16,7 +17,10 @@ type ParseFailure struct {
 func (a *App) RecordParseFailure(ctx context.Context, accountID int64, rawURL, code string) error {
 	host := "unknown"
 	if u, err := url.Parse(rawURL); err == nil && u.Hostname() != "" {
-		host = u.Hostname()
+		host = strings.ToLower(u.Hostname())
+		if runes := []rune(host); len(runes) > 253 {
+			host = string(runes[:253])
+		}
 	}
 	if code == "" {
 		code = "parse_failed"

@@ -91,3 +91,47 @@ func TestHLSKeyIsSeparatedFromJWTSecret(t *testing.T) {
 		t.Fatal("HLS signature used the raw JWT secret")
 	}
 }
+
+func TestHLSSignatureFieldsAreUnambiguous(t *testing.T) {
+	secret := "hls-test-secret"
+	a := hlsSignature(secret, 1, "a|video|b", "video", "https://cdn.example/c")
+	b := hlsSignature(secret, 1, "a", "video", "b|video|https://cdn.example/c")
+	if a == b {
+		t.Fatal("delimiter injection produced the same HLS signature")
+	}
+}
+
+func TestVerifyHLSRejectsOversizedPayloadAndSig(t *testing.T) {
+	secret := "hls-test-secret"
+	huge := strings.Repeat("a", maxHLSTargetURL+1)
+	payload := base64.RawURLEncoding.EncodeToString([]byte(huge))
+	sig := hlsSignature(secret, 1, "720p", "video", huge)
+	if _, ok := verifyHLSSignature(secret, 1, "720p", "video", payload, sig); ok {
+		t.Fatal("oversized HLS payload accepted")
+	}
+	shortPayload := base64.RawURLEncoding.EncodeToString([]byte("https://cdn.example/a.ts"))
+	if _, ok := verifyHLSSignature(secret, 1, "720p", "video", shortPayload, strings.Repeat("s", maxHLSPayloadLen+1)); ok {
+		t.Fatal("oversized signature accepted")
+	}
+}
+
+func TestRewriteHLSManifestDropsUnsafeURIs(t *testing.T) {
+	body := []byte(strings.Join([]string{
+		"#EXTM3U",
+		`#EXT-X-KEY:METHOD=AES-128,URI="javascript:alert(1)"`,
+		"data:text/plain,abc",
+		"https://cdn.example/" + strings.Repeat("a", maxHLSTargetURL),
+		"seg.ts",
+	}, "\n"))
+	out := string(rewriteHLSManifest(body, "https://cdn.example/master.m3u8", func(raw string) string {
+		return "SIGNED(" + raw + ")"
+	}))
+	for _, forbidden := range []string{"javascript:", "data:text", strings.Repeat("a", maxHLSTargetURL)} {
+		if strings.Contains(out, forbidden) {
+			t.Fatalf("unsafe URI leaked in manifest: %s", out)
+		}
+	}
+	if !strings.Contains(out, "SIGNED(https://cdn.example/seg.ts)") {
+		t.Fatalf("valid relative segment not signed: %s", out)
+	}
+}

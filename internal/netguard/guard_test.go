@@ -69,3 +69,11 @@ func parseIP(t *testing.T, raw string) net.IP {
 	}
 	return ip
 }
+
+func TestIsBlockedAdditionalReservedIPv6(t *testing.T) {
+	for _, raw := range []string{"fec0::1", "2001:20::1", "3fff::1"} {
+		if !IsBlocked(parseIP(t, raw)) {
+			t.Errorf("%s not blocked", raw)
+		}
+	}
+}

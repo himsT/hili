@@ -73,12 +73,15 @@ func decodeHash(encoded string) (Params, []byte, []byte, error) {
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.Memory, &p.Time, &p.Parallelism); err != nil {
 		return Params{}, nil, nil, ErrInvalidHash
 	}
+	if p.Memory < 1024 || p.Memory > 256*1024 || p.Time < 1 || p.Time > 10 || p.Parallelism < 1 || p.Parallelism > 16 {
+		return Params{}, nil, nil, ErrInvalidHash
+	}
 	salt, err := base64.RawStdEncoding.Strict().DecodeString(parts[4])
-	if err != nil {
+	if err != nil || len(salt) < 8 || len(salt) > 64 {
 		return Params{}, nil, nil, ErrInvalidHash
 	}
 	key, err := base64.RawStdEncoding.Strict().DecodeString(parts[5])
-	if err != nil {
+	if err != nil || len(key) < 16 || len(key) > 128 {
 		return Params{}, nil, nil, ErrInvalidHash
 	}
 	p.SaltLength = uint32(len(salt))

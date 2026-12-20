@@ -1,6 +1,10 @@
 package app
 
-import "context"
+import (
+	"context"
+
+	"hili/internal/source"
+)
 
 type PageMeta struct {
 	Title       string
@@ -27,7 +31,7 @@ func (a *App) VideoMeta(ctx context.Context, id int64) (*PageMeta, error) {
 		meta.Description = *desc
 	}
 	if cover != nil {
-		meta.Image = *cover
+		meta.Image = source.SafeExternalURL(*cover)
 	}
 	if meta.Description == "" && author != nil {
 		meta.Description = *author
@@ -52,7 +56,7 @@ func (a *App) SpaceMeta(ctx context.Context, uid int64) (*PageMeta, error) {
 		meta.Description = *bio
 	}
 	if avatar != nil {
-		meta.Image = *avatar
+		meta.Image = source.SafeExternalURL(*avatar)
 	}
 	return meta, nil
 }

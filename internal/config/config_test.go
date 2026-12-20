@@ -77,3 +77,53 @@ func TestTrustedProxiesEnvOverride(t *testing.T) {
 		t.Fatalf("trusted proxies = %#v", cfg.Server.TrustedProxies)
 	}
 }
+
+func TestConfigSecurityDefaults(t *testing.T) {
+	valid := Default()
+	valid.Database.URL = "postgres://app@127.0.0.1/db"
+	valid.Database.AdminURL = "postgres://admin@127.0.0.1/db"
+	valid.Auth.JWTSecret = "test-secret-that-is-long-enough-for-hs256"
+	valid.HTTP.CORSOrigins = []string{"https://app.example.test", "http://localhost:5173"}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid origins rejected: %v", err)
+	}
+
+	for _, origin := range []string{"*", "https://app.example.test/path", "https://user:pass@app.example.test", "javascript:alert(1)", "https://app.example.test?x=1", "https://app.example.test#x", ""} {
+		cfg := valid
+		cfg.HTTP.CORSOrigins = []string{origin}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("invalid CORS origin %q accepted", origin)
+		}
+	}
+
+	emptyBase := valid
+	emptyBase.Server.BaseURL = ""
+	if err := emptyBase.Validate(); err == nil {
+		t.Fatal("release mode accepted empty base_url")
+	}
+	emptyBase.Server.Mode = "debug"
+	if err := emptyBase.Validate(); err != nil {
+		t.Fatalf("debug mode rejected empty base_url: %v", err)
+	}
+
+	baseWithPath := valid
+	baseWithPath.Server.BaseURL = "https://example.test/sub"
+	if err := baseWithPath.Validate(); err == nil {
+		t.Fatal("base_url with path accepted")
+	}
+
+	for name, mutate := range map[string]func(*Config){
+		"token ttl zero":   func(c *Config) { c.Auth.TokenTTLHours = 0 },
+		"token ttl huge":   func(c *Config) { c.Auth.TokenTTLHours = 24*365 + 1 },
+		"concurrency zero": func(c *Config) { c.Parsing.YtdlpConcurrency = 0 },
+		"concurrency huge": func(c *Config) { c.Parsing.YtdlpConcurrency = 101 },
+		"parse timeout":    func(c *Config) { c.Parsing.ParseTimeoutSeconds = 0 },
+		"socket timeout":   func(c *Config) { c.Parsing.SocketTimeoutSeconds = 601 },
+	} {
+		cfg := valid
+		mutate(&cfg)
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

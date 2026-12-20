@@ -184,3 +184,96 @@ var ErrStaticSourceExhausted = &staticSourceError{}
 type staticSourceError struct{}
 
 func (*staticSourceError) Error() string { return "static source exhausted" }
+
+func TestRequestIDAndAccessLogSanitizeControlChars(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldWriter := gin.DefaultWriter
+	var buf bytes.Buffer
+	gin.DefaultWriter = &buf
+	defer func() { gin.DefaultWriter = oldWriter }()
+
+	r := gin.New()
+	r.Use(requestID(), accessLog())
+	r.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+
+	req := httptest.NewRequest(http.MethodGet, "/boom%0Aforged", nil)
+	req.RemoteAddr = "203.0.113.8:1234"
+	req.Header.Set("X-Request-Id", "bad id")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	rid := rec.Header().Get("X-Request-Id")
+	if rid == "" || rid == "bad id" || len(rid) > 64 {
+		t.Fatalf("request id not sanitized: %q", rid)
+	}
+	logged := buf.String()
+	if strings.Count(logged, "\n") != 1 {
+		t.Fatalf("log injection changed line count: %q", logged)
+	}
+	if strings.Contains(logged, "\nforged") || strings.Contains(logged, "bad id") {
+		t.Fatalf("log leaked unsafe value: %q", logged)
+	}
+	if !strings.Contains(logged, "/boom?forged") {
+		t.Fatalf("sanitized path missing: %q", logged)
+	}
+
+	// A safe caller supplied request ID is preserved.
+	buf.Reset()
+	req = httptest.NewRequest(http.MethodGet, "/ok", nil)
+	req.RemoteAddr = "203.0.113.8:1234"
+	req.Header.Set("X-Request-Id", "req-safe_1.2")
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if got := rec.Header().Get("X-Request-Id"); got != "req-safe_1.2" {
+		t.Fatalf("safe request id changed: %q", got)
+	}
+	if !strings.Contains(buf.String(), "rid=req-safe_1.2") {
+		t.Fatalf("log missing request id: %q", buf.String())
+	}
+}
+
+func TestSecurityHeadersAddsHSTSOnlyForHTTPS(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	run := func(baseURL string) string {
+		r := gin.New()
+		r.Use(securityHeaders(baseURL))
+		r.GET("/", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Header().Get("Strict-Transport-Security")
+	}
+	if got := run("https://video.example"); got == "" {
+		t.Fatal("HTTPS base URL did not set HSTS")
+	}
+	if got := run("http://127.0.0.1:8080"); got != "" {
+		t.Fatalf("HTTP deployment set HSTS: %q", got)
+	}
+}
+
+func TestBindRejectsTrailingJSONValues(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	run := func(body string) int {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		req := httptest.NewRequest(http.MethodPost, "/api/test", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		c.Request = req
+		var dst struct {
+			Name string `json:"name"`
+		}
+		bind(c, &dst)
+		return rec.Code
+	}
+	if code := run(`{"name":"x"}{"name":"y"}`); code != http.StatusBadRequest {
+		t.Fatalf("trailing object status = %d", code)
+	}
+	if code := run(`{"name":"x"}junk`); code != http.StatusBadRequest {
+		t.Fatalf("trailing junk status = %d", code)
+	}
+	if code := run("  {\"name\":\"x\"}  \n"); code != http.StatusOK {
+		t.Fatalf("valid whitespace status = %d", code)
+	}
+}

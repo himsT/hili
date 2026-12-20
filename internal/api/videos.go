@@ -477,8 +477,9 @@ func (s *Server) stream(c *gin.Context) {
 			fail(c, http.StatusBadGateway, "source_error", "无法读取 HLS 清单")
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		if err != nil {
+		const maxHLSManifestBytes = 4 << 20
+		body, err := io.ReadAll(io.LimitReader(resp.Body, maxHLSManifestBytes+1))
+		if err != nil || len(body) > maxHLSManifestBytes {
 			fail(c, http.StatusBadGateway, "source_error", "无法读取 HLS 清单")
 			return
 		}

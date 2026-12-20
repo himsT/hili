@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"hili/internal/app"
 	"hili/internal/config"
@@ -39,7 +38,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 		log.Printf("server.trusted_proxies rejected (%v); proxy headers disabled", err)
 		_ = applyTrustedProxies(r, nil)
 	}
-	r.Use(requestID(), accessLog(), recoverPanics(), securityHeaders(), s.cors(), responseGzip())
+	r.Use(requestID(), accessLog(), recoverPanics(), securityHeaders(cfg.Server.BaseURL), s.cors(), responseGzip())
 	r.MaxMultipartMemory = 8 << 20
 
 	r.GET("/robots.txt", s.robots)
@@ -62,8 +61,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	r.GET("/api/videos/:id", s.publicVideo)
 	r.GET("/api/videos/:id/comments", s.optionalAuth(), s.optionalProfileScope(), s.comments)
 	r.GET("/api/videos/:id/danmaku", s.listDanmaku)
-	r.GET("/api/videos/:id/source-comments", s.sourceComments)
-	r.GET("/api/videos/:id/source-danmaku", s.sourceDanmaku)
+	r.GET("/api/videos/:id/source-comments", s.rateLimit("source-comments", 60), s.sourceComments)
+	r.GET("/api/videos/:id/source-danmaku", s.rateLimit("source-danmaku", 60), s.sourceDanmaku)
 	r.GET("/api/videos/:id/stats", s.requireAuth(), s.videoStats)
 	r.GET("/api/emojis", s.optionalAuth(), s.optionalProfileScope(), s.listEmojis)
 	r.GET("/api/manifest/:file", s.manifest)
@@ -82,12 +81,12 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	publish := r.Group("/api/videos", s.requireAuth(), s.requireVerifiedEmail())
 	publish.POST("/parse", s.accountRateLimit("parse", 10), s.parseVideo)
 	publish.POST("", s.accountRateLimit("publish-video", 20), s.publishVideo)
-	publish.POST("/:id/sources", s.addAlternateSource)
+	publish.POST("/:id/sources", s.accountRateLimit("alternate-source", 10), s.addAlternateSource)
 	publish.DELETE("/:id/sources/:sourceID", s.deleteAlternateSource)
 
 	posts := r.Group("/api/posts", s.requireAuth(), s.profileScope(), s.requireVerifiedEmail())
 	posts.POST("", s.accountRateLimit("publish-post", 20), s.publishPost)
-	posts.POST("/preview", s.previewPost)
+	posts.POST("/preview", s.accountRateLimit("post-preview", 30), s.previewPost)
 	posts.GET("/:id", s.postDraft)
 	posts.PATCH("/:id", s.updatePost)
 
@@ -149,7 +148,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	me.POST("/notifications/read-all", s.readAllNotifications)
 	me.GET("/me/continue", s.continueWatching)
 	me.GET("/me/keys", s.listKeys)
-	me.POST("/me/keys/:slot", s.requireVerifiedEmail(), s.issueKey)
+	me.POST("/me/keys/:slot", s.accountRateLimit("apikey-issue", 10), s.requireVerifiedEmail(), s.issueKey)
 	me.PATCH("/me/keys/:slot", s.noteKey)
 	me.DELETE("/me/keys/:slot", s.deleteKey)
 	me.GET("/logs", s.logs)
@@ -188,7 +187,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	admin.DELETE("/comments/:id", s.adminDeleteComment)
 
 	// Account API. Both keys are checked; these requests skip the IP limiter.
-	v1 := r.Group("/api/v1", s.apiKeyScope(), s.profileScope())
+	v1 := r.Group("/api/v1", s.apiKeyScope(), s.accountRateLimit("apikey-api", 120), s.profileScope())
 	v1.GET("/me", s.me)
 	v1.PATCH("/settings", s.requireVerifiedEmail(), s.changeGlobalSettings)
 
@@ -226,16 +225,14 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 func requestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.GetHeader("X-Request-Id")
-		if id == "" || len(id) > 64 {
-			id = uuid.NewString()
-		}
+		id := safeRequestID(c.GetHeader("X-Request-Id"))
 		c.Header("X-Request-Id", id)
 		c.Next()
 	}
 }
 
-func securityHeaders() gin.HandlerFunc {
+func securityHeaders(baseURL string) gin.HandlerFunc {
+	httpsBase := strings.HasPrefix(strings.ToLower(strings.TrimSpace(baseURL)), "https://")
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 		if strings.HasPrefix(path, "/assets/") {
@@ -248,6 +245,10 @@ func securityHeaders() gin.HandlerFunc {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("X-Frame-Options", "DENY")
+		c.Header("X-Permitted-Cross-Domain-Policies", "none")
+		if httpsBase || c.Request.TLS != nil {
+			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		c.Header("Content-Security-Policy",
 			"default-src 'self'; img-src 'self' data: https: http:; "+
 				"media-src 'self' blob: https: http:; connect-src 'self'; "+

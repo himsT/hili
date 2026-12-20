@@ -3,11 +3,13 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBiliGetSendsConfiguredCookie(t *testing.T) {
@@ -113,5 +115,24 @@ func TestBilibiliURLsAndRepliesAreSanitized(t *testing.T) {
 	]}}`))
 	if err != nil || len(replies) != 1 || replies[0].Avatar != "" {
 		t.Fatalf("replies = %+v err=%v", replies, err)
+	}
+}
+
+func TestResolveBilibiliRejectsForeignHosts(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err := ResolveBilibiliWithCookie(ctx, "https://evil.example/video/BV1xx411c7mD", ""); !errors.Is(err, ErrUnsafeURL) {
+		t.Fatalf("foreign host error = %v", err)
+	}
+}
+
+func TestParseBiliDanmakuRejectsInvalidTimes(t *testing.T) {
+	data := []byte(`<i><d p="NaN,1,25,0">坏时间</d><d p="999999,1,25,0">太晚</d><d p="12,1,25,0">正常</d></i>`)
+	items, err := parseBiliDanmaku(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Content != "正常" {
+		t.Fatalf("items = %+v", items)
 	}
 }

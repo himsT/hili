@@ -161,9 +161,24 @@ func safeHeaders(in map[string]string) map[string]string {
 	}
 	out := make(map[string]string, len(in))
 	for k, v := range in {
-		if canonical, ok := allowed[strings.ToLower(k)]; ok && v != "" {
-			out[canonical] = v
+		if canonical, ok := allowed[strings.ToLower(k)]; ok {
+			if cleaned := safeHeaderValue(v); cleaned != "" {
+				out[canonical] = cleaned
+			}
 		}
 	}
 	return out
+}
+
+func safeHeaderValue(v string) string {
+	v = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(v))
+	if runes := []rune(v); len(runes) > 1024 {
+		return string(runes[:1024])
+	}
+	return v
 }
