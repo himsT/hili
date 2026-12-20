@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { request, type AppNotification } from "../lib/api";
+import { ApiError, request, type AppNotification } from "../lib/api";
 import Notifications from "./Notifications";
 
 const session = vi.hoisted(() => ({
@@ -217,5 +217,29 @@ describe("Notifications page", () => {
     expect(screen.getByTestId("location").textContent).toBe("/u/11");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.getByTestId("location").textContent).toBe("/u/11");
+  });
+
+  it("shows an error toast and keeps unread state when read-all fails", async () => {
+    let readAllCalls = 0;
+    mockedRequest.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.startsWith("/api/notifications?")) {
+        return Promise.resolve({ items: [notification(1, "bob")], unread: 1, total: 1 });
+      }
+      if (path === "/api/notifications/read-all" && opts?.method === "POST") {
+        readAllCalls += 1;
+        return Promise.reject(new ApiError(503, "unavailable", "服务暂时不可用"));
+      }
+      return Promise.resolve({});
+    });
+    renderPage();
+    expect(await screen.findByText("bob")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /全部已读/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("服务暂时不可用");
+    expect(readAllCalls).toBe(1);
+    expect(screen.getByText("1 条未读")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /全部已读/ }).hasAttribute("disabled")).toBe(false),
+    );
   });
 });

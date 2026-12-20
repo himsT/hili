@@ -15,6 +15,12 @@ var videoPath = regexp.MustCompile(`^/v/([0-9]+)$`)
 var spacePath = regexp.MustCompile(`^/u/([0-9]+)$`)
 
 func (s *Server) renderIndex(c *gin.Context, index []byte) []byte {
+	out := index
+	if s.assets != nil {
+		if links := s.assets.preloadHTML(c.Request.URL.Path); links != "" {
+			out = bytes.Replace(out, []byte("</head>"), []byte(links+"</head>"), 1)
+		}
+	}
 	meta := &app.PageMeta{}
 	switch {
 	case videoPath.MatchString(c.Request.URL.Path):
@@ -29,11 +35,11 @@ func (s *Server) renderIndex(c *gin.Context, index []byte) []byte {
 		}
 	}
 	if strings.TrimSpace(meta.Title) == "" {
-		return index
+		return out
 	}
 
 	base := s.baseURL(c)
-	return injectMeta(index, meta.Title, meta.Description, meta.Image,
+	return injectMeta(out, meta.Title, meta.Description, meta.Image,
 		base+c.Request.URL.Path, s.App.SiteName(c.Request.Context()))
 }
 

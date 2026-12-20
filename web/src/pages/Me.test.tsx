@@ -36,8 +36,7 @@ function defaultRequest(path: string) {
   if (path.startsWith("/api/me/history")) return Promise.resolve({ total: 7 });
   if (path.includes("kind=favorite")) return Promise.resolve({ total: 5 });
   if (path.includes("kind=like")) return Promise.resolve({ total: 4 });
-  if (path === "/api/messages") return Promise.resolve({ items: [], unread: 2 });
-  if (path === "/api/notifications/unread") return Promise.resolve({ count: 1 });
+  if (path === "/api/me/badges") return Promise.resolve({ notifications: 1, messages: 2 });
   return Promise.resolve({ items: [] });
 }
 

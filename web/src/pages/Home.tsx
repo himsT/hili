@@ -33,6 +33,7 @@ export default function Home() {
     setLoadingMore(false);
     setOffset(0);
     setItems([]);
+    setContinueItems([]);
     setHasMore(false);
   }, [q, type, current, profileId]);
 
@@ -46,12 +47,17 @@ export default function Home() {
       loadMoreRef.current = true;
       setLoadingMore(true);
     }
-    const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}${type ? `&type=${type}` : ""}`;
-    request<{ items: FeedVideo[] }>(url, current ? { token: current.token, profileId } : {})
+    const includeContinue = Boolean(current) && offset === 0 && !q && !type;
+    const url = `/api/videos?limit=24&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}${type ? `&type=${type}` : ""}${includeContinue ? "&include=continue" : ""}`;
+    request<{ items: FeedVideo[]; continue?: ContinueItem[] }>(
+      url,
+      current ? { token: current.token, profileId } : {},
+    )
       .then((data) => {
         if (!alive) return;
         const batch = data.items ?? [];
         setItems((prev) => (first ? batch : [...prev, ...batch]));
+        if (includeContinue) setContinueItems(data.continue ?? []);
         setHasMore(batch.length === 24);
         setError("");
       })
@@ -72,22 +78,6 @@ export default function Home() {
       alive = false;
     };
   }, [q, type, current, profileId, offset, reloadTick]);
-
-  useEffect(() => {
-    if (!current) return;
-    let alive = true;
-    request<{ items: ContinueItem[] }>("/api/me/continue?limit=8", {
-      token: current.token,
-      profileId,
-    })
-      .then((data) => {
-        if (alive) setContinueItems(data.items ?? []);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [current, profileId]);
 
   function loadMore() {
     if (loading || loadingMore || loadMoreRef.current) return;
@@ -165,7 +155,7 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <h2 className="feed-title">{q ? "搜索结果" : popular ? "热门" : "最新发布"}</h2>
+        <h1 className="feed-title">{q ? "搜索结果" : popular ? "热门" : "最新发布"}</h1>
         <div className="feed-right">
           {q && (
             <span className="feed-query">

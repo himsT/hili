@@ -32,8 +32,39 @@ const About = lazy(() => import("./pages/About"));
 
 function Boot() {
   return (
-    <div className="boot">
-      <span className="boot-mark">···</span>
+    <div className="boot-shell" role="status" aria-label="正在载入">
+      <aside className="boot-rail" aria-hidden="true">
+        <div className="boot-brand">
+          <i />
+          <b />
+        </div>
+        <span className="boot-nav-item" data-active="true" />
+        <span className="boot-nav-item" />
+        <span className="boot-nav-item" />
+        <span className="boot-nav-item" />
+        <span className="boot-nav-item" />
+      </aside>
+      <div className="boot-main" aria-hidden="true">
+        <div className="boot-top">
+          <span className="boot-search" />
+          <span className="boot-pill" />
+          <span className="boot-avatar" />
+        </div>
+        <div className="boot-content">
+          <div className="boot-head">
+            <span />
+            <span />
+            <span />
+            <em className="boot-status">正在载入</em>
+          </div>
+          <div className="boot-cards">
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

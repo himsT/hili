@@ -51,11 +51,31 @@
 - [x] “我的”页概览失败可恢复：每项计数独立记录失败状态，失败项显示“暂时读不到”而不是永久“正在读取”，页面显示“部分概览数据没有读到。”提示和“重新读取”按钮；重试会回到读取中并刷新全部计数。`Me.test.tsx` 新增失败提示、点击重试并恢复 7 条历史的回归。
 - [x] 排行榜加载失败可重试：排行页接入统一 `LoadError` 和重试请求号，失败不再只有一行红色文字；`Rank.test.tsx` 新增失败后点击重试恢复榜单的回归。
 
+### 加载速度与设置检索（本轮重点）
+
+- [x] 首屏 HTML 静态骨架：`index.html` 的 `#root` 内直接放白底应用壳骨架（侧栏、顶栏、标题区、4 张卡片和可见“正在载入”，`role="status"`），`App.tsx` 的 `Boot` 使用同一套 DOM/CSS，CSS 加载后、主 JS 与会话返回前即可出画；Chrome 拦截主 bundle 延迟 1.1s 实测 FCP 188ms，React 接管后无控制台错误并只有一个 `h1`。验收：Chrome 1440 拦截主 bundle 延迟实测骨架可见、接管后无报错且只有一个 `h1`；`npm run check:contrast` / `check:images` 通过。
+- [x] 首屏数据提前预取：新增 `public/boot.js`（经典脚本排在 module 入口之后，解析阶段先执行），读取本机当前账号/画像后并行发起 `/api/site`、`/api/me`、首页首屏 `/api/videos?limit=24&offset=0[&include=continue]` 或 `/v/:id` 详情请求，`lib/api.ts` 的 `request` 只消费一次匹配 GET 响应（带 token/profile 精确匹配，显式 `cache` 不走预取）；服务端为 `/boot.js` 提供 `public, max-age=300`、gzip 和 CSP 同源脚本许可，并加 `api.test.ts` 预取/回退/缓存选项回归及 Go e2e `/boot.js` 检查。验收：Chrome 资源列表 `/api/site`、`/api/me`、首页 feed、`/api/videos/1` 各只请求 1 次；慢网模拟（150ms 延迟、1.6Mbps、4x CPU）首屏首个 API 从约 1.8s 提前到约 0.8–0.9s。
+- [x] 服务端按路由注入 modulepreload：`vite.config.ts` 开启 `manifest: true`；`internal/api/assets.go` 读取 `.vite/manifest.json`，按 URL 映射懒加载页面（`/v/:id`、`/v/:id/stats`、`/u/:uid`、`/settings`、`/messages/:uid`、`/publish/post/:id`、`/publish/video/:id`、后台/认证页等）递归收集静态依赖并注入 `<link rel="modulepreload">` 和路由 CSS，跳过入口文件与已注入样式；`main.tsx` 另在启动时按 `location.pathname` 提前 import 当前路由 chunk。验收：`assets_test.go` 覆盖路由映射、递归依赖、去重与入口跳过；Chrome `/v/1` HTML 含 Watch 及 7 个依赖 preload，Watch chunk 从约 149ms 提前到与主包并行约 37ms。
+- [x] 移除首屏自动空闲路由预加载：原来登录后 `requestIdleCallback` 会在首屏立即拉取 Rank/Publish/Messages/Me/Settings 及其共享 chunk（单次约 16–20 个请求），与封面和首屏数据抢带宽；现在只保留悬停/聚焦/触碰预取和路由 manifest/module 预加载，`preload.test.ts` 补充 `/messages/:id` 映射。验收：Chrome 首页资源列表不再出现 Settings/Messages/Me/Publish/Rank 懒加载 chunk。
+- [x] 首页“继续观看”并入首屏 feed 响应：`GET /api/videos` 新增 `include=continue`（登录、首页第一页且无搜索/筛选时有效），在同一请求里用当前画像和黑名单返回 `continue` 数组；`Home.tsx` 删除独立 `/api/me/continue?limit=8` 请求并同时写回两组数据，避免继续观看晚到插入造成布局位移。验收：Go e2e 覆盖 `include=continue` 返回 `continue` 数组；`Home.test.tsx` 覆盖首屏只发一次 feed 请求、搜索页不请求/不展示继续观看、主标题为 `h1`；Chrome 首页无重复 continue 请求。
+- [x] 通知/私信角标合并与延迟加载：新增 `GET /api/me/badges`（`internal/api/badges.go`），一条 SQL 用相关子查询同时返回通知未读与私信未读；`Shell` 初次进入改用 `requestIdleCallback(timeout: 650ms)` 延后发一次请求，路由切换、窗口聚焦、可见性变化和 60s 轮询仍即时刷新；`Me` 页也复用该接口，去掉 `/api/notifications/unread` 与 `/api/messages` 两个首屏请求。验收：`TestDirectMessages` 覆盖 `BadgeCounts`，e2e 覆盖匿名 401/登录 200，Chrome 首页确认只出现 `/api/me/badges` 且晚于 feed 请求。
+- [x] 设置页首屏渲染提速：`.setting-section` 启用 `content-visibility: auto; contain-intrinsic-size: auto 560px`，跳过首屏外分组布局；登录设备列表超过 5 台时只展示最近 5 台（当前设备始终保留），提供“显示全部 N 台设备 / 收起设备列表”展开收起。验收：`Settings.test.tsx` 新增展开/收起和当前设备保留回归；Chrome 实测设置页首屏业务请求从约 686ms 提前到约 294ms，无横向溢出。
+- [x] 设置页搜索与定位：桌面左侧索引和手机顶部索引上方增加“搜索设置项” `combobox`，动态索引分组标题和每个 `.setting-row` 的标签/说明/按钮文案，支持方向键、Enter 跳转、Esc、清空、无结果空态与清空按钮；跳转时同步索引 `aria-current`、聚焦目标、让目标行高亮 1.8s（减少动效下不闪动），并临时渲染 `content-visibility` 分组的真实布局保证定位准确。顺带修复手机端 `.settings-search-field` 被顶栏 `.search{display:none}` 隐藏，以及 `.settings-layout` 移动端 `1fr` 被横向索引最小内容撑到 560px（现在 `minmax(0,1fr)` + `innerWidth=390` 无横向溢出）。验收：`Settings.test.tsx` 新增搜索键盘跳转、空态/ Esc 清空、动态密钥行索引共 3 项（文件共 12 项）；Chrome 1440/390 键盘跳转、索引跳日志分组、搜索结果面板与 sticky rail 无遮挡均通过。
+- [x] 播放页外部源数据延后：B 站源弹幕和源评论改在 `requestIdleCallback(timeout: 1200ms)`（回退 250ms timeout）中读取，不再和详情、海报、播放器 chunk 争带宽；切换稿件/平台仍会取消旧任务并清空旧列表。验收：`Watch.tsx` 类型检查通过，Chrome `/v/1` 无控制台错误。
+- [x] 通知“全部已读”失败反馈：失败时显示 `role=alert` 红色 toast 并保留未读计数，新增同步 `readAllBusy` ref 阻止同一帧重复 POST，切账号仍按请求号隔离。验收：`Notifications.test.tsx` 新增失败 toast、未读保留与按钮恢复回归（文件共 6 项）。前端全量 32 文件 116 项、`tsc --noEmit`、`check-images`、`check-contrast` 通过。
+
+### 体验专项：下一批待办（已审计，待做）
+
+- [ ] 设置页次级列表加载失败不再伪装成空态：`/api/emojis`、`/api/me/triggers`、`/api/me/groups`、`/api/me/not-interested`、`/api/me/keys` 读取失败时分别记录错误与重试请求号，分组内显示“暂时读不到 + 重试”，不在失败时显示“还没有规则/还没有分组”或把未读数量当 0；切账号/画像时忽略旧响应，重试中禁用按钮。验收：`Settings.test.tsx` 对每个列表至少覆盖失败提示、点击重试恢复和旧账号迟到响应不覆盖；Chrome 路由拦截 503 实测可见提示与恢复。
+- [ ] 设置页内联表单未保存保护：账号名、邮箱、位置、空间、黑名单、弹幕屏蔽词六组表单分别计算 dirty 状态，改动后显示“未保存”标签、保存按钮仅在 dirty 时可用，账号名/空间表单提供“还原”，任意一组 dirty 时注册 `beforeunload` 离开提醒；切换账号/画像清空并独立隔离。验收：`Settings.test.tsx` 覆盖 dirty 标签、还原、无改动禁用、beforeunload 注册与卸载清理、切换账号不保留旧 dirty；Chrome 实测修改空间简介出现提示并触发表单还原。
+- [ ] 空间编辑器自定义 CSS 实时预览：编辑器内提供“默认视图 / 自定义 CSS”预览切换，在沙盒 iframe 中用当前草稿（头像/简介/三层背景/自定义 CSS）渲染，不保存也能看到样式效果；失焦/输入 250ms 防抖刷新，非法背景仍禁用预览并就地提示，`prefers-reduced-motion` 不闪动。验收：`Space.test.tsx` 覆盖切换、草稿变化刷新、非法背景阻止预览与关闭清理；Chrome 编辑空间修改 CSS 后 iframe 内容与预览标题同步且沙盒属性保持。
+- [ ] 移动端触控目标与长页可达性：审计 390px 下设置横条、排行/通知筛选、账号菜单、空间操作、弹幕与评论按钮的点击高度，交互目标不小于 40px（视觉可保持紧凑并用 padding/伪元素扩大命中区）；长页（设置、通知、历史、评论列表）提供安全区避让的“回到顶部”轻量按钮，聚焦输入时不弹出。验收：Chrome 390 触控模拟检查目标命中区、无横向溢出、滚动超过一屏出现/回到顶部消失；补充对应组件测试或 CSS 断言与截图复核。
+
 ## 加载速度优化
 
 - [x] 首屏会话请求并行：`SessionProvider` 启动时把 `/api/site` 和已登录账号的 `/api/me` 用 `Promise.all` 并行发出，不再串行等待两次往返后再渲染；Chrome 拦截两者各延迟 350ms 实测请求开始时间差 2ms，页面在单次往返量级内完成首屏。
 - [x] 首页路由改为同步引入：`Home` 不再经过 lazy 动态分包，构建产物不再生成单独的 Home chunk，省掉 `index.html → 主包 → 会话就绪 → Home chunk → 列表接口` 中的一次额外请求；Vite 构建确认 `assets/Home-*.js` 消失。
-- [x] 路由预取与空闲预加载：新增 `lib/preload.ts`，Shell 主导航、顶部投稿、通知铃铛、账号菜单常用链接在 `mouseenter` / `focus` / `touchstart` 时预取目标路由 chunk；登录后空闲时预加载排行/投稿/私信/我的/设置，游客预加载排行/关于，并尊重 `navigator.connection.saveData`。视频卡片悬停/聚焦/触碰同时预取 Watch 路由和播放器 chunk。验收：`preload.test.ts` 覆盖路径到 chunk 映射；Chrome 实测空闲后常见 chunk 已缓存，点击排行约 196ms 显示标题。
+- [x] 路由预取：新增 `lib/preload.ts`，Shell 主导航、顶部投稿、通知铃铛、账号菜单常用链接在 `mouseenter` / `focus` / `touchstart` 时预取目标路由 chunk；视频卡片悬停/聚焦/触碰同时预取 Watch 路由和播放器 chunk，并尊重 `navigator.connection.saveData`。后续实测发现登录后自动空闲预加载会在首屏抢占带宽并拉取 16–20 个无关 chunk，已移除自动空闲预加载，改由服务端按路由注入 modulepreload + `boot.js` 首屏数据预取（见“加载速度与设置检索”）；`preload.test.ts` 覆盖路径到 chunk 映射。
 - [x] 播放页播放器提前并行加载：`Watch` 复用 `loadPlayer` 共用 promise，进入播放页即与 `/api/videos/:id` 详情请求并行预取 Player chunk，不再等详情返回和 lazy 渲染后才发起；Chrome 拦截详情延迟 700ms 实测 Player chunk 在详情响应前已开始请求。
 - [x] 首屏封面优先级：`VideoCard` 新增 `priority`，首页/收藏/空间前 4 张卡片和首页“继续观看”首张用 `loading="eager"` + `fetchPriority="high"`，后续仍懒加载；榜单前三封面同样高优先级。`VideoCard.test.tsx` 新增 eager/high 断言；Chrome 路由模拟 6 张卡片确认前 4 高优先、后 2 懒加载；前端测试共 30 文件 85 项。
 - [x] `/api/site` 避免每次建站检查都查账号表：`SetupRequired` 先读缓存中的 `setup_completed`，已完成站点直接返回不再执行 `SELECT count(*) FROM accounts`，仅未完成或首次建站时查询；全量 Go 测试与建站 e2e 保持通过。

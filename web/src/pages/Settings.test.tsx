@@ -319,4 +319,129 @@ describe("Settings page", () => {
     expect(screen.queryByText(/格式不支持/)).toBeNull();
     expect(save.disabled).toBe(false);
   });
+
+  it("searches settings, jumps with the keyboard and flashes the target row", () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      renderPage();
+      const input = screen.getByLabelText("搜索设置项") as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "自动播放" } });
+      const results = screen.getByRole("listbox", { name: "设置搜索结果" });
+      expect(results.querySelectorAll('[role="option"]')).toHaveLength(1);
+      expect(screen.getByRole("option", { name: /自动播放/ }).textContent).toContain("播放");
+
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      expect(input.getAttribute("aria-activedescendant")).toBe("settings-search-option-0");
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      const label = Array.from(document.querySelectorAll("#playback .label")).find(
+        (el) => el.textContent?.trim() === "自动播放",
+      );
+      const row = label?.closest(".setting-row") as HTMLElement;
+      expect(row.getAttribute("data-search-hit")).toBe("true");
+      expect(document.activeElement).toBe(row);
+      expect(
+        document.querySelector('.settings-index button[data-section="playback"]')?.getAttribute("aria-current"),
+      ).toBe("true");
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+      expect(screen.queryByRole("listbox", { name: "设置搜索结果" })).toBeNull();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("shows an empty search state and clears it with Escape", () => {
+    renderPage();
+    const input = screen.getByLabelText("搜索设置项") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "没有这个设置项" } });
+    expect(screen.getByText(/没有找到/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(input.value).toBe("");
+    expect(screen.queryByText(/没有找到/)).toBeNull();
+
+    fireEvent.change(input, { target: { value: "播放" } });
+    expect(screen.getByRole("listbox", { name: "设置搜索结果" })).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox", { name: "设置搜索结果" })).toBeNull();
+    expect(input.value).toBe("播放");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input.value).toBe("");
+  });
+
+  it("indexes dynamic API key rows loaded after mount", async () => {
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/me/keys") {
+        return Promise.resolve({
+          keys: [{ slot: 1, present: true, note: "phone", created_at: "2026-12-19T00:00:00Z" }],
+        });
+      }
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+      if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+      if (path === "/api/me/sessions") return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+    renderPage();
+    await screen.findByLabelText("第 1 把密钥备注");
+    const input = screen.getByLabelText("搜索设置项") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "第 1 把密钥" } });
+    const option = screen.getByRole("option", { name: /第 1 把密钥/ });
+    expect(option.textContent).toContain("API");
+  });
+
+  it("caps a long login-device list and lets the user expand it", async () => {
+    const sessions = Array.from({ length: 8 }, (_, i) => ({
+      id: `s${i}`,
+      user_agent: i === 3 ? "Firefox/120" : "Chrome/120",
+      ip: `10.0.0.${i}`,
+      created_at: "2026-12-18T00:00:00Z",
+      last_seen_at: "2026-12-19T00:00:00Z",
+      current: i === 0,
+    }));
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/me/sessions") return Promise.resolve({ items: sessions });
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path === "/api/me/keys") return Promise.resolve({ keys: [] });
+      if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+      if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+    renderPage();
+    await waitFor(() => expect(document.querySelectorAll(".session-item")).toHaveLength(5));
+    const expand = screen.getByRole("button", { name: "显示全部 8 台设备" });
+    fireEvent.click(expand);
+    expect(document.querySelectorAll(".session-item")).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "收起设备列表" }));
+    expect(document.querySelectorAll(".session-item")).toHaveLength(5);
+  });
+
+  it("keeps the current login device in the capped list", async () => {
+    const sessions = Array.from({ length: 7 }, (_, i) => ({
+      id: `s${i}`,
+      user_agent: "Chrome/120",
+      ip: `10.0.0.${i}`,
+      created_at: "2026-12-18T00:00:00Z",
+      last_seen_at: "2026-12-19T00:00:00Z",
+      current: i === 6,
+    }));
+    mockedRequest.mockImplementation((path: string) => {
+      if (path === "/api/me/sessions") return Promise.resolve({ items: sessions });
+      if (path === "/api/me/not-interested") return Promise.resolve({ count: 0 });
+      if (path === "/api/emojis") return Promise.resolve({ items: [] });
+      if (path.startsWith("/api/me/groups")) return Promise.resolve({ items: [] });
+      if (path === "/api/me/keys") return Promise.resolve({ keys: [] });
+      if (path.startsWith("/api/logs")) return Promise.resolve({ logs: [], total: 0 });
+      if (path === "/api/me/triggers") return Promise.resolve({ items: [] });
+      return Promise.resolve({});
+    });
+    renderPage();
+    await waitFor(() => expect(document.querySelectorAll(".session-item")).toHaveLength(5));
+    expect(document.querySelectorAll(".session-item")[4].textContent).toContain("当前");
+  });
 });

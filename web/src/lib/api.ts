@@ -95,19 +95,35 @@ type RequestOptions = {
   cache?: RequestCache;
 };
 
+type BootPrefetch = {
+  take?: (path: string, token?: string, profileId?: string) => Promise<Response> | null;
+};
+
+declare global {
+  interface Window {
+    __hiliBoot?: BootPrefetch;
+  }
+}
+
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   if (opts.profileId) headers["X-Profile-Id"] = opts.profileId;
 
-  const res = await fetch(path, {
-    method: opts.method ?? "GET",
-    headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-    signal: opts.signal,
-    cache: opts.cache,
-  });
+  const method = opts.method ?? "GET";
+  const preloaded =
+    method === "GET" && opts.body === undefined && opts.cache === undefined && typeof window !== "undefined"
+      ? window.__hiliBoot?.take?.(path, opts.token ?? "", opts.profileId ?? "") ?? null
+      : null;
+  const res = await (preloaded ??
+    fetch(path, {
+      method,
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      signal: opts.signal,
+      cache: opts.cache,
+    }));
 
   if (res.status === 204) return undefined as T;
 

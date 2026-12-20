@@ -51,6 +51,7 @@ export function routePreloadKey(pathname: string): string | null {
     case "/register":
       return "register";
   }
+  if (pathname.startsWith("/messages/")) return "messages";
   if (pathname.startsWith("/v/") && pathname.endsWith("/stats")) return "stats";
   if (pathname.startsWith("/v/")) return "watch";
   if (pathname.startsWith("/u/")) return "space";

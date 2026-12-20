@@ -15,7 +15,7 @@ import {
   ThumbsUp,
   Upload,
 } from "lucide-react";
-import { request, type ContinueItem, type ConversationSummary } from "../lib/api";
+import { request, type ContinueItem } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AvatarImage } from "../components/ui";
 import { formatDuration } from "../lib/format";
@@ -63,8 +63,7 @@ export default function Me() {
       request<{ total: number }>("/api/me/history?page=1&page_size=1", opts),
       request<{ total: number }>("/api/me/library?kind=favorite&group=all&page=1&page_size=1", opts),
       request<{ total: number }>("/api/me/library?kind=like&group=all&page=1&page_size=1", opts),
-      request<{ items: ConversationSummary[]; unread: number }>("/api/messages", opts),
-      request<{ count: number }>("/api/notifications/unread", opts),
+      request<{ notifications: number; messages: number }>("/api/me/badges", opts),
       request<{ items: ContinueItem[] }>("/api/me/continue?limit=4", opts),
     ]).then((results) => {
       if (!alive) return;
@@ -75,22 +74,23 @@ export default function Me() {
       const history = value<{ total: number }>(0);
       const favorites = value<{ total: number }>(1);
       const likes = value<{ total: number }>(2);
-      const messages = value<{ items: ConversationSummary[]; unread: number }>(3);
-      const notifications = value<{ count: number }>(4);
-      const continueResult = value<{ items: ContinueItem[] }>(5);
+      const badges = value<{ notifications: number; messages: number }>(3);
+      const continueResult = value<{ items: ContinueItem[] }>(4);
       const failed = new Set<CountKey>();
       if (results[0].status === "rejected") failed.add("history");
       if (results[1].status === "rejected") failed.add("favorites");
       if (results[2].status === "rejected") failed.add("likes");
-      if (results[3].status === "rejected") failed.add("messages");
-      if (results[4].status === "rejected") failed.add("notifications");
+      if (results[3].status === "rejected") {
+        failed.add("messages");
+        failed.add("notifications");
+      }
       setFailedCounts(failed);
       setCounts({
         history: history?.total ?? null,
         favorites: favorites?.total ?? null,
         likes: likes?.total ?? null,
-        messages: messages ? messages.unread ?? 0 : null,
-        notifications: notifications ? notifications.count ?? 0 : null,
+        messages: badges ? badges.messages ?? 0 : null,
+        notifications: badges ? badges.notifications ?? 0 : null,
       });
       setRecent(continueResult?.items ?? []);
     });

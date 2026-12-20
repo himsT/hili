@@ -464,6 +464,8 @@ export default function Watch() {
       return;
     }
     let alive = true;
+    let idleId: number | null = null;
+    let delayTimer = 0;
     setSourceDanmaku([]);
     setSourceComments([]);
     setSourceCommentPage(1);
@@ -471,34 +473,50 @@ export default function Watch() {
     setSourceCommentsError("");
     sourceCommentsMoreRef.current = false;
     setSourceCommentsBusy(false);
-    request<{ items: SourceDanmaku[] }>(`/api/videos/${id}/source-danmaku`)
-      .then((data) => {
-        if (!alive) return;
-        setSourceDanmaku(
-          (data.items ?? []).map((item, index) => ({
-            id: -(index + 1),
-            time_seconds: item.time_seconds,
-            content: item.content,
-            color: item.color,
-            mode: item.mode,
-            created_at: "",
-            source: true,
-          })),
-        );
-      })
-      .catch(() => undefined);
-    request<{ items: SourceComment[] }>(`/api/videos/${id}/source-comments?page=1`)
-      .then((data) => {
-        if (!alive) return;
-        const batch = data.items ?? [];
-        setSourceComments(batch);
-        setSourceCommentsDone(batch.length < 20);
-      })
-      .catch(() => {
-        if (alive) setSourceCommentsError("源评论暂时无法读取");
-      });
+    const loadSourceExtras = () => {
+      if (!alive) return;
+      request<{ items: SourceDanmaku[] }>(`/api/videos/${id}/source-danmaku`)
+        .then((data) => {
+          if (!alive) return;
+          setSourceDanmaku(
+            (data.items ?? []).map((item, index) => ({
+              id: -(index + 1),
+              time_seconds: item.time_seconds,
+              content: item.content,
+              color: item.color,
+              mode: item.mode,
+              created_at: "",
+              source: true,
+            })),
+          );
+        })
+        .catch(() => undefined);
+      request<{ items: SourceComment[] }>(`/api/videos/${id}/source-comments?page=1`)
+        .then((data) => {
+          if (!alive) return;
+          const batch = data.items ?? [];
+          setSourceComments(batch);
+          setSourceCommentsDone(batch.length < 20);
+        })
+        .catch(() => {
+          if (alive) setSourceCommentsError("源评论暂时无法读取");
+        });
+    };
+    // Source extras call an external platform and are below the player; wait
+    // for idle time so they do not compete with the detail request and poster.
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      idleId = w.requestIdleCallback(loadSourceExtras, { timeout: 1200 });
+    } else {
+      delayTimer = window.setTimeout(loadSourceExtras, 250);
+    }
     return () => {
       alive = false;
+      if (idleId != null) w.cancelIdleCallback?.(idleId);
+      if (delayTimer) window.clearTimeout(delayTimer);
     };
   }, [id, sourcePlatform]);
 

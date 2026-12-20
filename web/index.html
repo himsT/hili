@@ -11,7 +11,24 @@
     <title>正在载入</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-shell" role="status" aria-label="正在载入">
+    <aside class="boot-rail" aria-hidden="true">
+      <div class="boot-brand"><i></i><b></b></div>
+      <span class="boot-nav-item" data-active="true"></span>
+      <span class="boot-nav-item"></span>
+      <span class="boot-nav-item"></span>
+      <span class="boot-nav-item"></span>
+      <span class="boot-nav-item"></span>
+    </aside>
+    <div class="boot-main" aria-hidden="true">
+      <div class="boot-top"><span class="boot-search"></span><span class="boot-pill"></span><span class="boot-avatar"></span></div>
+      <div class="boot-content">
+        <div class="boot-head"><span></span><span></span><span></span><em class="boot-status">正在载入</em></div>
+        <div class="boot-cards"><span></span><span></span><span></span><span></span></div>
+      </div>
+    </div>
+  </div></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script src="/boot.js"></script>
   </body>
 </html>

@@ -326,7 +326,18 @@ func (s *Server) publicFeed(c *gin.Context) {
 		c.Header("Cache-Control", "public, max-age=10")
 		c.Header("Vary", "Authorization, X-Profile-Id")
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	response := gin.H{"items": items}
+	// The home page can ask for its continue-watching rail in the same request,
+	// so the feed and the rail arrive together without an extra roundtrip or a
+	// layout shift when the rail appears later.
+	if c.Query("include") == "continue" && offset == 0 && currentAccount(c) != nil {
+		if id := currentProfile(c); id != uuid.Nil {
+			if cont, cerr := s.App.ContinueWatchingFiltered(c.Request.Context(), id, 8, bl); cerr == nil {
+				response["continue"] = cont
+			}
+		}
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (s *Server) rank(c *gin.Context) {

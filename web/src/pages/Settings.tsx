@@ -7,7 +7,9 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   ApiError,
@@ -212,6 +214,92 @@ function SpaceBackgroundControl({
   );
 }
 
+
+type SettingEntry = {
+  key: string;
+  section: SectionId;
+  sectionLabel: string;
+  label: string;
+  detail: string;
+  keywords: string;
+  isSection: boolean;
+  target: HTMLElement;
+};
+
+function normalizeSearchText(value: string) {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function collectSettingEntries(root: HTMLElement | null): SettingEntry[] {
+  if (!root) return [];
+  const entries: SettingEntry[] = [];
+  for (const [id, sectionLabel] of sections) {
+    const section = root.querySelector<HTMLElement>(`.setting-section#${id}`);
+    if (!section) continue;
+    const header = section.querySelector("header");
+    const title = header?.querySelector<HTMLElement>("h2");
+    const detail = normalizeSearchText(header?.querySelector("p")?.textContent ?? "");
+    entries.push({
+      key: `section-${id}`,
+      section: id,
+      sectionLabel,
+      label: sectionLabel,
+      detail,
+      keywords: `${sectionLabel} ${detail}`,
+      isSection: true,
+      target: title ?? section,
+    });
+    section.querySelectorAll<HTMLElement>(".setting-row").forEach((row, index) => {
+      const label = normalizeSearchText(row.querySelector(".label")?.textContent ?? "");
+      if (!label) return;
+      const detail = normalizeSearchText(row.querySelector(".desc")?.textContent ?? "");
+      const actions = Array.from(row.querySelectorAll("button"))
+        .map((button) => normalizeSearchText(button.textContent ?? ""))
+        .filter(Boolean)
+        .join(" ");
+      entries.push({
+        key: `row-${id}-${index}`,
+        section: id,
+        sectionLabel,
+        label,
+        detail,
+        keywords: `${label} ${detail} ${actions} ${sectionLabel}`,
+        isSection: false,
+        target: row,
+      });
+    });
+  }
+  return entries;
+}
+
+function filterSettingEntries(entries: SettingEntry[], raw: string): SettingEntry[] {
+  const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+  const phrase = tokens.join(" ");
+  return entries
+    .map((entry, order) => ({
+      entry,
+      order,
+      score: (() => {
+        const label = entry.label.toLowerCase();
+        const section = entry.sectionLabel.toLowerCase();
+        const haystack = `${label} ${section} ${entry.detail.toLowerCase()} ${entry.keywords.toLowerCase()}`;
+        if (!tokens.every((token) => haystack.includes(token))) return -1;
+        if (label === phrase) return 0;
+        if (label.startsWith(phrase)) return 1;
+        if (label.includes(phrase)) return 2;
+        if (section === phrase) return 3;
+        if (entry.isSection) return 4;
+        if (section.startsWith(phrase)) return 5;
+        if (section.includes(phrase)) return 6;
+        return 7;
+      })(),
+    }))
+    .filter((item) => item.score >= 0)
+    .sort((a, b) => a.score - b.score || a.order - b.order)
+    .map((item) => item.entry);
+}
+
 export default function Settings() {
   const {
     current,
@@ -232,6 +320,17 @@ export default function Settings() {
 
   const [active, setActive] = useState<SectionId>("account");
   const settingsIndexRef = useRef<HTMLElement>(null);
+  const settingsRootRef = useRef<HTMLDivElement>(null);
+  const settingsSearchRef = useRef<HTMLDivElement>(null);
+  const settingsInputRef = useRef<HTMLInputElement>(null);
+  const hitElRef = useRef<HTMLElement | null>(null);
+  const hitTimer = useRef<number | null>(null);
+  const activeLock = useRef(0);
+  const [settingQuery, setSettingQuery] = useState("");
+  const [settingResults, setSettingResults] = useState<SettingEntry[]>([]);
+  const [settingOpen, setSettingOpen] = useState(false);
+  const [settingIndex, setSettingIndex] = useState(-1);
+  const [settingNote, setSettingNote] = useState("");
   const [username, setUsername] = useState(current?.account.username ?? "");
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState("");
@@ -277,6 +376,7 @@ export default function Settings() {
   const [loginSessions, setLoginSessions] = useState<LoginSession[]>([]);
   const [sessionsError, setSessionsError] = useState("");
   const [sessionsBusy, setSessionsBusy] = useState(false);
+  const [showAllSessions, setShowAllSessions] = useState(false);
   const [triggers, setTriggers] = useState<TriggerRule[]>([]);
   const [triggerName, setTriggerName] = useState("");
   const [triggerCondition, setTriggerCondition] = useState('action == "like" && likes >= 0');
@@ -404,6 +504,7 @@ export default function Settings() {
     setLogs([]);
     setLogTotal(0);
     setLoginSessions([]);
+    setShowAllSessions(false);
     setTriggers([]);
     setEmojis([]);
     setNotInterestedCount(0);
@@ -495,6 +596,7 @@ export default function Settings() {
       .filter((el): el is HTMLElement => Boolean(el));
     const io = new IntersectionObserver(
       (entries) => {
+        if (Date.now() < activeLock.current) return;
         const visible = entries
           .filter((e) => e.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -1313,20 +1415,134 @@ export default function Settings() {
     if (ok) toast.show("黑名单已保存");
   }
 
-  function jump(id: SectionId) {
-    setActive(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function scrollToSetting(el: HTMLElement | null, block: ScrollLogicalPosition) {
+    if (!el) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    el.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block });
   }
+
+  function jump(id: SectionId) {
+    activeLock.current = Date.now() + 700;
+    setActive(id);
+    scrollToSetting(document.getElementById(id), "start");
+  }
+
+  function refreshSettingResults(value: string) {
+    const next = filterSettingEntries(collectSettingEntries(settingsRootRef.current), value);
+    setSettingResults(next);
+    setSettingIndex(-1);
+    return next;
+  }
+
+  function changeSettingQuery(value: string) {
+    setSettingQuery(value);
+    setSettingNote("");
+    if (!value.trim()) {
+      setSettingResults([]);
+      setSettingOpen(false);
+      setSettingIndex(-1);
+      return;
+    }
+    refreshSettingResults(value);
+    setSettingOpen(true);
+  }
+
+  function clearSettingSearch(focus = true) {
+    setSettingQuery("");
+    setSettingResults([]);
+    setSettingOpen(false);
+    setSettingIndex(-1);
+    setSettingNote("");
+    if (focus) settingsInputRef.current?.focus();
+  }
+
+  function clearSearchHit() {
+    if (hitElRef.current) {
+      hitElRef.current.removeAttribute("data-search-hit");
+      hitElRef.current
+        .closest<HTMLElement>(".setting-section")
+        ?.style.removeProperty("content-visibility");
+      hitElRef.current = null;
+    }
+    if (hitTimer.current) {
+      window.clearTimeout(hitTimer.current);
+      hitTimer.current = null;
+    }
+  }
+
+  function jumpToSetting(entry: SettingEntry) {
+    setSettingOpen(false);
+    setSettingIndex(-1);
+    activeLock.current = Date.now() + 700;
+    setActive(entry.section);
+    setSettingNote(`已跳到 ${entry.sectionLabel} · ${entry.label}`);
+    clearSearchHit();
+    const target = entry.target;
+    const section = target.closest<HTMLElement>(".setting-section");
+    if (section && !entry.isSection) {
+      // Offscreen content-visibility sections only get their real height once
+      // rendered; render the target section before measuring the jump.
+      section.style.contentVisibility = "visible";
+    }
+    // Search results can be far down the page; an instant jump lands reliably
+    // while the row flash provides the visual transition.
+    const reduce =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    target.scrollIntoView?.({
+      behavior: reduce ? "auto" : entry.isSection ? "smooth" : "auto",
+      block: entry.isSection ? "start" : "center",
+    });
+    void target.offsetWidth;
+    target.setAttribute("data-search-hit", "true");
+    hitElRef.current = target;
+    hitTimer.current = window.setTimeout(() => {
+      clearSearchHit();
+    }, 1800);
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus?.({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!settingOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (settingsSearchRef.current && !settingsSearchRef.current.contains(e.target as Node)) {
+        setSettingOpen(false);
+        setSettingIndex(-1);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [settingOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (hitTimer.current) window.clearTimeout(hitTimer.current);
+      hitElRef.current
+        ?.closest<HTMLElement>(".setting-section")
+        ?.style.removeProperty("content-visibility");
+    };
+  }, []);
 
   const logPages = Math.max(1, Math.ceil(logTotal / 20));
   const spaceBackgroundInvalid =
     !isValidSpaceBackground(upperBg) ||
     !isValidSpaceBackground(lowerBg) ||
     !isValidSpaceBackground(overallBg);
+  const currentLoginSession = loginSessions.find((item) => item.current);
+  let visibleLoginSessions = loginSessions;
+  if (!showAllSessions && loginSessions.length > 5) {
+    visibleLoginSessions = loginSessions.slice(0, 5);
+    if (currentLoginSession && !visibleLoginSessions.some((item) => item.id === currentLoginSession.id)) {
+      visibleLoginSessions = [...visibleLoginSessions.slice(0, 4), currentLoginSession];
+    }
+  }
 
   return (
-    <div>
+    <div ref={settingsRootRef}>
       {toast.node}
+      <span className="sr-only" role="status">
+        {settingNote}
+      </span>
       <div className="page-head">
         <div>
           <span className="kicker">设置</span>
@@ -1340,22 +1556,153 @@ export default function Settings() {
       </div>
 
       <div className="settings-layout">
-        <nav className="settings-index" aria-label="设置分组" ref={settingsIndexRef}>
-          {sections.map(([id, label], i) => (
-            <button
-              key={id}
-              data-section={id}
-              data-active={active === id}
-              aria-current={active === id ? "true" : undefined}
-              onClick={() => jump(id)}
+        <div className="settings-rail">
+          <div
+            className="settings-search"
+            ref={settingsSearchRef}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                if (settingOpen) {
+                  setSettingOpen(false);
+                  setSettingIndex(-1);
+                } else {
+                  clearSettingSearch();
+                }
+                return;
+              }
+              if (e.target !== settingsInputRef.current) return;
+              if ((e.key === "ArrowDown" || e.key === "ArrowUp") && settingResults.length > 0) {
+                e.preventDefault();
+                if (!settingOpen) {
+                  setSettingOpen(true);
+                  return;
+                }
+                setSettingIndex((prev) => {
+                  if (e.key === "ArrowDown") return (prev + 1) % settingResults.length;
+                  return prev <= 0 ? settingResults.length - 1 : prev - 1;
+                });
+              } else if (e.key === "Enter") {
+                if (!settingQuery.trim()) return;
+                e.preventDefault();
+                const chosen =
+                  settingIndex >= 0 ? settingResults[settingIndex] : settingResults[0];
+                if (chosen) jumpToSetting(chosen);
+              }
+            }}
+          >
+            <form
+              className="settings-search-field"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (settingResults[0]) jumpToSetting(settingResults[0]);
+              }}
             >
-              <span className="num" style={{ marginRight: 8, fontSize: 10, opacity: 0.55 }}>
-                0{i + 1}
-              </span>
-              {label}
-            </button>
-          ))}
-        </nav>
+              <Search size={14} strokeWidth={1.7} />
+              <input
+                ref={settingsInputRef}
+                value={settingQuery}
+                onChange={(e) => changeSettingQuery(e.target.value)}
+                onFocus={() => {
+                  if (settingQuery.trim()) {
+                    refreshSettingResults(settingQuery);
+                    setSettingOpen(true);
+                  }
+                }}
+                placeholder="搜索设置项"
+                aria-label="搜索设置项"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={settingOpen && Boolean(settingQuery.trim())}
+                aria-controls={settingOpen && settingResults.length > 0 ? "settings-search-results" : undefined}
+                aria-activedescendant={
+                  settingIndex >= 0 && settingResults[settingIndex]
+                    ? `settings-search-option-${settingIndex}`
+                    : undefined
+                }
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {settingQuery && (
+                <button
+                  type="button"
+                  className="settings-search-clear"
+                  onClick={() => clearSettingSearch()}
+                  aria-label="清除设置搜索"
+                >
+                  <X size={13} strokeWidth={1.8} />
+                </button>
+              )}
+            </form>
+            {settingOpen && settingQuery.trim() && (
+              <div className="settings-search-panel">
+                {settingResults.length > 0 ? (
+                  <>
+                    <div className="settings-search-head">
+                      <span>设置项</span>
+                      <span className="num">{settingResults.length} 项</span>
+                    </div>
+                    <div id="settings-search-results" role="listbox" aria-label="设置搜索结果">
+                      {settingResults.map((entry, index) => (
+                        <button
+                          key={entry.key}
+                          id={`settings-search-option-${index}`}
+                          type="button"
+                          role="option"
+                          tabIndex={-1}
+                          aria-selected={settingIndex === index}
+                          data-active={settingIndex === index}
+                          className="settings-search-result"
+                          onMouseEnter={() => setSettingIndex(index)}
+                          onClick={() => jumpToSetting(entry)}
+                        >
+                          <Search size={12} strokeWidth={1.7} />
+                          <span className="settings-search-copy">
+                            <strong>{entry.label}</strong>
+                            <span>
+                              {entry.isSection
+                                ? entry.detail || "设置分组"
+                                : `${entry.sectionLabel}${entry.detail ? ` · ${entry.detail}` : ""}`}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="settings-search-empty">
+                    <p>没有找到“{settingQuery.trim()}”相关的设置项。</p>
+                    <span>试试“自动播放”“黑名单”或“API”。</span>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={() => clearSettingSearch()}
+                    >
+                      清空搜索
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <nav className="settings-index" aria-label="设置分组" ref={settingsIndexRef}>
+            {sections.map(([id, label], i) => (
+              <button
+                key={id}
+                data-section={id}
+                data-active={active === id}
+                aria-current={active === id ? "true" : undefined}
+                onClick={() => jump(id)}
+              >
+                <span className="num" style={{ marginRight: 8, fontSize: 10, opacity: 0.55 }}>
+                  0{i + 1}
+                </span>
+                {label}
+              </button>
+            ))}
+          </nav>
+        </div>
 
         <div>
           {/* ---------------------------------------------------------- */}
@@ -1426,7 +1773,7 @@ export default function Settings() {
               <div className="control">
                 <ErrorLine>{sessionsError}</ErrorLine>
                 <div className="session-list">
-                  {loginSessions.map((item) => (
+                  {visibleLoginSessions.map((item) => (
                     <div className="session-item" key={item.id}>
                       <div>
                         <strong>
@@ -1448,6 +1795,17 @@ export default function Settings() {
                     </div>
                   ))}
                 </div>
+                {loginSessions.length > 5 && (
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={() => setShowAllSessions((v) => !v)}
+                    >
+                      {showAllSessions ? "收起设备列表" : `显示全部 ${loginSessions.length} 台设备`}
+                    </button>
+                  </div>
+                )}
                 {loginSessions.some((item) => !item.current) && (
                   <div style={{ display: "flex", justifyContent: "flex-end" }}>
                     <button

@@ -70,6 +70,9 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(staticDir, "assets", "app.js"), []byte("console.log(1)"), 0o644); err != nil {
 		t.Fatalf("write asset: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(staticDir, "boot.js"), []byte("window.__hiliBoot={};"), 0o644); err != nil {
+		t.Fatalf("write boot script: %v", err)
+	}
 	cfg := config.Config{}
 	cfg.Auth.JWTSecret = "e2e-test-secret-that-is-long-enough-for-hs256"
 	cfg.Server.Mode = "test"
@@ -204,6 +207,40 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	res.Body.Close()
 
+	res = get("/api/videos?limit=5&include=continue", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("authed feed with continue = %d", res.StatusCode)
+	}
+	var feedWithContinue struct {
+		Items    []app.FeedVideo    `json:"items"`
+		Continue []app.ContinueItem `json:"continue"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&feedWithContinue); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if feedWithContinue.Continue == nil {
+		t.Fatal("feed include=continue did not return a continue array")
+	}
+
+	res = get("/api/me/badges", "")
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous badges = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = get("/api/me/badges", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("authed badges = %d", res.StatusCode)
+	}
+	var badges struct {
+		Notifications int   `json:"notifications"`
+		Messages      int64 `json:"messages"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&badges); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
 	res = get("/api/users/"+strconv.FormatInt(accountUID, 10), session.Token)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("authed space = %d", res.StatusCode)
@@ -264,6 +301,15 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	}
 	if !has192 || !has512 {
 		t.Fatalf("manifest icons missing png sizes: %+v", manifest.Icons)
+	}
+	res.Body.Close()
+
+	res = get("/boot.js", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("boot script = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "public") {
+		t.Fatalf("boot script cache control = %q", cc)
 	}
 	res.Body.Close()
 

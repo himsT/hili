@@ -22,6 +22,7 @@ type Server struct {
 	Media          *media.Proxy
 	apiKeyFailures *limiters
 	indexHTML      []byte
+	assets         *assetManifest
 }
 
 func New(a *app.App, cfg config.Config) *gin.Engine {
@@ -29,6 +30,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	s := &Server{App: a, Cfg: cfg, Media: media.New(), apiKeyFailures: newLimiters(20)}
 	if cfg.Server.StaticDir != "" {
 		s.indexHTML, _ = os.ReadFile(filepath.Join(cfg.Server.StaticDir, "index.html"))
+		s.assets = loadAssetManifest(cfg.Server.StaticDir)
 	}
 
 	r := gin.New()
@@ -107,6 +109,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	me := r.Group("/api", s.requireAuth(), s.profileScope())
 	me.GET("/me", s.me)
+	me.GET("/me/badges", s.badgeCounts)
 	me.GET("/me/triggers", s.listTriggers)
 	me.POST("/me/triggers", s.requireVerifiedEmail(), s.createTrigger)
 	me.PATCH("/me/triggers/:id", s.requireVerifiedEmail(), s.updateTrigger)
@@ -195,6 +198,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	// Built frontend. Hashed asset names make long caching safe.
 	if cfg.Server.StaticDir != "" {
 		r.Static("/assets", cfg.Server.StaticDir+"/assets")
+		r.StaticFile("/boot.js", cfg.Server.StaticDir+"/boot.js")
 		r.StaticFile("/favicon.svg", cfg.Server.StaticDir+"/favicon.svg")
 		r.StaticFile("/icon-192.png", cfg.Server.StaticDir+"/icon-192.png")
 		r.StaticFile("/icon-512.png", cfg.Server.StaticDir+"/icon-512.png")
@@ -233,6 +237,8 @@ func securityHeaders() gin.HandlerFunc {
 			c.Header("Cache-Control", "public, max-age=31536000, immutable")
 		} else if path == "/favicon.svg" || path == "/icon-192.png" || path == "/icon-512.png" {
 			c.Header("Cache-Control", "public, max-age=86400")
+		} else if path == "/boot.js" {
+			c.Header("Cache-Control", "public, max-age=300")
 		}
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")

@@ -58,6 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [searchIndex, setSearchIndex] = useState(-1);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
+  const badgesLoaded = useRef(false);
   const name = site?.site_name ?? "";
   const scrollPositions = useRef<Record<string, number>>({});
   const activeKeyRef = useRef(location.key);
@@ -265,29 +266,42 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!current) {
+      badgesLoaded.current = false;
       setUnread(0);
       setMessageUnread(0);
       return;
     }
     let alive = true;
+    let idleId: number | null = null;
+    let initialTimer = 0;
     const loadUnread = () => {
-      request<{ count: number }>("/api/notifications/unread", {
-        token: current.token,
-      })
-        .then((data) => {
-          if (alive) setUnread(data.count ?? 0);
-        })
-        .catch(() => undefined);
-      request<{ unread: number }>("/api/messages", {
+      request<{ notifications: number; messages: number }>("/api/me/badges", {
         token: current.token,
         profileId,
       })
         .then((data) => {
-          if (alive) setMessageUnread(data.unread ?? 0);
+          if (!alive) return;
+          setUnread(data.notifications ?? 0);
+          setMessageUnread(data.messages ?? 0);
         })
         .catch(() => undefined);
     };
-    loadUnread();
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (!badgesLoaded.current) {
+      // The badges are not needed to paint the page; wait for idle so they do
+      // not compete with the first feed/player request on the critical path.
+      badgesLoaded.current = true;
+      if (w.requestIdleCallback) {
+        idleId = w.requestIdleCallback(loadUnread, { timeout: 650 });
+      } else {
+        initialTimer = window.setTimeout(loadUnread, 250);
+      }
+    } else {
+      loadUnread();
+    }
     const onVisible = () => {
       if (document.visibilityState === "visible") loadUnread();
     };
@@ -300,32 +314,15 @@ export function Shell({ children }: { children: ReactNode }) {
     }, 60000);
     return () => {
       alive = false;
+      if (idleId != null) w.cancelIdleCallback?.(idleId);
+      if (initialTimer) window.clearTimeout(initialTimer);
       window.clearInterval(timer);
       window.removeEventListener("focus", onVisible);
       window.removeEventListener(UNREAD_REFRESH_EVENT, onRefresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [current, profileId, location.pathname]);
-
-  useEffect(() => {
-    const run = () => {
-      const routes = current
-        ? ["/rank", "/publish", "/messages", "/me", "/settings"]
-        : ["/rank", "/about"];
-      routes.forEach(preloadRoute);
-    };
-    const w = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (w.requestIdleCallback) {
-      const id = w.requestIdleCallback(run, { timeout: 2500 });
-      return () => w.cancelIdleCallback?.(id);
-    }
-    const timer = window.setTimeout(run, 1200);
-    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.account.uid]);
+  }, [current, profileId, location.pathname]);
 
   const searchItems = query.trim()
     ? suggestions.map((item) => item.title)

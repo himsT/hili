@@ -108,6 +108,15 @@ func TestDirectMessages(t *testing.T) {
 	if notices != 1 {
 		t.Fatalf("message notices = %d", notices)
 	}
+	tx, err := db.BeginScoped(ctx, aID, aProfile)
+	if err != nil {
+		t.Fatalf("badge scope: %v", err)
+	}
+	badgeNotices, badgeMessages, err := app.BadgeCounts(database.WithTx(ctx, tx), aID)
+	_ = tx.Rollback(ctx)
+	if err != nil || badgeNotices != 1 || badgeMessages != 1 {
+		t.Fatalf("badge counts = %d/%d err=%v, want 1/1", badgeNotices, badgeMessages, err)
+	}
 	if _, err := app.OpenThread(ctx, bID, bProfile, 99999999); err == nil {
 		t.Fatal("missing user thread accepted")
 	}

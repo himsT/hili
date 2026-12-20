@@ -56,7 +56,7 @@ func (w *gzipResponseWriter) WriteString(data string) (int, error) {
 }
 
 func compressiblePath(path string) bool {
-	if strings.HasPrefix(path, "/assets/") {
+	if strings.HasPrefix(path, "/assets/") || path == "/boot.js" {
 		return true
 	}
 	if !strings.HasPrefix(path, "/api/") {

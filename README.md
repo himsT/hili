@@ -42,7 +42,7 @@
 ### 前端
 
 - 白色极简主题，桌面侧栏、手机底部导航、平板过渡布局。
-- 路由级懒加载、错误边界、与真实卡片对齐的骨架屏、图片异步解码、卡片悬停预取播放器、最近搜索、分组筛选、快捷键帮助、组件测试、可选 WebDriver 视觉走查脚本、`robots.txt`、`sitemap.xml`、RSS `/feed.xml`、Web App Manifest 与详情页 Open Graph 预览。
+- 路由级懒加载、首屏 HTML 静态骨架与 `boot.js` 数据预取、按 Vite manifest 注入路由 modulepreload、错误边界、与真实卡片对齐的骨架屏、图片异步解码、卡片悬停预取播放器、最近搜索、分组筛选、设置项搜索与定位、快捷键帮助、组件测试、可选 WebDriver 视觉走查脚本、`robots.txt`、`sitemap.xml`、RSS `/feed.xml`、Web App Manifest 与详情页 Open Graph 预览。
 - Chrome 实测 1440/1024/390 三档 18 张主路由截图无横向溢出，390 触控模拟通过；WebKitGTK 另验证过 H.264 播放、弹幕全屏和空间编辑弹窗。页面标题、跳转主内容链接、弹窗焦点循环和表单可访问名称已补齐。
 
 ## 技术栈

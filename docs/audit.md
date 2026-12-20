@@ -4,6 +4,21 @@
 
 ## 这一轮修掉
 
+- **首屏要等主 JS 下载、执行和会话接口返回后才出现第一块内容。** `index.html` 的 `#root` 现在内置与 `App.tsx` `Boot` 同结构、同 CSS 的白底骨架（侧栏、顶栏、标题区、4 张卡片和可见“正在载入”，`role="status"`），CSS 到位即可出画，React 接管后无缝替换。Chrome 拦截主 bundle 延迟 1.1s 实测 FCP 188ms（此前只有空白），接管后无控制台错误且首页只有一个 `h1`。
+- **主 JS 下载期间会话和首页数据请求完全没有开始。** 新增 `public/boot.js`（HTML 中排在 module 入口之后，解析阶段执行），读取本机当前账号/画像后并行预取 `/api/site`、`/api/me`、首页首屏 feed（登录时带 `include=continue`）或 `/v/:id` 详情；`lib/api.ts` 只在 GET、无 body、未显式设置 `cache` 且 path/token/profile 精确匹配时消费一次预取响应，不匹配自动回退 `fetch`，401 处理逻辑原样复用。服务端为 `/boot.js` 加静态路由、gzip 和 `public, max-age=300`，仍在 CSP `script-src 'self'` 内。Chrome 确认各预取接口只请求一次；慢网模拟（150ms RTT、1.6Mbps、4x CPU）首个 API 从约 1.8s 提前到约 0.8–0.9s；`api.test.ts` 新增消费/回退/不消费缓存选项回归，Go e2e 加 `/boot.js` 检查。
+- **懒加载页面深链仍要等主包执行后才开始下载路由 chunk。** 开启 Vite `manifest: true`，新增 `internal/api/assets.go` 在服务端读取 `.vite/manifest.json`，按 URL 匹配懒加载页面模块，递归收集静态依赖并在 HTML head 注入 `<link rel="modulepreload" crossorigin>` 与路由 CSS（跳过入口本身和入口已含 CSS，过滤危险路径）；`main.tsx` 启动时也按 `location.pathname` 提前 import 当前路由 chunk，`/messages/:id` 纳入预取映射。`assets_test.go` 覆盖路由表、递归依赖、去重、入口跳过和 manifest 解析；Chrome `/v/1` HTML 含 Watch 及 7 个依赖的 preload，Watch chunk 请求从约 149ms 提前到约 37ms 与主包并行。
+- **登录后自动空闲预加载反而拖慢首屏。** 原来所有登录用户在 `requestIdleCallback` 里预取 Rank/Publish/Messages/Me/Settings 等 5 条路由及其共享 chunk（单次约 16–20 个请求），在首屏封面和 feed 还没结束时抢占连接和 CPU。已移除自动空闲预加载，保留鼠标悬停/键盘聚焦/触屏按下预取与上面的路由预加载；Chrome 首页资源列表只保留主包、CSS、必要 API 和当前页资源，无 Settings/Messages/Me/Publish/Rank 懒加载 chunk。
+- **首页“继续观看”是独立请求，晚到后会把 feed 往下顶并造成布局位移。** `/api/videos` 支持 `include=continue`（登录、第一页、无搜索和类型筛选），在同一请求里复用当前画像和黑名单返回 `continue` 数组；`Home.tsx` 删除独立 `/api/me/continue?limit=8` 请求并在同一批状态更新里写回 feed 与 continue，搜索/类型页不请求也不展示。Go e2e 覆盖返回 `continue` 数组；新增 `Home.test.tsx` 覆盖单请求、无独立 continue 请求、搜索页隐藏和主标题 `h1`；Chrome 确认请求唯一且无重复请求。
+- **Shell 和“我的”页各用两个请求取未读角标，而且首屏就发。** 新增 `GET /api/me/badges`（`internal/api/badges.go` + `internal/app/badges.go`），一条 SQL 同时取通知和私信未读数；`Shell` 初始请求改到 `requestIdleCallback(timeout: 650ms)`，路由变化、focus/visibility 和 60s 轮询保持即时刷新；`Me` 页改成五项概览请求。`TestDirectMessages` 覆盖 `BadgeCounts`，e2e 覆盖 401/200，Chrome 确认首页只有 `/api/me/badges` 且晚于 feed；`Me.test.tsx` 同步更新。
+- **设置页 5 千多像素长页一次性布局，现有会话多了以后账号分组还会把页面撑到 2 万像素。** `.setting-section` 加 `content-visibility: auto; contain-intrinsic-size: auto 560px`；登录设备列表默认只展示最近 5 台并始终保留当前设备，提供“显示全部 N 台设备 / 收起设备列表”。Chrome 实测设置页业务请求从约 686ms 提前到约 294ms；`Settings.test.tsx` 新增展开/收起和当前设备保留两项回归。
+- **设置项分散在十个分组里，没有搜索，只能靠锚点逐组找。** 在桌面侧栏和手机顶部索引上方新增“搜索设置项” `combobox`：动态扫描当前 DOM 的 `.setting-section` 和 `.setting-row`（标签、说明、按钮文案），按相关度排序，支持上下键、Enter、Esc、清空按钮、无结果空态；跳转时同步 `aria-current`、聚焦目标、目标行高亮 1.8s（`prefers-reduced-motion` 下静态高亮），并对 `content-visibility` 隐藏分组临时渲染后即时定位，避免长距离平滑滚动漂移。同时修复两个移动端真实问题：搜索框不再复用会被 `.search{display:none}` 隐藏的类名，设置布局改用 `minmax(0,1fr)` + 索引 `min-width:0`，390px 视口不再把 `innerWidth` 撑到 574px。`Settings.test.tsx` 新增键盘搜索跳转、空态/Esc 清空、动态密钥行索引 3 项（文件共 12 项）；Chrome 1440/390 验证跳转、sticky rail 遮挡、无横向溢出和截图。
+- **B 站源弹幕和源评论在播放页首屏立刻发外部请求，挤占详情/海报/播放器带宽。** Watch 的源扩展改到 `requestIdleCallback(timeout: 1200ms)`（不支持时 setTimeout 250ms）执行，切换稿件或非 B 站平台取消并清空状态；Chrome `/v/1` 无控制台错误。
+- **通知“全部已读”失败时完全静默。** `Notifications.tsx` 的 `readAll` 失败改为 `role=alert` 错误 toast 并保留未读，新增同步 `readAllBusy` ref 阻止同一帧重复提交；`Notifications.test.tsx` 新增失败 toast、未读保留和按钮恢复回归。
+- **首页没有 `h1`，文档大纲从 `h2` 开始。** `feed-title` 改为主标题 `h1`（搜索结果/最新发布/热门），继续观看仍为 `h2`；`Home.test.tsx` 断言两级标题。
+
+前端全量测试 32 文件 116 项通过（`vitest run --maxWorkers=2`），`tsc --noEmit`、`check-images`、`check-contrast` 通过；`go vet ./...` 通过，Go 全量测试通过（本机 PGlite 超级用户无法验证 RLS，运行 `go test ./... -p 1 -skip TestProfileIsolation`，RLS 由 CI Postgres 18 覆盖）。
+
+
 - **后台设置页读取失败后仍显示一整页空输入框，用户看不出加载失败还可能把空值保存回去。** 原来初次加载只显示“正在读取配置”，失败后在底部红字提示但表单已经可编辑；保存错误也只挤在底部保存条。现在首次读取显示 6 行设置骨架和索引/统计条占位（`role="status"` 名称“正在读取全站配置”），读取失败整块替换成带原因的 `LoadError`，只保留“重试 / 返回后台”，不会露出空表单；成功读取后的刷新失败才在顶部显示行内错误并保留当前值。`AdminSettings.test.tsx` 新增骨架、失败重试和保存失败保留编辑断言。
 - **全站设置的非法数字或 JSON 只在底部报一句，字段本身没有标记，保存条还可能滚出视野。** 现在保存前按 schema 类型校验数字字段和默认主页模板，非法时给对应行加红框、`aria-invalid` 和就地错误，并滚动到该设置项居中，直接阻止 PATCH；修改的行出现“待保存”标签和左侧淡红提示，`beforeunload` 在离开前提醒。`AdminSettings.test.tsx` 新增非法 JSON 不发送请求回归；Chrome 实测填写 `{broken` 后错误挂在字段下且没有 PATCH 请求。
 - **后台切换分类时表体先空白、首次读取失败只剩一行红字，全选框也没有半选状态。** 现在数据与当前视图 key 对齐前显示 7 行表格骨架，刷新已有列表保留内容并降低透明度，失败用行内提示条重试，首次失败用 `LoadError` 替换空表；旧视图的错误不会带到新分类。全选复选框在部分选中时显示 `indeterminate`（用户排除当前管理员），所有写操作按钮在任一写请求进行中禁用。`Admin.test.tsx` 新增骨架失败重试、用户/稿件半选全选和删除按钮禁用断言；Chrome 拦截延迟与 503 实测骨架、失败重试和部分选中状态，无空白表体。
@@ -512,7 +527,8 @@
 
 ## 性能观察
 
-- 首屏 JS 约 299KB 原始 / 96KB gzip；Player 主 chunk 约 268KB / 76KB gzip；DASH 适配器和 dash.js 按需拆成约 876KB / 260KB gzip，只在 DASH 稿件的播放页加载；hls.js 拆成约 597KB / 186KB gzip，只在 HLS 播放时加载。
+- 当前构建：入口 JS 约 320KB 原始 / 100.9KB gzip，全局 CSS 约 124KB / 22KB gzip；Watch 路由 chunk 约 37KB / 11.3KB gzip；Player 主 chunk 约 282KB / 81KB gzip（含 Video.js/中文语言包），其 CSS 约 86KB / 10KB gzip；DASH 适配器和 dash.js 按需拆成约 876KB / 260KB gzip，只在 DASH 稿件的播放页加载；hls.js 拆成约 597KB / 186KB gzip，只在 HLS 播放时加载。首屏 JS+CSS 约 123KB gzip，低于 200KB gzip 预算。
+- 首屏关键路径：HTML 静态骨架先出画 → `boot.js` 预取 site/me/feed 或视频详情 → 主包执行 → 首页消费预取响应直接渲染；路由深链由服务端 manifest 注入 modulepreload 与主包并行。本地 Chrome 实测首页/设置页业务请求比上轮提前约 0.4–0.8s（慢网模拟首个 API 约 0.8s，静态骨架拦截主 bundle 1.1s 时 FCP 188ms）。外部封面图（picsum/B 站/YouTube）延迟仍主导 LCP 波动，属于第三方资源，后续可评估同源封面缓存。
 - 首页列表用 `LEFT JOIN LATERAL video_local_stats(v.id)` 在单条 SQL 内计算统计，已避免应用层 N+1 往返；但每行仍调用一次统计函数，稿件量很大时可改批量聚合或物化统计。
 - 播放代理不缓冲响应体，关闭压缩，复用连接；Range 直通。
 - 解析并发 5，总超时 20 秒，失败不重试。

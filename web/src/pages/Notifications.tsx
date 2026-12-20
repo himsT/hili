@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Bell, CheckCheck } from "lucide-react";
 import { ApiError, request, type AppNotification } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Avatar } from "../components/ui";
+import { Avatar, useToast } from "../components/ui";
 import { useDocumentTitle } from "../lib/title";
 import { refreshUnreadBadges } from "../lib/unread";
 import { handleTabListKeys } from "../lib/tabs";
@@ -35,6 +35,7 @@ export default function Notifications() {
   useDocumentTitle("通知");
   const { current, profileId } = useSession();
   const navigate = useNavigate();
+  const toast = useToast();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [total, setTotal] = useState(0);
@@ -46,6 +47,7 @@ export default function Notifications() {
   const [readingAll, setReadingAll] = useState(false);
   const [error, setError] = useState("");
   const readAllRequest = useRef(0);
+  const readAllBusy = useRef(false);
   const readingIDs = useRef(new Set<number>());
   const moreRef = useRef(false);
   const accountUIDRef = useRef(current?.account.uid ?? 0);
@@ -61,6 +63,7 @@ export default function Notifications() {
     setTotal(0);
     setUnread(0);
     readAllRequest.current += 1;
+    readAllBusy.current = false;
     moreRef.current = false;
     setMore(false);
     setReadingAll(false);
@@ -158,10 +161,11 @@ export default function Notifications() {
   }
 
   async function readAll() {
-    if (!current || unread === 0 || readingAll) return;
+    if (!current || unread === 0 || readingAll || readAllBusy.current) return;
     const targetAccount = current.account.uid;
     const targetProfile = profileId;
     const requestID = ++readAllRequest.current;
+    readAllBusy.current = true;
     setReadingAll(true);
     try {
       await request("/api/notifications/read-all", {
@@ -184,15 +188,21 @@ export default function Notifications() {
       }
       setUnread(0);
       refreshUnreadBadges();
-    } catch {
-      // keep the state
+    } catch (err) {
+      if (requestID === readAllRequest.current) {
+        toast.showError(err instanceof ApiError ? err.message : "全部标为已读失败");
+      }
     } finally {
-      if (requestID === readAllRequest.current) setReadingAll(false);
+      if (requestID === readAllRequest.current) {
+        readAllBusy.current = false;
+        setReadingAll(false);
+      }
     }
   }
 
   return (
     <>
+      {toast.node}
       <div className="page-head">
         <div>
           <span className="kicker">通知</span>

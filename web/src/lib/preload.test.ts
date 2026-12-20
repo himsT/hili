@@ -6,7 +6,7 @@ describe("route preload keys", () => {
     expect(routePreloadKey("/")).toBeNull();
     expect(routePreloadKey("/rank")).toBe("rank");
     expect(routePreloadKey("/settings")).toBe("settings");
-    expect(routePreloadKey("/messages/2")).toBeNull();
+    expect(routePreloadKey("/messages/2")).toBe("messages");
     expect(routePreloadKey("/v/4")).toBe("watch");
     expect(routePreloadKey("/v/4/stats")).toBe("stats");
     expect(routePreloadKey("/u/1")).toBe("space");
