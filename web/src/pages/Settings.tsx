@@ -3006,13 +3006,13 @@ export default function Settings() {
           <section className="setting-section" id="privacy">
             <header>
               <h2>隐私</h2>
-              <p>关闭个性化后退回全站热门。</p>
+              <p>根据互动和关注调整排序，关闭个性化后退回全站热门。</p>
             </header>
 
             <div className="setting-row">
               <div>
                 <div className="label">个性化推荐</div>
-                <p className="desc">“不感兴趣”仍会记录，但不再影响排序。</p>
+                <p className="desc">关闭后点赞、收藏、投币、评论、观看和关注不再影响首页排序，“不感兴趣”仍会记录。</p>
               </div>
               <div className="control inline">
                 <button
@@ -3029,7 +3029,7 @@ export default function Settings() {
             <div className="setting-row">
               <div>
                 <div className="label">不感兴趣记录</div>
-                <p className="desc">只降低当前画像的推荐权重，不隐藏稿件，也不影响其他人。</p>
+                <p className="desc">排序会参考点赞、收藏、投币、评论、观看和关注；不感兴趣只降低当前画像的相似内容权重，不隐藏稿件，也不影响其他人。</p>
               </div>
               <div className="control inline">
                 {notInterestedError ? (

@@ -571,13 +571,14 @@ export default function Watch() {
 
   useEffect(() => {
     let alive = true;
+    setRelated([]);
     request<{ items: FeedVideo[] }>(
-      "/api/videos?limit=10",
+      `/api/videos/${encodeURIComponent(id ?? "")}/related?limit=4`,
       current ? { token: current.token, profileId } : {},
     )
       .then((data) => {
         if (!alive) return;
-        setRelated(data.items.filter((v) => String(v.id) !== id).slice(0, 4));
+        setRelated((data.items ?? []).filter((v) => String(v.id) !== id).slice(0, 4));
       })
       .catch(() => undefined);
     return () => {

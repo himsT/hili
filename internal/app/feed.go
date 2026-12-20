@@ -138,60 +138,83 @@ func (a *App) publicVideos(ctx context.Context, limit, offset int, query, conten
 	domains := bl.domainList()
 	contains := "%" + escapeLike(query) + "%"
 	prefix := escapeLike(query) + "%"
-	rows, err := a.q(ctx).Query(ctx,
-		`SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
-		        coalesce(v.duration_seconds, 0),
-		        coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0) AS views,
-		        v.created_at
-		 FROM videos v
-		 JOIN accounts up ON up.uid = v.uploader_uid
-		 LEFT JOIN source_snapshots s ON s.video_id = v.id
-		 LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
-		 LEFT JOIN LATERAL (
-		     SELECT coalesce(sum(w.weight), 0) AS weight
-		     FROM profile_interest_weights w
-		     WHERE w.profile_id = $6 AND (
-		       (w.dimension = 'video' AND w.value = v.id::text)
-		       OR (w.dimension = 'author' AND w.value = v.uploader_uid::text)
-		       OR (w.dimension = 'platform' AND v.source_platform IS NOT NULL
-		           AND w.value = v.source_platform)
-		       OR (w.dimension = 'content_type' AND w.value = v.content_type)
-		     )
-		 ) iw ON true
-		 WHERE v.deleted_at IS NULL AND v.visibility = 'public'
-		   AND v.content_type IN ('video', 'text', 'image_text')
-		   AND (v.publish_at IS NULL OR v.publish_at <= now())
-		   AND ($3 = 0 OR v.uploader_uid = $3)
-		   AND (cardinality($4::text[]) = 0 OR NOT (lower(up.username) = ANY($4)))
-		   AND (cardinality($5::text[]) = 0 OR NOT EXISTS (
-		       SELECT 1 FROM unnest($5::text[]) kw
-		       WHERE position(kw in lower(v.title)) > 0
-		          OR position(kw in lower(coalesce(v.description,''))) > 0
-		   ))
-		   AND (cardinality($9::text[]) = 0 OR v.source_url IS NULL OR NOT (
-		       lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($9)
-		   ))
-		   AND ($10 = '' OR v.content_type = $10)
-		   AND ($2 = '' OR v.title ILIKE $11 ESCAPE '\'
-		        OR coalesce(v.author_name,'') ILIKE $11 ESCAPE '\'
-		        OR coalesce(v.description,'') ILIKE $11 ESCAPE '\')
-		 ORDER BY
-		   CASE WHEN $2 <> '' THEN
-		     CASE WHEN lower(v.title) = lower($2) THEN 0
-		          WHEN v.title ILIKE $12 ESCAPE '\' THEN 1
-		          WHEN v.title ILIKE $11 ESCAPE '\' THEN 2
-		          WHEN coalesce(v.author_name, '') ILIKE $11 ESCAPE '\' THEN 3
-		          ELSE 4 END
-		   ELSE 0 END ASC,
-		   CASE WHEN $2 = '' AND NOT $8::boolean THEN coalesce(iw.weight, 0)
-		   ELSE 0 END DESC,
-		   CASE WHEN $2 = '' AND $8::boolean THEN
-		     coalesce(ls.likes, 0) * 3 + coalesce(ls.comments, 0) * 5
-		       + coalesce(ls.favorites, 0) * 4 + coalesce(ls.coins, 0) * 3
-		       + coalesce(ls.shares, 0) * 2 + coalesce(ls.views, 0) * 0.1
-		   ELSE 0 END DESC,
-		   v.created_at DESC, v.id DESC
-		 LIMIT $1 OFFSET $7`, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType, contains, prefix)
+	sqlText := affinityCTE("$6") + `
+		SELECT v.id, v.content_type, v.title, v.cover_url, v.description, v.author_name, v.source_platform,
+		       coalesce(v.duration_seconds, 0),
+		       coalesce(nullif(s.source_stats->>'view','')::bigint, 0) + coalesce(ls.views, 0) AS views,
+		       v.created_at
+		FROM videos v
+		JOIN accounts up ON up.uid = v.uploader_uid
+		LEFT JOIN source_snapshots s ON s.video_id = v.id
+		LEFT JOIN LATERAL video_local_stats(v.id) ls ON true
+		LEFT JOIN author_affinity aa ON aa.uploader_uid = v.uploader_uid
+		LEFT JOIN platform_affinity pa ON pa.platform = coalesce(v.source_platform, '')
+		LEFT JOIN content_affinity ca ON ca.content_type = v.content_type
+		LEFT JOIN LATERAL (
+		    SELECT coalesce(sum(w.weight), 0) AS weight
+		    FROM profile_interest_weights w
+		    WHERE w.profile_id = $6::uuid AND (
+		      (w.dimension = 'video' AND w.value = v.id::text)
+		      OR (w.dimension = 'author' AND w.value = v.uploader_uid::text)
+		      OR (w.dimension = 'platform' AND v.source_platform IS NOT NULL
+		          AND w.value = v.source_platform)
+		      OR (w.dimension = 'content_type' AND w.value = v.content_type)
+		    )
+		) iw ON true
+		WHERE v.deleted_at IS NULL AND v.visibility = 'public'
+		  AND v.content_type IN ('video', 'text', 'image_text')
+		  AND (v.publish_at IS NULL OR v.publish_at <= now())
+		  AND ($3 = 0 OR v.uploader_uid = $3)
+		  AND (cardinality($4::text[]) = 0 OR NOT (lower(up.username) = ANY($4)))
+		  AND (cardinality($5::text[]) = 0 OR NOT EXISTS (
+		      SELECT 1 FROM unnest($5::text[]) kw
+		      WHERE position(kw in lower(v.title)) > 0
+		         OR position(kw in lower(coalesce(v.description,''))) > 0
+		  ))
+		  AND (cardinality($9::text[]) = 0 OR v.source_url IS NULL OR NOT (
+		      lower(split_part(split_part(v.source_url, '://', 2), '/', 1)) = ANY($9)
+		  ))
+		  AND ($10 = '' OR v.content_type = $10)
+		  AND ($2 = '' OR v.title ILIKE $11 ESCAPE '\'
+		       OR coalesce(v.author_name,'') ILIKE $11 ESCAPE '\'
+		       OR coalesce(v.description,'') ILIKE $11 ESCAPE '\')
+		ORDER BY
+		  CASE WHEN $2 <> '' THEN
+		    CASE WHEN lower(v.title) = lower($2) THEN 0
+		         WHEN v.title ILIKE $12 ESCAPE '\' THEN 1
+		         WHEN v.title ILIKE $11 ESCAPE '\' THEN 2
+		         WHEN coalesce(v.author_name, '') ILIKE $11 ESCAPE '\' THEN 3
+		         ELSE 4 END
+		  ELSE 0 END ASC,
+		  CASE WHEN $2 = '' AND $8::boolean THEN
+		    coalesce(ls.likes, 0) * 3.0 + coalesce(ls.comments, 0) * 5.0
+		      + coalesce(ls.favorites, 0) * 4.0 + coalesce(ls.coins, 0) * 3.0
+		      + coalesce(ls.shares, 0) * 2.0 + coalesce(ls.views, 0) * 0.1
+		  ELSE 0.0 END DESC,
+		  CASE WHEN $2 = '' AND NOT $8::boolean THEN
+		    coalesce(iw.weight, 0)
+		    + CASE WHEN $6::uuid IS NULL THEN 0.0 ELSE
+		        LEAST(coalesce(aa.score, 0), 30.0)
+		        + LEAST(coalesce(pa.score, 0), 20.0) * 0.35
+		        + LEAST(coalesce(ca.score, 0), 20.0) * 0.25
+		        + CASE WHEN EXISTS (
+		            SELECT 1 FROM follows f
+		            WHERE f.follower_profile_id = $6::uuid AND f.target_uid = v.uploader_uid
+		          ) THEN 10.0 ELSE 0.0 END
+		        - CASE WHEN EXISTS (
+		            SELECT 1 FROM watch_progress wp
+		            WHERE wp.profile_id = $6::uuid AND wp.video_id = v.id
+		          ) THEN 6.0 ELSE 0.0 END
+		        + LEAST(6.0, LN(1.0 + (
+		            coalesce(ls.likes, 0) * 3.0 + coalesce(ls.comments, 0) * 5.0
+		            + coalesce(ls.favorites, 0) * 4.0 + coalesce(ls.coins, 0) * 3.0
+		            + coalesce(ls.shares, 0) * 2.0 + coalesce(ls.views, 0) * 0.1
+		          )::float8) * 0.8)
+		      END
+		  ELSE 0.0 END DESC,
+		  v.created_at DESC, v.id DESC
+		LIMIT $1 OFFSET $7`
+	rows, err := a.q(ctx).Query(ctx, sqlText, limit, query, uploaderUID, users, keywords, profileID, offset, popular, domains, contentType, contains, prefix)
 	if err != nil {
 		return nil, err
 	}

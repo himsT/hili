@@ -17,6 +17,7 @@ export default function Home() {
   const popular = current
     ? (current.account.global_settings ?? {}).personalized_feed === false
     : false;
+  const feedTitle = q ? "搜索结果" : popular ? "热门" : current ? "为你推荐" : "最新发布";
   useDocumentTitle(q ? `搜索：${q}` : type === "text" ? "文字稿" : type === "image_text" ? "图文稿" : "首页");
   const [items, setItems] = useState<FeedVideo[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
@@ -155,7 +156,7 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <h1 className="feed-title">{q ? "搜索结果" : popular ? "热门" : "最新发布"}</h1>
+        <h1 className="feed-title">{feedTitle}</h1>
         <div className="feed-right">
           {q && (
             <span className="feed-query">

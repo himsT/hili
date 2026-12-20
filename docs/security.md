@@ -33,6 +33,8 @@ CREATE POLICY ... TO hili_app
 
 粉丝分组归属存于 `fan_group_members`，同样开启 `ENABLE`/`FORCE ROW LEVEL SECURITY`，只能由当前画像读写；跨画像读取关注关系、计数和归属由受限制的 `SECURITY DEFINER` 函数完成，且函数强制只返回 `app_current_profile()` 下的数据。
 
+推荐服务读取 `profile_events`、`profile_interest_weights`、关注和观看进度时始终在画像 RLS 事务内，正向亲和度在请求内按画像即时计算；不同账号或同一账号的不同画像不会共享推荐信号。相关推荐接口同样套账号黑名单和公开可见性检查。
+
 公开统计（点赞数、评论数、收藏、投币、播放等）通过 `SECURITY DEFINER` 聚合函数和视图读取，不给 `profile_events` 开全表可读。
 
 ## 认证

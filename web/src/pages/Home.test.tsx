@@ -11,7 +11,7 @@ const session = vi.hoisted(() => ({
     account: {
       uid: 1,
       username: "alice",
-      global_settings: {},
+      global_settings: {} as Record<string, unknown>,
     },
     profiles: [{ id: "profile-1", name: "默认", is_default: true }],
   },
@@ -73,7 +73,7 @@ describe("Home page", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("第一条稿件")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 1, name: "最新发布" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "为你推荐" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "继续观看" })).toBeTruthy();
     const continueLink = screen.getByRole("link", { name: /上次看到一半/ });
     expect(continueLink.getAttribute("href")).toBe("/v/2?t=42");
@@ -83,6 +83,17 @@ describe("Home page", () => {
     expect(paths[0]).toContain("/api/videos?");
     expect(paths[0]).toContain("include=continue");
     expect(paths.some((path) => path.startsWith("/api/me/continue"))).toBe(false);
+  });
+
+  it("falls back to the popular heading when personalization is off", async () => {
+    session.current.account.global_settings = { personalized_feed: false };
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Home />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "热门" })).toBeTruthy();
+    session.current.account.global_settings = {};
   });
 
   it("does not request or show the continue rail for a search page", async () => {

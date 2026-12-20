@@ -241,6 +241,12 @@ func (a *App) AddCommentTo(ctx context.Context, accountID int64, profileID uuid.
 		return nil, err
 	}
 	c.AuthorUID, c.AuthorName = uid, name
+	// Comments are positive interest signals for the profile's recommender.
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO profile_events (profile_id, video_id, event_type)
+		 VALUES ($1, $2, 'comment')`, profileID, videoID); err != nil {
+		return nil, err
+	}
 
 	if parentID != nil {
 		var recipient int64

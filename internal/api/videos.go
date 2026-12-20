@@ -295,6 +295,37 @@ func (s *Server) updateVideoMeta(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"video": draft})
 }
 
+func (s *Server) relatedVideos(c *gin.Context) {
+	id, ok := parseVideoID(c)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "4"))
+	if limit < 1 || limit > 12 {
+		limit = 4
+	}
+	var bl app.Blacklist
+	var profileID *uuid.UUID
+	if acc := currentAccount(c); acc != nil {
+		bl, _ = s.App.BlacklistFor(c.Request.Context(), acc.ID)
+		if id := currentProfile(c); id != uuid.Nil {
+			profileID = &id
+		}
+	}
+	items, err := s.App.RelatedVideos(c.Request.Context(), id, limit, bl, profileID)
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	if currentAccount(c) != nil {
+		c.Header("Cache-Control", "private, no-store")
+	} else {
+		c.Header("Cache-Control", "public, max-age=10")
+		addVary(c.Writer.Header(), "Authorization, X-Profile-Id")
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func (s *Server) publicFeed(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
 	if limit < 1 || limit > 48 {

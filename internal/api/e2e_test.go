@@ -871,6 +871,49 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("restore parsing: %v", err)
 	}
 
+	// Related videos exclude the anchor and keep the anonymous/auth cache split.
+	res = get("/api/videos/"+strconv.FormatInt(stubVideo.Video.ID, 10)+"/related?limit=4", "")
+	if res.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("anonymous related = %d %s", res.StatusCode, body)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "public") {
+		t.Fatalf("anonymous related cache control = %q", cc)
+	}
+	if vary := res.Header.Get("Vary"); !strings.Contains(vary, "Authorization") || !strings.Contains(vary, "X-Profile-Id") {
+		t.Fatalf("anonymous related vary = %q", vary)
+	}
+	var related struct {
+		Items []app.FeedVideo `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&related); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	for _, item := range related.Items {
+		if item.ID == stubVideo.Video.ID {
+			t.Fatal("related list included the current video")
+		}
+	}
+	res = get("/api/videos/"+strconv.FormatInt(stubVideo.Video.ID, 10)+"/related?limit=4", session.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("auth related = %d", res.StatusCode)
+	}
+	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("auth related cache control = %q", cc)
+	}
+	res.Body.Close()
+	res = get("/api/videos/999999999/related", "")
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing related = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = get("/api/videos/abc/related", "")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid related id = %d", res.StatusCode)
+	}
+	res.Body.Close()
+
 	res = get("/api/me/sessions", session.Token)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("sessions = %d", res.StatusCode)
