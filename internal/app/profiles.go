@@ -57,14 +57,25 @@ func (a *App) ResolveProfile(ctx context.Context, accountID int64, requested str
 	if err != nil {
 		return uuid.Nil, ErrForbidden
 	}
+	// profiles is protected by account-level RLS, so the ownership check must
+	// run inside an account-scoped transaction. Calling a.queryRow directly on
+	// the pool would see no rows whenever RLS is enforced.
+	tx, err := a.DB.BeginAccountTx(ctx, accountID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
 	var exists bool
-	err = a.queryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`SELECT true FROM profiles WHERE id = $1 AND account_id = $2 AND deleted_at IS NULL`,
 		id, accountID).Scan(&exists)
 	if isNoRows(err) {
 		return uuid.Nil, ErrForbidden
 	}
 	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return uuid.Nil, err
 	}
 	return id, nil
