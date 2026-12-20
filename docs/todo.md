@@ -148,6 +148,26 @@
 - Chrome 安全脚本、速度/设置/移动端回归和本轮标签脚本通过：首页标签圆片、`?tag=` 筛选标题、带标签稿件卡片、播放页标签链接、无控制台错误。
 - 本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。
 
+## 运维与边界加固（第九轮）
+
+### P0
+
+- [x] 写超时收紧：全局 `WriteTimeout` 从 0 改为 90 秒，新增 `allowLongStreamWrite`，仅 `/api/stream/*` 和 `/api/manifest/*` 清除本次请求写期限，长视频/清单不受影响；`TestLongStreamPathDetection` 覆盖路径判定和测试环境降级。验收：curl `/api/stream/1/720p/video` 在 90 秒写超时下返回 200，流仍正常。
+- [x] 后台写限流：后台路由组补账号 `admin-write` 60 次/分钟兜底；审计导出 10 次/分钟、审计清理 5 次/分钟。e2e 提升测试账号为管理员后验证清理第 6 次、导出第 11 次返回 429，前序请求正常。
+- [x] CORS 缓存键：请求带 `Origin` 时先合并 `Vary: Origin` 再判断是否允许；`TestCORSVariesOnDisallowedOrigin` 覆盖允许和拒绝来源。验收：curl 拒绝来源返回 `Vary: Origin, Accept-Encoding` 且无 `Access-Control-Allow-Origin`。
+
+### P1
+
+- [x] 公开 v1 标签筛选：`GET /api/v1/public/videos` 增加 `tag` 参数，复用标签规范化和筛选，非法标签返回 400；e2e 覆盖带标签公开列表和非法标签。文档同步公开接口契约。
+- [x] 文档与审计：更新 security、architecture、api、audit、todo，把原“WriteTimeout=0 需要反向代理兜底”的风险改为“90 秒写超时 + 流清除期限”，并记录后台限流和 CORS Vary 行为。
+
+### 验证
+
+- Go 全量 `gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'` 通过。
+- 前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建和全量 Vitest 34 文件 132 项通过。
+- Chrome 安全脚本、速度/设置/移动端回归通过；curl 验证 CORS `Vary` 和长流写超时。
+- 本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。
+
 ## 体验专项（本轮系统梳理）
 
 ### 反馈与状态

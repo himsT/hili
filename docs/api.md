@@ -1358,6 +1358,6 @@ X-Api-Key2: hk1_...
 
 浏览器页面还使用以下不带版本的公开接口；外部程序建议优先调用上面的公开 v1：
 
-- `GET /api/videos?q=&type=`：首页流和搜索，匿名可读，登录可带画像降权。
+- `GET /api/videos?q=&type=&tag=`：首页流和搜索，匿名可读，登录可带画像降权，`tag` 按标签筛选。
 - `GET /api/rank`：local_heat 与 total_heat 双榜。
 - `GET /api/search/suggest?q=`：搜索建议。

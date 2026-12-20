@@ -38,7 +38,7 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 		log.Printf("server.trusted_proxies rejected (%v); proxy headers disabled", err)
 		_ = applyTrustedProxies(r, nil)
 	}
-	r.Use(requestID(), accessLog(), recoverPanics(), securityHeaders(cfg.Server.BaseURL), s.cors(), responseGzip())
+	r.Use(requestID(), accessLog(), recoverPanics(), securityHeaders(cfg.Server.BaseURL), s.cors(), responseGzip(), allowLongStreamWrite())
 	r.MaxMultipartMemory = 8 << 20
 
 	r.GET("/robots.txt", s.robots)
@@ -172,7 +172,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 
 	// Admin reads use the admin pool, which bypasses RLS. Auditing a write
 	// resolves the profile when needed instead of opening a second transaction.
-	admin := r.Group("/api/admin", s.requireAuth(), s.requireAdmin())
+	admin := r.Group("/api/admin", s.requireAuth(), s.requireAdmin(),
+		s.accountWriteRateLimit("admin-write", 60))
 	admin.GET("/stats", s.adminStats)
 	admin.GET("/settings", s.adminSettings)
 	admin.PATCH("/settings", s.adminUpdateSettings)
@@ -185,8 +186,8 @@ func New(a *app.App, cfg config.Config) *gin.Engine {
 	admin.GET("/parse-failures", s.adminParseFailures)
 	admin.GET("/reports", s.adminReports)
 	admin.PATCH("/reports/:id", s.adminResolveReport)
-	admin.GET("/audit/export", s.adminAuditExport)
-	admin.POST("/audit/cleanup", s.adminAuditCleanup)
+	admin.GET("/audit/export", s.accountRateLimit("admin-export", 10), s.adminAuditExport)
+	admin.POST("/audit/cleanup", s.accountRateLimit("admin-cleanup", 5), s.adminAuditCleanup)
 	admin.PATCH("/videos/:id", s.adminSetVideoVisibility)
 	admin.POST("/videos/bulk", s.adminBulkVideos)
 	admin.GET("/comments", s.adminComments)
@@ -273,6 +274,11 @@ func (s *Server) cors() gin.HandlerFunc {
 	}
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
+		if origin != "" {
+			// Always declare Origin as a cache key when the response may
+			// depend on it, even for origins we do not allow.
+			addVary(c.Writer.Header(), "Origin")
+		}
 		if origin != "" && allowed[origin] {
 			c.Header("Access-Control-Allow-Origin", origin)
 			addVary(c.Writer.Header(), "Origin")

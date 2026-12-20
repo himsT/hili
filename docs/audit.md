@@ -2,6 +2,16 @@
 
 记录每一轮真正查过的东西，不写口号。状态分为“已修”“待办”“接受的风险”。
 
+## 第九轮运维与边界加固
+
+- **`WriteTimeout=0` 时慢客户端可以长期占用连接。** 全局 `WriteTimeout` 改为 90 秒；新增 `allowLongStreamWrite`，只有 `/api/stream/*` 和 `/api/manifest/*` 通过 `http.ResponseController` 清除本次请求的写期限，长视频和清单继续流式传输，其余接口恢复有限写超时。`TestLongStreamPathDetection` 覆盖路径判定和测试环境不支持期限时的安全降级。
+- **后台管理接口没有账号级写限流，审计导出和清理这类昂贵操作可被循环触发。** 后台路由组统一挂 `admin-write` 60 次/分钟兜底；审计导出单独 10 次/分钟，审计清理单独 5 次/分钟。e2e 把测试账号提升为管理员后验证清理第 6 次、导出第 11 次返回 429，前序请求正常。
+- **CORS 只对允许的来源写 `Vary: Origin`，被拒绝来源的响应没有声明缓存键。** `cors` 现在只要请求带 `Origin` 就先合并 `Vary: Origin` 再决定是否放行；`TestCORSVariesOnDisallowedOrigin` 覆盖允许和拒绝两种响应。
+- **公开 v1 列表没有标签筛选，和站内 `/api/videos` 不一致。** `/api/v1/public/videos` 增加 `tag` 参数，复用同一套规范化与筛选逻辑，非法标签返回 400；e2e 覆盖带标签公开列表和非法标签。
+- **复核未改动基线。** RLS/App 池、JSON 校验、限流、缓存头、媒体代理、SSRF/e guardProxy、HLS 签名、日志脱敏、标签写入校验全部回归；本轮无新表、无安全底线变更。
+
+第九轮验证：`gofmt`、`go vet ./...`、`go test ./... -count=1 -p 1 -skip '^TestProfileIsolation$'`（本机 PGlite 跳过 RLS，CI Postgres 18 覆盖）通过；前端 `tsc --noEmit`、`check-images`、`check-contrast`、Vite 构建与全量 Vitest（34 文件 132 项）通过；Chrome 安全脚本、速度设置移动端回归通过；curl 验证 `Origin` 请求返回 `Vary: Origin, Accept-Encoding`、`/api/stream/1/720p/video` 在 90 秒写超时下正常返回；本地 `govulncheck@v1.11.0 ./...` 无漏洞，`npm audit --omit=dev --audit-level=high` 0 漏洞。残余风险与阻塞：外部 Gorse 未接入；搜索仍用 ILIKE/分层排序，中文全文检索需要词典扩展；B 站登录 Cookie 高清晰度、真实触屏手机横屏锁定仍需真实账号/设备验收。
+
 ## 第八轮内容标签与收尾
 
 - **首页已知限制“标签分类需要扩展数据模型，暂未做”一直保留，稿件没有标签字段，搜索/筛选只能按内容类型。** 新增迁移 `0035_video_tags`（`videos.tags TEXT[] NOT NULL DEFAULT '{}'` 加 GIN 索引）；`normalizeTags` 统一转小写、去重、去掉开头 `#`，每个 1 到 24 字、最多 10 个，拒绝空白和控制字符；视频发布、文字/图文发布、文字/图文编辑、视频信息编辑都接入标签，本地草稿同步保存恢复。
@@ -619,7 +629,7 @@
 - **`accounts` 的 UPDATE 授权已收窄。** `hili_app` 只能更新账号名、密码哈希、设置、空间字段等列，`uid`、`is_admin`、`created_at` 不可改。
 - **搜索还是 ILIKE。** 已按标题完全匹配、前缀、包含分层排序，但没有中文词典分词和 tsvector 排名；稿件量上来后要换。
 - **无限流/分页上限。** 列表接口有 limit 上限 48；日志 100；评论 100。可以接受，但缺少基于游标的分页。
-- **`WriteTimeout=0`。** 为了长视频流式传输关掉了写超时。慢客户端可以长期占连接，需要反向代理兜底。
+- **全局写超时已收紧。** `WriteTimeout` 设为 90 秒，`/api/stream/*` 和 `/api/manifest/*` 在请求内清除写期限；慢客户端仍建议由反向代理兜底。
 - **解析预览缓存在内存里。** 10 分钟、账号绑定、一次性 token，单实例够用；多实例要换 Redis 或数据库。
 - **依赖升级自动化。** 已有 `package-lock.json` 和 `npm ci`；新增 `.github/dependabot.yml`，每周检查 Go 模块、`web` npm 依赖和 GitHub Actions，minor/patch 分组减少 PR 噪音，主版本单独提 PR。CI 会继续跑 `govulncheck`、`npm audit`、测试和构建把关。
 

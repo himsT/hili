@@ -854,6 +854,31 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 	if !foundCloud {
 		t.Fatalf("tag cloud = %+v", cloud.Items)
 	}
+	res = get("/api/v1/public/videos?tag="+tag, "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("public v1 tag feed = %d", res.StatusCode)
+	}
+	var publicTagFeed struct {
+		Items []app.FeedVideo `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&publicTagFeed); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	foundPublicTag := false
+	for _, item := range publicTagFeed.Items {
+		if item.ID == tagged.Video.ID {
+			foundPublicTag = true
+		}
+	}
+	if !foundPublicTag {
+		t.Fatalf("public v1 tag feed = %+v", publicTagFeed.Items)
+	}
+	res = get("/api/v1/public/videos?tag=bad%20tag", "")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("public v1 invalid tag = %d", res.StatusCode)
+	}
+	res.Body.Close()
 
 	// Fan groups share the interaction group endpoints without exposing
 	// follower grouping to non-owners.
@@ -981,6 +1006,35 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("invalid related id = %d", res.StatusCode)
 	}
 	res.Body.Close()
+
+	// Admin writes and expensive reads have their own account rate limits.
+	if _, err := db.Admin.Exec(ctx, `UPDATE accounts SET is_admin = true WHERE id = $1`, accountID); err != nil {
+		t.Fatalf("promote admin: %v", err)
+	}
+	for i := 0; i < 6; i++ {
+		res = send(http.MethodPost, "/api/admin/audit/cleanup", session.Token, nil)
+		want := http.StatusOK
+		if i >= 5 {
+			want = http.StatusTooManyRequests
+		}
+		if res.StatusCode != want {
+			body, _ := io.ReadAll(res.Body)
+			t.Fatalf("admin cleanup %d = %d %s", i, res.StatusCode, body)
+		}
+		res.Body.Close()
+	}
+	for i := 0; i < 11; i++ {
+		res = get("/api/admin/audit/export", session.Token)
+		want := http.StatusOK
+		if i >= 10 {
+			want = http.StatusTooManyRequests
+		}
+		if res.StatusCode != want {
+			body, _ := io.ReadAll(res.Body)
+			t.Fatalf("admin export %d = %d %s", i, res.StatusCode, body)
+		}
+		res.Body.Close()
+	}
 
 	res = get("/api/me/sessions", session.Token)
 	if res.StatusCode != http.StatusOK {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"hili/internal/config"
 	"hili/internal/source"
 )
 
@@ -332,5 +333,58 @@ func TestAddVaryCombinesValues(t *testing.T) {
 	}
 	if strings.Count(joined, "Origin") != 1 {
 		t.Fatalf("Vary duplicated Origin: %q", joined)
+	}
+}
+
+func TestCORSVariesOnDisallowedOrigin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s := &Server{Cfg: config.Config{HTTP: config.HTTP{CORSOrigins: []string{"https://ok.example"}}}}
+	r := gin.New()
+	r.Use(s.cors())
+	r.GET("/", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+
+	denied := httptest.NewRequest(http.MethodGet, "/", nil)
+	denied.Header.Set("Origin", "https://other.example")
+	deniedRec := httptest.NewRecorder()
+	r.ServeHTTP(deniedRec, denied)
+	if got := deniedRec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("denied origin got ACAO %q", got)
+	}
+	if vary := deniedRec.Header().Get("Vary"); !strings.Contains(vary, "Origin") {
+		t.Fatalf("denied origin Vary = %q", vary)
+	}
+
+	allowed := httptest.NewRequest(http.MethodGet, "/", nil)
+	allowed.Header.Set("Origin", "https://ok.example")
+	allowedRec := httptest.NewRecorder()
+	r.ServeHTTP(allowedRec, allowed)
+	if got := allowedRec.Header().Get("Access-Control-Allow-Origin"); got != "https://ok.example" {
+		t.Fatalf("allowed origin ACAO = %q", got)
+	}
+	if vary := allowedRec.Header().Get("Vary"); !strings.Contains(vary, "Origin") {
+		t.Fatalf("allowed origin Vary = %q", vary)
+	}
+}
+
+func TestLongStreamPathDetection(t *testing.T) {
+	for _, path := range []string{"/api/stream/1/720p/video", "/api/manifest/1.mpd"} {
+		if !isLongStreamPath(path) {
+			t.Fatalf("%s should allow long writes", path)
+		}
+	}
+	for _, path := range []string{"/api/videos", "/assets/app.js", "/api/streamx"} {
+		if isLongStreamPath(path) {
+			t.Fatalf("%s should keep the global write timeout", path)
+		}
+	}
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(allowLongStreamWrite())
+	r.GET("/api/stream/1/720p/video", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stream/1/720p/video", nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("stream middleware status = %d", rec.Code)
 	}
 }

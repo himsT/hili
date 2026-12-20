@@ -42,7 +42,12 @@ func (s *Server) publicV1Videos(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "invalid_type", "内容类型无效")
 		return
 	}
-	items, err := s.App.PublicFeedPage(c.Request.Context(), limit, offset, query, contentType, app.Blacklist{}, nil)
+	tag, ok := app.NormalizeTagFilter(c.Query("tag"))
+	if !ok {
+		fail(c, http.StatusBadRequest, "invalid_tag", "标签最多 24 个字符，不能包含空白")
+		return
+	}
+	items, err := s.App.PublicFeedPageTag(c.Request.Context(), limit, offset, query, contentType, tag, app.Blacklist{}, nil)
 	if err != nil {
 		handleErr(c, err)
 		return

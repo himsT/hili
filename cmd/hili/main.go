@@ -75,7 +75,7 @@ func run() error {
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      0,
+		WriteTimeout:      90 * time.Second,
 		IdleTimeout:       90 * time.Second,
 	}
 
